@@ -1,4 +1,5 @@
-import { type Light, type Object3D, Vector3 } from 'three/webgpu';
+import { type Light, type Object3D, Vector2, Vector3 } from 'three/webgpu';
+import type ClusteredLightsNode from 'three/addons/tsl/lighting/ClusteredLightsNode.js';
 import { celestialAt } from '@oilrig/shared';
 import type { createPipeline } from '../render/pipeline.ts';
 import type { Game } from './game.ts';
@@ -27,6 +28,12 @@ export async function precompile(g: Game, pipeline: ReturnType<typeof createPipe
     if (!(o as Light).isLight) o.visible = true;
   });
   try {
+    // The clustered lights' grid, at the size the game renders at, before anything is compiled.
+    // three makes it for the first target that is rendered to, here the probes' 96×128 bake, and
+    // making it larger for the first real frame changes the cache key of every lit shader: that
+    // frame then built 138 shaders and 157 pipelines again, a sixth of a second on a warm start.
+    const size = renderer.getDrawingBufferSize(new Vector2());
+    (renderer.lighting.getNode(scene) as ClusteredLightsNode).setSize(size.x, size.y);
     if (!off.has('probes')) {
       await interior.compileAsync();
       // Once baked, the grid takes part in every lit shader: bake its first probe now, so the

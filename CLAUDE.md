@@ -39,6 +39,7 @@ There is no lint script; `pnpm typecheck` is the static check.
 - A second dev server beside the first needs its own two ports and data directory (`CLIENT_PORT`, `SERVER_PORT`, `DATA_DIR`); `.claude/launch.json` has `client` (5173) and `client-alt` (5180, sign-ups open) set up.
 - Each file of the `server` Vitest project starts its own server on a free port with a temporary database (`tests/server/helpers.ts`): sign-ups open, weather seed 5, drone away for the whole run.
 - Playwright uses the installed Chrome with WebGPU flags and starts its own dev servers on 5174 (sign-ups open) and 5175 (closed), with in-memory databases. `PW_BASE_URL` (and `PW_CLOSED_URL`) point it at other servers instead.
+- **A test that clicks "Come aboard" moves the machine's real mouse pointer.** The click takes pointer lock, and Chrome, headless or not, then jumps the pointer to a fixed spot and holds it there until the lock is released (about a second each time; measured on macOS). In `pnpm test:render` those are the last two tests, three locks a run; `tests/e2e/auth.spec.ts` makes the same click. With someone using the machine, tell them before running these, or leave them out when the change does not touch them: `pnpm exec playwright test tests/e2e/render.spec.ts --grep-invert "Esc frees|Leave returns"`.
 - `scripts/*.ts` run directly under Node (`pnpm bot`, `pnpm smoke`, `pnpm sfx`, `pnpm trace:report`, `pnpm bench`).
 
 ## Cloud sessions

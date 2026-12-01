@@ -35,6 +35,8 @@ interface Socket {
   who: Identity;
   player: Player | null;
   strikes: number;
+  /** Whether it answered the last ping. */
+  alive: boolean;
 }
 
 export interface RunningServer {
@@ -227,14 +229,21 @@ export async function startServer(cfg: ServerConfig): Promise<RunningServer> {
   });
 
   function attach(ws: WebSocket, who: Identity) {
-    const sendRaw = (json: string) => {
-      if (ws.readyState === ws.OPEN) ws.send(json);
+    // A browser that has stopped reading (a frozen tab, a dead link the network has not noticed
+    // yet) would otherwise have every snapshot since queued for it in this process's memory.
+    const sendRaw = (json: string, droppable = false) => {
+      if (ws.readyState !== ws.OPEN) return;
+      const waiting = ws.bufferedAmount;
+      if (waiting > cfg.socket.closeBytes) return ws.terminate();
+      if (droppable && waiting > cfg.socket.skipBytes) return;
+      ws.send(json);
     };
     const s: Socket = {
       ws,
       who,
       player: null,
       strikes: 0,
+      alive: true,
       conn: {
         send: (m) => sendRaw(JSON.stringify(m)),
         sendRaw,
@@ -266,6 +275,9 @@ export async function startServer(cfg: ServerConfig): Promise<RunningServer> {
       }
       updateActivity();
     });
+    ws.on('pong', () => {
+      s.alive = true;
+    });
     ws.on('close', () => {
       sockets.delete(s);
       if (s.player) runtime?.world.disconnect(s.player, s.conn);
@@ -283,11 +295,25 @@ export async function startServer(cfg: ServerConfig): Promise<RunningServer> {
   });
   const port = (server.address() as AddressInfo).port;
   const idleTimer = setInterval(checkIdle, IDLE_CHECK_MS);
+  // A connection that drops without a close (Wi-Fi gone, a laptop's lid shut) looks open until
+  // TCP gives up, many minutes later, and its player keeps the world running meanwhile. A
+  // browser answers a ping by itself, also from a tab in the background.
+  const heartbeat = setInterval(() => {
+    for (const s of sockets) {
+      if (!s.alive) {
+        s.ws.terminate();
+        continue;
+      }
+      s.alive = false;
+      if (s.ws.readyState === s.ws.OPEN) s.ws.ping();
+    }
+  }, cfg.socket.heartbeatMs);
 
   async function close() {
     if (closing) return;
     closing = true;
     clearInterval(idleTimer);
+    clearInterval(heartbeat);
     await booting?.catch(() => {});
     // Ends the event streams and settles requests waiting on an agent, so their responses finish.
     await runtime?.close();

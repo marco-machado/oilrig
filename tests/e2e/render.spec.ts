@@ -66,12 +66,22 @@ test('a landing drone spins its rotors and kicks up spray on the deck', async ({
   await page.waitForFunction(() => (window as any).__oilrig?.stats.frames > 20, undefined, { timeout: 60_000 });
   const s = await page.evaluate(() => {
     const o = (window as any).__oilrig;
-    return { visible: o.drone.group.visible, rotor: o.drone.pose.rotor, spray: o.drone.spray.strength.value, alt: o.drone.pose.altitude };
+    return { visible: o.drone.group.visible, rotor: o.drone.pose.rotor, spray: o.drone.spray.strength.value, drawn: o.drone.spray.mesh.visible, alt: o.drone.pose.altitude };
   });
   expect(s.visible).toBe(true);
   expect(s.rotor).toBeGreaterThan(0.9);
   expect(s.alt).toBeLessThan(8);
   expect(s.spray).toBeGreaterThan(0.2);
+  expect(s.drawn).toBe(true);
+
+  // Parked with its rotors stopped, there is no spray, and its quads are not drawn at all.
+  await page.goto('/?offline&cam=pad&hour=16&weather=fair&q=medium&drone=landed&droneT=30');
+  await page.waitForFunction(() => (window as any).__oilrig?.stats.frames > 20, undefined, { timeout: 60_000 });
+  const parked = await page.evaluate(() => {
+    const o = (window as any).__oilrig;
+    return { visible: o.drone.group.visible, spray: o.drone.spray.strength.value, drawn: o.drone.spray.mesh.visible };
+  });
+  expect(parked).toEqual({ visible: true, spray: 0, drawn: false });
   expect(errors).toEqual([]);
 });
 

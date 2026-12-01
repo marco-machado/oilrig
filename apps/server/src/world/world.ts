@@ -47,7 +47,9 @@ import { MovementValidator, type Track } from './validation.ts';
 
 export interface Connection {
   send(m: ServerMessage): void;
-  sendRaw(json: string): void;
+  /** `droppable`: a message the next one of its kind replaces (a snapshot, the weather), which a
+   * connection that has fallen behind may skip. */
+  sendRaw(json: string, droppable?: boolean): void;
   close(code?: number, reason?: string): void;
 }
 
@@ -119,6 +121,9 @@ export function colorFor(name: string) {
 }
 
 const sanitize = (text: string) => text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+
+/** `v` to the nearest 1/`per`. */
+const rounded = (v: number, per: number) => Math.round(v * per) / per;
 
 /** Authoritative shared world: players, doors, chat, clock and weather. */
 export class World extends Emitter<WorldEvents> {
@@ -206,7 +211,7 @@ export class World extends Emitter<WorldEvents> {
         const w = this.currentWeather();
         if (w.kind !== this.lastWeather.kind) this.emit('weather', w);
         this.lastWeather = w;
-        this.broadcast({ type: 'env', t: Date.now(), weather: w });
+        this.broadcast({ type: 'env', t: Date.now(), weather: w }, undefined, true);
       }, 1000 / NET.envHz),
     );
     this.timers.push(setInterval(() => this.expirePlayers(), 30_000));
@@ -250,25 +255,27 @@ export class World extends Emitter<WorldEvents> {
     return this.players.get(id);
   }
 
-  private broadcast(m: ServerMessage, except?: Player) {
+  private broadcast(m: ServerMessage, except?: Player, droppable = false) {
     const json = JSON.stringify(m);
-    for (const p of this.online()) if (p !== except) p.conn?.sendRaw(json);
+    for (const p of this.online()) if (p !== except) p.conn?.sendRaw(json, droppable);
   }
 
   private broadcastSnapshot() {
     const list = this.online();
     if (list.length === 0) return;
+    // Rounded for the wire only (a millimetre, a thousandth of a radian, a centimetre a second):
+    // a pose at full precision is nearly twice the bytes, 20 times a second for everyone aboard.
     const players: PlayerPose[] = list.map((p) => ({
       id: p.info.id,
-      p: p.pose.p,
-      yaw: p.pose.yaw,
-      pitch: p.pose.pitch,
-      speed: p.pose.speed,
+      p: [rounded(p.pose.p[0], 1000), rounded(p.pose.p[1], 1000), rounded(p.pose.p[2], 1000)],
+      yaw: rounded(p.pose.yaw, 1000),
+      pitch: rounded(p.pose.pitch, 1000),
+      speed: rounded(p.pose.speed, 100),
       grounded: p.pose.grounded,
     }));
     const live = this.drone.state.phase === 'piloted' ? this.droneLive : null;
     const drone = live ? { p: live.p, v: live.v, yaw: live.yaw, pitch: live.pitch, roll: live.roll, rotor: live.rotor, grounded: live.grounded } : undefined;
-    this.broadcast({ type: 'snapshot', t: Date.now(), players, ...(drone ? { drone } : {}) });
+    this.broadcast({ type: 'snapshot', t: Date.now(), players, ...(drone ? { drone } : {}) }, undefined, true);
   }
 
   /** People who left keep their place for a while, so a reconnect puts them back where they were. */

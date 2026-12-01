@@ -13,7 +13,7 @@ export class WaveSampler {
   readonly count: number;
   /** Latest heights (m) and horizontal displacement at each point: [h, dx, dz] per point. */
   readonly result: Float32Array;
-  /** Frames since the result was refreshed (it lags the GPU by a frame or two). */
+  /** Calls of `update()` since the result was refreshed (it lags the GPU by a frame or two). */
   age = Infinity;
   readbacks = 0;
   private readonly input: any;

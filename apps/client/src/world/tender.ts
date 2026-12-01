@@ -183,6 +183,9 @@ interface Spring {
   x: number;
   v: number;
 }
+/** Seconds between readbacks of the wave heights: about 20 a second, every third frame at 60 Hz. */
+const SAMPLE_EVERY_S = 0.045;
+
 const spring = (s: Spring, target: number, k: number, damping: number, dt: number) => {
   const a = k * (target - s.x) - damping * s.v;
   s.v += a * dt;
@@ -192,6 +195,8 @@ const spring = (s: Spring, target: number, k: number, damping: number, dt: numbe
 export class Tender {
   readonly group = new Group();
   readonly sampler: WaveSampler;
+  /** Seconds until the next readback. */
+  private sampleIn = 0;
   private readonly hull: Group;
   private readonly def: VesselDef;
   private readonly heave: Spring = { x: 0, v: 0 };
@@ -265,7 +270,13 @@ export class Tender {
     this.sampler.setPoint(2, ox - side * c, oz + side * s);
     this.sampler.setPoint(3, ox + side * c, oz - side * s);
     this.sampler.setPoint(4, ox, oz);
-    this.sampler.update();
+    // The swell under a hull changes over seconds and the springs below smooth what arrives, so
+    // the heights need not be read back (a compute pass, a copy and a map) every frame.
+    this.sampleIn -= dt;
+    if (this.sampleIn <= 0) {
+      this.sampleIn = SAMPLE_EVERY_S;
+      this.sampler.update();
+    }
     const r = this.sampler.result;
     for (let i = 0; i < 5; i++) this.heights[i] = r[i * 3];
     if (this.sampler.readbacks > 0) {

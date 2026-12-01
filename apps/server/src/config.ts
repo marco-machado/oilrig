@@ -58,6 +58,18 @@ export function worldConfig(env: Vars): WorldConfig {
 /** Sign-ups are open only when ALLOW_SIGNUPS is exactly "true". */
 export const signupsOpen = (env: Vars) => env.ALLOW_SIGNUPS === 'true';
 
+/** What the server puts up with from a game socket whose browser has gone quiet. */
+export interface SocketLimits {
+  /** Every socket is pinged this often; one that has not answered the ping before is closed. */
+  heartbeatMs: number;
+  /** With more than this many bytes waiting to go out, a socket is not sent snapshots or weather. */
+  skipBytes: number;
+  /** With more than this many, it is closed: its browser has stopped reading. */
+  closeBytes: number;
+}
+
+export const SOCKET_LIMITS: SocketLimits = { heartbeatMs: 30_000, skipBytes: 256 * 1024, closeBytes: 2 * 1024 * 1024 };
+
 /** Where the server listens and keeps its files, from environment variables. */
 export interface ServerConfig {
   port: number;
@@ -70,6 +82,8 @@ export interface ServerConfig {
    * terminates TLS; null to go by each request's Host header. */
   publicOrigin: string | null;
   signupsOpen: boolean;
+  /** Not read from the environment; tests shorten them. */
+  socket: SocketLimits;
   world: WorldConfig;
 }
 
@@ -92,6 +106,7 @@ export function serverConfig(env: ServerVars = process.env): ServerConfig {
     staticDir: env.STATIC_DIR || here('../../client/dist/client'),
     publicOrigin: publicOrigin(env.PUBLIC_ORIGIN),
     signupsOpen: signupsOpen(env),
+    socket: { ...SOCKET_LIMITS },
     world: worldConfig(env),
   };
 }

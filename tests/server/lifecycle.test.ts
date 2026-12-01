@@ -4,7 +4,7 @@ import { connect } from 'node:net';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PROTOCOL_VERSION } from '@oilrig/shared';
-import { Player, createKey, member, readEvents, request, restart, server, startTestServer } from './helpers.ts';
+import { Player, createKey, member, readEvents, request, restart, server, startTestServer, uniqueName } from './helpers.ts';
 
 // The world is built on first need and simulates only while something needs it: a timer
 // (`checkIdle`, every 30 s in a running server) stops the clocks once the platform is empty.
@@ -168,6 +168,36 @@ describe('a connection that drops', () => {
       p.close();
     } finally {
       await cold.close();
+    }
+  });
+
+  it('without closing is found by the ping and its player leaves, while one that answers stays aboard', async () => {
+    const quick = await startTestServer({}, { heartbeatMs: 150 });
+    try {
+      const cookieOf = async (name: string) => {
+        const res = await request('/auth/signup', { server: quick, method: 'POST', json: { username: uniqueName(name), displayName: name, password: 'long enough' } });
+        return /oilrig_session=[^;]*/.exec(res.headers.get('set-cookie')!)![0];
+      };
+      const hello = { type: 'hello', version: PROTOCOL_VERSION };
+      const stays = await Player.connect(await cookieOf('Stays'), {}, quick);
+      stays.send(hello);
+      await stays.next('welcome');
+      // A laptop whose lid was shut: the socket is still open, and nothing answers on it.
+      const silent = await Player.connect(await cookieOf('Silent'), {}, quick, { autoPong: false });
+      silent.send(hello);
+      const { you } = await silent.next('welcome');
+      expect(quick.runtime!.world.humanCount).toBe(2);
+
+      await stays.next('leave', (m) => m.id === you.id, 3000);
+      expect(quick.runtime!.world.humanCount).toBe(1);
+      expect((await silent.closed).code).toBe(1006);
+      // Several pings later the one that answers them is still served.
+      await new Promise((r) => setTimeout(r, 600));
+      stays.send({ type: 'ping', t: 7 });
+      expect((await stays.next('pong')).t).toBe(7);
+      stays.close();
+    } finally {
+      await quick.close();
     }
   });
 });

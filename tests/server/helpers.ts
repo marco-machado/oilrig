@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterAll, beforeAll } from 'vitest';
 import WebSocket from 'ws';
 import { type Account, PROTOCOL_VERSION, type ServerMessage, type WelcomeMessage } from '@oilrig/shared';
-import { type ServerVars, serverConfig } from '../../apps/server/src/config.ts';
+import { type ServerVars, type SocketLimits, serverConfig } from '../../apps/server/src/config.ts';
 import { type RunningServer, startServer } from '../../apps/server/src/server.ts';
 
 // Each test file runs the real server on a free port, with its own empty database in a
@@ -14,8 +14,10 @@ import { type RunningServer, startServer } from '../../apps/server/src/server.ts
 const TEST_VARS: ServerVars = { ALLOW_SIGNUPS: 'true', WEATHER_SEED: '5', DRONE_START_AWAY: 'true', DRONE_FIRST_ARRIVAL_MINUTES: '1440' };
 
 /** Starts a server of its own (`DATA_DIR` defaults to memory, and no client is served unless `STATIC_DIR` is given). */
-export const startTestServer = (vars: ServerVars = {}) =>
-  startServer(serverConfig({ ...TEST_VARS, PORT: '0', DATA_DIR: ':memory:', STATIC_DIR: path.join(tmpdir(), 'oilrig-no-client'), ...vars }));
+export const startTestServer = (vars: ServerVars = {}, socket: Partial<SocketLimits> = {}) => {
+  const cfg = serverConfig({ ...TEST_VARS, PORT: '0', DATA_DIR: ':memory:', STATIC_DIR: path.join(tmpdir(), 'oilrig-no-client'), ...vars });
+  return startServer({ ...cfg, socket: { ...cfg.socket, ...socket } });
+};
 
 /** The file's server. */
 export let server: RunningServer;
@@ -125,8 +127,8 @@ export class Player {
   }
 
   /** Opens /ws with a member's cookie (or none). Throws `Refused` when the server answers with an HTTP error. */
-  static async connect(cookie?: string, headers: Record<string, string> = {}, to: RunningServer = server) {
-    const p = new Player(new WebSocket(`${to.url.replace('http', 'ws')}/ws`, { headers: { ...headers, ...(cookie ? { cookie } : {}) } }));
+  static async connect(cookie?: string, headers: Record<string, string> = {}, to: RunningServer = server, options: WebSocket.ClientOptions = {}) {
+    const p = new Player(new WebSocket(`${to.url.replace('http', 'ws')}/ws`, { ...options, headers: { ...headers, ...(cookie ? { cookie } : {}) } }));
     await p.opened;
     return p;
   }

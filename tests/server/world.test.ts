@@ -77,6 +77,11 @@ describe('world socket', () => {
     const snap = await b.next('snapshot', (m) => m.players.some((p) => p.id === ana.account.id && Math.abs(p.p[2] - end[2]) < 0.05));
     expect(snap.players.find((p) => p.id === ana.account.id)!.p[0]).toBeCloseTo(-6.5, 1);
 
+    // Poses go out rounded to a millimetre and a thousandth of a radian, not at full precision.
+    a.send({ type: 'pose', seq: 10_000, p: [end[0] + 0.0004321987, end[1], end[2]], v: [0, 0, 0], yaw: 1.2345678912, pitch: -0.3141592653, grounded: true });
+    const turned = await b.next('snapshot', (m) => m.players.some((p) => p.id === ana.account.id && p.yaw !== 0));
+    expect(turned.players.find((p) => p.id === ana.account.id)).toMatchObject({ p: [-6.5, 20.06, 4], yaw: 1.235, pitch: -0.314 });
+
     a.send({ type: 'chat', text: 'Sunset on the terrace?' });
     const chat = await b.next('chat', (m) => m.entry.from === ana.account.id);
     expect(chat.entry).toMatchObject({ name: ana.account.displayName, text: 'Sunset on the terrace?' });

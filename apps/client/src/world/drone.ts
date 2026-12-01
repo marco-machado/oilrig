@@ -977,6 +977,7 @@ export class Drone {
       U.washSea.value = 0;
       U.droneCabin.value.makeTranslation(0, -1e5, 0);
       this.spray.strength.value = 0;
+      this.spray.mesh.visible = false;
       this.strobeLight.intensity = 0;
       this.landingLight.intensity = 0;
       this.cabinLight.intensity = 0;
@@ -1028,6 +1029,8 @@ export class Drone {
     const deck = ground !== null && ground > 0.5 ? thrust * thrust * Math.max(0, Math.min(1, 1 - height / 12)) : 0;
     this.spray.center.value.set(x, ground ?? 0, z);
     this.spray.strength.value = deck;
+    // At no strength it is 700 blended quads shaded to nothing, most of the time: the drone is parked.
+    this.spray.mesh.visible = deck > 0;
     const lamps = this.sprayLamplight / Math.PI;
     this.spray.light.value.copy(U.ambient.value).addScalar(lamps);
     U.washCenter.value.set(x, z);

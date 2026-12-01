@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import type { ServerMessage } from '@oilrig/shared';
 import { type Member, Player, createKey, member, readEvents, request, server } from './helpers.ts';
 
 // The REST + SSE API with users' keys, while a browser-like player watches the same world.
@@ -92,6 +93,31 @@ describe('REST API', () => {
 
     const replay = await readEvents(await api('/events', { headers: { 'last-event-id': String(ids[0]) } }), (es) => es.some((e) => e.event === 'chat' && e.data.text === 'Water looks lovely.'));
     expect(replay.map((e) => Number(e.id))).toEqual(ids.slice(1).filter((i) => i <= Number(replay.at(-1)!.id)));
+    expect((await api(`/avatars/${avatar.id}`, { method: 'DELETE' })).status).toBe(200);
+    person.close();
+  });
+
+  it('shows a walking avatar moving at an even pace: each snapshot has it one snapshot interval further on', async () => {
+    const [person] = await Player.join(await member('Watcher'));
+    const avatar = (await (await post('/avatars', { name: 'Pacer', place: 'terrace' })).json()) as { id: string };
+    const seen: Array<{ t: number; p: readonly number[]; speed: number }> = [];
+    person.ws.on('message', (data) => {
+      const m = JSON.parse(data.toString()) as ServerMessage;
+      const a = m.type === 'snapshot' ? m.players.find((p) => p.id === avatar.id) : undefined;
+      if (m.type === 'snapshot' && a) seen.push({ t: m.t, p: a.p, speed: a.speed });
+    });
+    expect((await post(`/avatars/${avatar.id}/actions`, { action: { type: 'move_to', place: 'pool-deck' } })).status).toBe(200);
+    const top = Math.max(...seen.map((s) => s.speed));
+    expect(top).toBeGreaterThan(1);
+    // While it walks at full pace: the distance between two snapshots, against what that pace covers in the time between them.
+    const ratios: number[] = [];
+    for (let i = 1; i < seen.length; i++) {
+      const [a, b] = [seen[i - 1], seen[i]];
+      if (a.speed < top * 0.95 || b.speed < top * 0.95) continue;
+      ratios.push(Math.hypot(b.p[0] - a.p[0], b.p[2] - a.p[2]) / ((top * (b.t - a.t)) / 1000));
+    }
+    expect(ratios.length).toBeGreaterThan(20);
+    expect(ratios.filter((r) => r > 0.8 && r < 1.2).length / ratios.length).toBeGreaterThan(0.7);
     expect((await api(`/avatars/${avatar.id}`, { method: 'DELETE' })).status).toBe(200);
     person.close();
   });

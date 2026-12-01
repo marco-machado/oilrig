@@ -130,6 +130,8 @@ export class World extends Emitter<WorldEvents> {
   readonly layout: Layout;
   readonly sw: StaticWorld;
   clock: ClockConfig;
+  /** Called right before each snapshot goes out: what the server simulates (the agents) advances then. */
+  beforeSnapshot: (() => void) | null = null;
   private readonly weather: WeatherControl;
   private readonly validator: MovementValidator;
   private readonly players = new Map<string, Player>();
@@ -205,7 +207,12 @@ export class World extends Emitter<WorldEvents> {
     this.drone.update(now);
     this.elevator.update(now);
     this.syncElevator(now);
-    this.timers.push(setInterval(() => this.broadcastSnapshot(), 1000 / NET.snapshotHz));
+    this.timers.push(
+      setInterval(() => {
+        this.beforeSnapshot?.();
+        this.broadcastSnapshot();
+      }, 1000 / NET.snapshotHz),
+    );
     this.timers.push(
       setInterval(() => {
         const w = this.currentWeather();

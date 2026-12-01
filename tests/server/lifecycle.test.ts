@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { connect } from 'node:net';
 import path from 'node:path';
+import { brotliCompressSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { PROTOCOL_VERSION } from '@oilrig/shared';
 import { Player, createKey, member, readEvents, request, restart, server, startTestServer, uniqueName } from './helpers.ts';
@@ -38,6 +39,37 @@ describe('world lifecycle', () => {
     await new Promise((r) => setTimeout(r, 100));
     server.checkIdle();
     expect(state()).toMatchObject({ running: false });
+  });
+
+  it('is not built for an API request it refuses, nor for the OpenAPI document; a working key builds it', async () => {
+    const cold = await startTestServer();
+    try {
+      const refused: Array<[string, string, Record<string, string>]> = [
+        ['GET', '/api/v1/world', {}],
+        ['GET', '/api/v1/world', { authorization: 'Bearer ork_nothing' }],
+        ['GET', '/api/v1/events', { authorization: 'Bearer ork_0123abcd_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' }],
+        ['POST', '/mcp', {}],
+      ];
+      for (const [method, path, headers] of refused) {
+        const res = await request(path, { server: cold, method, headers });
+        expect(res.status, path).toBe(401);
+        expect(res.headers.get('www-authenticate')).toMatch(/Bearer/);
+        expect(((await res.json()) as { error: { code: string } }).error.code).toBe('unauthorized');
+      }
+      const doc = (await (await request('/api/v1/openapi.json', { server: cold })).json()) as { openapi: string; paths: object };
+      expect(doc.openapi).toBe('3.1.0');
+      expect(Object.keys(doc.paths)).toContain('/avatars/{id}/actions');
+      expect(cold.booted).toBe(false);
+
+      const signup = await request('/auth/signup', { server: cold, method: 'POST', json: { username: uniqueName('keyed'), displayName: 'Keyed', password: 'long enough' } });
+      const cookie = /oilrig_session=[^;]*/.exec(signup.headers.get('set-cookie')!)![0];
+      const { key } = (await (await request('/auth/keys', { server: cold, method: 'POST', cookie, json: { name: 'first' } })).json()) as { key: string };
+      expect(cold.booted).toBe(false);
+      expect((await request('/api/v1/world', { server: cold, headers: { authorization: `Bearer ${key}` } })).status).toBe(200);
+      expect(cold.booted).toBe(true);
+    } finally {
+      await cold.close();
+    }
   });
 
   it('keeps running for an agent nobody watches, and stops once it leaves', async () => {
@@ -208,6 +240,10 @@ describe('the built client', () => {
     for (const page of ['index', 'signup', 'viewer']) writeFileSync(path.join(dir, `${page}.html`), `<title>${page}</title>`);
     mkdirSync(path.join(dir, 'assets'));
     writeFileSync(path.join(dir, 'assets', 'main-abc123.js'), 'export {};');
+    // As the build leaves them: a Brotli copy beside a script, and a sound under its plain name.
+    writeFileSync(path.join(dir, 'assets', 'main-abc123.js.br'), brotliCompressSync('export {};'));
+    mkdirSync(path.join(dir, 'sfx'));
+    writeFileSync(path.join(dir, 'sfx', 'step.wav'), 'RIFF not really a sound');
     const site = await startTestServer({ STATIC_DIR: dir });
     try {
       const get = (p: string) => request(p, { server: site });
@@ -221,6 +257,34 @@ describe('the built client', () => {
       const asset = await get('/assets/main-abc123.js');
       expect(asset.headers.get('cache-control')).toMatch(/immutable/);
       expect(asset.headers.get('content-type')).toMatch(/javascript/);
+
+      // A browser that takes Brotli is sent the copy the build made; one that does not, the file.
+      const packed = await request('/assets/main-abc123.js', { server: site, headers: { 'accept-encoding': 'gzip, br' } });
+      expect(packed.headers.get('content-encoding')).toBe('br');
+      expect(packed.headers.get('vary')).toMatch(/accept-encoding/i);
+      expect(packed.headers.get('cache-control')).toMatch(/immutable/);
+      expect(await packed.text()).toBe('export {};');
+      const plain = await request('/assets/main-abc123.js', { server: site, headers: { 'accept-encoding': 'identity' } });
+      expect(plain.headers.get('content-encoding')).toBeNull();
+      expect(await plain.text()).toBe('export {};');
+
+      // A sound keeps its name, so a browser asks each time, and is not sent it again while its copy is current.
+      const sound = await get('/sfx/step.wav');
+      const tag = sound.headers.get('etag')!;
+      expect(sound.status).toBe(200);
+      expect(tag).toMatch(/^".+"$/);
+      expect(sound.headers.get('cache-control')).toBe('no-cache');
+      expect(await sound.text()).toBe('RIFF not really a sound');
+      const again = await request('/sfx/step.wav', { server: site, headers: { 'if-none-match': tag } });
+      expect(again.status).toBe(304);
+      expect(again.headers.get('etag')).toBe(tag);
+      expect(again.headers.get('cache-control')).toBe('no-cache');
+      expect(await again.text()).toBe('');
+      writeFileSync(path.join(dir, 'sfx', 'step.wav'), 'RIFF another sound entirely');
+      const changed = await request('/sfx/step.wav', { server: site, headers: { 'if-none-match': tag } });
+      expect(changed.status).toBe(200);
+      expect(changed.headers.get('etag')).not.toBe(tag);
+      expect(await changed.text()).toBe('RIFF another sound entirely');
       for (const missing of ['/assets/gone-000000.js', '/sfx/nothing.ogg', '/auth/nothing', '/api/nothing']) {
         const res = await get(missing);
         expect(res.status, missing).toBe(404);

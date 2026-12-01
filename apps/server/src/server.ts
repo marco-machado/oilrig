@@ -1,4 +1,5 @@
-import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
@@ -6,12 +7,13 @@ import type { Duplex } from 'node:stream';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { parse as parseCookies } from 'hono/utils/cookie';
 import { type WebSocket, WebSocketServer } from 'ws';
 import { type ApiKeyInfo, CLOSE, ClientMessage } from '@oilrig/shared';
 import { AgentError } from './agents/manager.ts';
 import { createApiKey } from './api/keys.ts';
+import { bearerKey, openApiDocument, unauthorized } from './api/rest.ts';
 import { originPolicy } from './auth/origin.ts';
 import { SESSION_COOKIE, authRoutes, parseSessionCookie, sessionCookie } from './auth/routes.ts';
 import type { ServerConfig } from './config.ts';
@@ -150,14 +152,24 @@ export async function startServer(cfg: ServerConfig): Promise<RunningServer> {
   // A WebSocket upgrade never reaches here (see `upgrade` below).
   app.get('/ws', (c) => c.text('Expected a WebSocket upgrade.', 426));
 
-  const api = async (req: Request) => {
+  // A request that will be refused does not build the world. On a public address /api and /mcp
+  // are probed all day, and the world, once built (a fifth of a second of the event loop, over
+  // a hundred megabytes), is kept for as long as the process runs.
+  const api = async (c: Context) => {
+    if (!runtime) {
+      // Outside these the API has nothing: the same 404 with a world as without.
+      if (!/^\/(mcp|api\/v1)(\/|$)/.test(c.req.path)) return c.notFound();
+      if (!(await bearerKey(store, c.req.header('authorization')))) return unauthorized(c);
+    }
     const r = await ensureRuntime();
-    const res = await r.api.fetch(req);
+    const res = await r.api.fetch(c.req.raw);
     updateActivity();
     return res;
   };
-  app.all('/api/*', (c) => api(c.req.raw));
-  app.all('/mcp', (c) => api(c.req.raw));
+  // The one address of the API that needs no key, and no world either.
+  app.get('/api/v1/openapi.json', (c) => c.json(openApiDocument()));
+  app.all('/api/*', api);
+  app.all('/mcp', api);
 
   if (existsSync(path.join(cfg.staticDir, 'index.html'))) {
     const root = cfg.staticDir;
@@ -166,16 +178,45 @@ export async function startServer(cfg: ServerConfig): Promise<RunningServer> {
       await next();
       if (c.res.status === 200) c.res.headers.set('Cache-Control', 'public, max-age=31536000, immutable');
     });
-    // The pages name those files, so a browser must ask again before reusing one it has kept.
+    // Every other file (the pages, the sounds) keeps its name from build to build, so a browser
+    // must ask again before reusing one it has kept. It is answered "not modified" when its copy
+    // is the current one: the static handler by itself would send the whole file again.
+    const tags = new Map<string, { mtimeMs: number; size: number; tag: string }>();
+    const tagOf = (file: string) => {
+      const { mtimeMs, size } = statSync(file);
+      let known = tags.get(file);
+      if (known?.mtimeMs !== mtimeMs || known.size !== size) {
+        // Of the contents, not the date: an image built again has new dates on the same files.
+        known = { mtimeMs, size, tag: `"${createHash('sha1').update(readFileSync(file)).digest('base64url')}"` };
+        tags.set(file, known);
+      }
+      return known.tag;
+    };
     app.use('*', async (c, next) => {
       await next();
-      if (c.res.headers.get('Content-Type')?.startsWith('text/html')) c.res.headers.set('Cache-Control', 'no-cache');
+      const tag = c.res.headers.get('ETag');
+      if (!tag) return;
+      const theirs = (c.req.header('If-None-Match') ?? '').split(',').map((t) => t.trim().replace(/^W\//, ''));
+      if (c.res.status === 200 && theirs.includes(tag)) {
+        const vary = c.res.headers.get('Vary');
+        await c.res.body?.cancel();
+        c.res = new Response(null, { status: 304, headers: { ETag: tag, ...(vary ? { Vary: vary } : {}) } });
+      }
+      c.res.headers.set('Cache-Control', 'no-cache');
     });
-    app.use('/*', serveStatic({ root }));
-    app.get('/signup', serveStatic({ root, path: 'signup.html' }));
-    app.get('/viewer', serveStatic({ root, path: 'viewer.html' }));
+    // `precompressed`: the build writes a Brotli copy beside each text file (vite.config.ts).
+    const files = {
+      root,
+      precompressed: true,
+      onFound: (file: string, c: Context) => {
+        if (!path.relative(root, file).startsWith(`assets${path.sep}`)) c.header('ETag', tagOf(file));
+      },
+    };
+    app.use('/*', serveStatic(files));
+    app.get('/signup', serveStatic({ ...files, path: 'signup.html' }));
+    app.get('/viewer', serveStatic({ ...files, path: 'viewer.html' }));
     // Any other address is the game's page, except a file or an endpoint that does not exist.
-    app.get('*', async (c, next) => (NOT_PAGES.test(c.req.path) ? next() : serveStatic({ root, path: 'index.html' })(c, next)));
+    app.get('*', async (c, next) => (NOT_PAGES.test(c.req.path) ? next() : serveStatic({ ...files, path: 'index.html' })(c, next)));
   }
 
   const server = serve({ fetch: app.fetch, port: cfg.port, hostname: cfg.host });

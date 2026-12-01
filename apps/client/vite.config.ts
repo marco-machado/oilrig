@@ -1,5 +1,8 @@
-import { resolve } from 'node:path';
-import { defineConfig } from 'vite';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { promisify } from 'node:util';
+import { brotliCompress, constants } from 'node:zlib';
+import { type Plugin, defineConfig } from 'vite';
 
 // `pnpm dev` (scripts/dev.ts) runs the Node server next to Vite; the paths the server answers
 // are passed on to it. The Host header is left as the browser sent it (changeOrigin: false),
@@ -8,7 +11,37 @@ import { defineConfig } from 'vite';
 const server = `http://localhost:${process.env.SERVER_PORT ?? 8787}`;
 const toServer = { target: server, changeOrigin: false };
 
+const brotli = promisify(brotliCompress);
+
+/** Writes a Brotli copy (`.br`) beside each text file of the build. The Node server sends it to
+ * a browser that accepts it (`precompressed` in server.ts), which every browser that can run the
+ * game does: 1.5 MB of scripts on the wire instead of 5.7 MB, or the 2.0 MB a proxy's own
+ * compression makes of them. */
+function precompress(): Plugin {
+  let dir = '';
+  return {
+    name: 'oilrig:precompress',
+    apply: 'build',
+    writeBundle(options) {
+      if (options.dir) dir = resolve(options.dir);
+    },
+    async closeBundle() {
+      if (!dir) return;
+      const names = (await readdir(dir, { recursive: true })).filter((n) => /\.(js|css|html|json|svg)$/.test(n));
+      await Promise.all(
+        names.map(async (n) => {
+          const data = await readFile(join(dir, n));
+          // Under a kilobyte there is nothing to gain.
+          if (data.length < 1024) return;
+          await writeFile(join(dir, `${n}.br`), await brotli(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: data.length } }));
+        }),
+      );
+    },
+  };
+}
+
 export default defineConfig({
+  plugins: [precompress()],
   server: {
     port: Number(process.env.CLIENT_PORT ?? 5173),
     proxy: {

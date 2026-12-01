@@ -38,7 +38,7 @@ export class AgentManager {
   private readonly agents = new Map<string, Agent>();
   private readonly limits: AgentLimits;
   private readonly ctx: PerceptionContext;
-  private timer: ReturnType<typeof setInterval> | null = null;
+  private running = false;
   private last = 0;
   private acc = 0;
 
@@ -68,18 +68,23 @@ export class AgentManager {
     return new AgentManager(world, nav, { perKey: 3, total: 24, idleMs: 30 * 60_000, ...limits });
   }
 
-  /** Runs the simulation loop. Safe to call twice. */
+  /** Runs the simulation: the agents advance right before each of the world's snapshots, so
+   * every snapshot shows them one snapshot interval further on. On a timer of their own they
+   * were two steps on in one snapshot and four in the next, and a steady walk looked uneven.
+   * Safe to call twice. */
   start() {
-    if (this.timer) return;
+    if (this.running) return;
+    this.running = true;
     this.last = performance.now();
     this.acc = 0;
-    this.timer = setInterval(() => this.tick(), 1000 / 30);
+    this.world.beforeSnapshot = () => this.tick();
   }
 
-  /** Stops the loop; agents stay where they are. */
+  /** Stops the simulation; agents stay where they are. */
   pause() {
-    if (this.timer) clearInterval(this.timer);
-    this.timer = null;
+    if (!this.running) return;
+    this.running = false;
+    this.world.beforeSnapshot = null;
   }
 
   /** Stops the loop and sends every agent away. */

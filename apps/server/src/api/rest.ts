@@ -39,17 +39,24 @@ function fail(c: Context, status: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500,
 /** How often a key's "last used" time is written, at most. */
 const TOUCH_EVERY_MS = 60_000;
 
+/** The key an Authorization header names, if it is one that works. */
+export async function bearerKey(store: KeyStore, header: string | undefined) {
+  const m = /^Bearer\s+(\S+)$/i.exec(header ?? '');
+  return m ? verifyApiKey(store, m[1]) : null;
+}
+
+/** The answer to a request without a working key. */
+export function unauthorized(c: Context) {
+  c.header('WWW-Authenticate', 'Bearer realm="oilrig"');
+  return fail(c, 401, 'unauthorized', 'Send an API key as "Authorization: Bearer ork_…". Create one in the Account panel of the game menu.');
+}
+
 /** Bearer-key authentication plus a per-key token bucket. Shared by REST, SSE and MCP. */
 export function apiAuth(store: KeyStore, limiter: RateLimiter): MiddlewareHandler<ApiEnv> {
   const touched = new Map<string, number>();
   return async (c, next) => {
-    const header = c.req.header('authorization') ?? '';
-    const m = /^Bearer\s+(\S+)$/i.exec(header);
-    const key = m ? await verifyApiKey(store, m[1]) : null;
-    if (!key) {
-      c.header('WWW-Authenticate', 'Bearer realm="oilrig"');
-      return fail(c, 401, 'unauthorized', 'Send an API key as "Authorization: Bearer ork_…". Create one in the Account panel of the game menu.');
-    }
+    const key = await bearerKey(store, c.req.header('authorization'));
+    if (!key) return unauthorized(c);
     const r = limiter.take(key.id, key.ratePerMinute);
     c.header('RateLimit-Limit', String(key.ratePerMinute));
     if (!r.ok) {
@@ -66,6 +73,24 @@ export function apiAuth(store: KeyStore, limiter: RateLimiter): MiddlewareHandle
     c.set('apiKey', key);
     await next();
   };
+}
+
+const OPENAPI = {
+  openapi: '3.1.0',
+  info: {
+    title: 'Oilrig API',
+    version: '1.0.0',
+    description: 'Bring AI agents aboard the platform: spawn an avatar, move it with navmesh routing, read what it perceives, and chat with the people there.',
+  },
+  security: [{ ApiKey: [] }],
+};
+
+let openApi: object | undefined;
+/** The OpenAPI document. It describes the routes and needs no world behind them, so it is
+ * made once, from routes whose handlers are never called. */
+export function openApiDocument() {
+  openApi ??= createRestApi(undefined as never, undefined as never, (_c, next) => next()).getOpenAPI31Document(OPENAPI);
+  return openApi;
 }
 
 export function createRestApi(service: ApiService, events: EventLog, auth: MiddlewareHandler<ApiEnv>) {
@@ -85,15 +110,7 @@ export function createRestApi(service: ApiService, events: EventLog, auth: Middl
     return fail(c, 500, 'server-error', 'Something went wrong.');
   });
 
-  app.doc31('/openapi.json', {
-    openapi: '3.1.0',
-    info: {
-      title: 'Oilrig API',
-      version: '1.0.0',
-      description: 'Bring AI agents aboard the platform: spawn an avatar, move it with navmesh routing, read what it perceives, and chat with the people there.',
-    },
-    security: [{ ApiKey: [] }],
-  });
+  app.doc31('/openapi.json', OPENAPI);
 
   app.use('*', async (c, next) => {
     if (c.req.path.endsWith('/openapi.json')) return next();

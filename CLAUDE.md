@@ -41,6 +41,8 @@ There is no lint script; `pnpm typecheck` is the static check.
 - Playwright uses the installed Chrome with WebGPU flags and starts its own dev servers on 5174 (sign-ups open) and 5175 (closed), with in-memory databases. `PW_BASE_URL` (and `PW_CLOSED_URL`) point it at other servers instead.
 - **A test that clicks "Come aboard" moves the machine's real mouse pointer.** The click takes pointer lock, and Chrome, headless or not, then jumps the pointer to a fixed spot and holds it there until the lock is released (about a second each time; measured on macOS). In `pnpm test:render` those are the last two tests, three locks a run; `tests/e2e/auth.spec.ts` makes the same click. With someone using the machine, tell them before running these, or leave them out when the change does not touch them: `pnpm exec playwright test tests/e2e/render.spec.ts --grep-invert "Esc frees|Leave returns"`.
 - `scripts/*.ts` run directly under Node (`pnpm bot`, `pnpm smoke`, `pnpm sfx`, `pnpm trace:report`, `pnpm bench`).
+- `pnpm build` also writes a Brotli copy beside each text file (about 5 s); the server sends it (`precompressed`).
+- To compare two builds, freeze each with `cp -R apps/client/dist/client bench-results/builds/<name>` (gitignored), then `pnpm bench startup|count --build old=… --build new=…`, and `pnpm bench shots` + `pnpm bench diff <dirA> <dirB>` for the 28 reference pictures. The views that show the tender (`tender`, `lift`, `ref-morning`) differ by a few pixels from run to run (`docs/performance.md`).
 
 ## Cloud sessions
 
@@ -74,6 +76,10 @@ So a change to geometry or movement belongs in `shared`, not in the client or se
 - The world is built on first need, and its clocks run only while a person is aboard, an agent is out or an SSE stream is open (a stream alone holds it only for `AGENT_IDLE_MINUTES` after the last person or agent left, then it is closed). Activity is checked after each socket message, API request and stream change; a 30 s timer (`checkIdle`) pauses it. `/healthz` must not build the world. Shutdown (`close()`) is a separate path from pausing: it also sends agents away and closes sockets and the database.
 - **Authority model:** people send poses, and `world/validation.ts` accepts them only if physically plausible (Rapier shape casts), otherwise it sends a correction. Agents are simulated by the server at 60 Hz with the same motor and need no validation. The drone's pilot runs the flight model in the browser and streams poses; the server rejects impossible jumps.
 - `api/service.ts` (`ApiService`) holds the operations behind both the REST endpoints (`api/rest.ts`, OpenAPI from the zod schemas) and the MCP tools (`api/mcp.ts`). Add behaviour there so both stay alike. An in-process event bus feeds SSE and the agents' inboxes.
+- Agents advance inside the world's 20 Hz snapshot timer (`World.beforeSnapshot`), not on a timer of their own: a separate timer made a steady walk look uneven between snapshots.
+- Snapshot poses are rounded for the wire only. Do not round or replace the stored `pose.p`: the validator tells a server-side move by that array's identity.
+- `/api/v1` and `/mcp` check the key in `server.ts` before the world is built; a route that needs no key (the OpenAPI document) must be answered there too, or it builds the world.
+- Snapshots and weather are "droppable": a socket with too much queued skips them, and one far behind is closed (`cfg.socket`, which tests shorten through `startTestServer(vars, limits)`).
 
 ### Client (`apps/client`)
 
@@ -102,4 +108,5 @@ From `docs/postmortem-stutter.md` and `docs/startup-shader-compile.md` (both par
 - Fixed scenes by URL: `?offline&cam=ref&date=2026-12-21&hour=8.4&weather=storm&q=ultra` (camera, weather and drone-phase names are in `debug.ts` and the README's "Visual debug URLs"). `?perf` enables GPU timing and frame-gap logs; `?off=ao,bloom,traa,ssr,shadows,ocean,grass,rain,labels,probes` switches features off; `fixedres` turns automatic resolution off.
 - `window.__oilrig` exposes state for checks (`stats.frames`, `perf.report()`, `tender.state`, …); the Playwright specs use it.
 - The desktop app's browser pane refuses pointer lock, so the game cannot be played there: verify with `?offline&cam=…` URLs and `__oilrig`, or with Playwright.
+- A hidden browser pane throttles the page to a frame every few hundred milliseconds and can stall loading: take timings and first-frame logs from Playwright or `pnpm bench`, not from the pane.
 - Any edit to a client source file reloads the page; do not edit client files while someone is in a test session.

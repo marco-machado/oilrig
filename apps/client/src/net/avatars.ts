@@ -3,11 +3,15 @@ import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { InterpolationBuffer, NET, type PlayerInfo, type PlayerPose, type Vec3 } from '@oilrig/shared';
 import { createAvatarBody } from './avatarBody.ts';
 
-interface Avatar extends ReturnType<typeof createAvatarBody> {
-  info: PlayerInfo;
+/** A body and the frame of its feet. */
+interface Figure extends ReturnType<typeof createAvatarBody> {
   root: Group;
-  buffer: InterpolationBuffer;
   phase: number;
+}
+
+interface Avatar extends Figure {
+  info: PlayerInfo;
+  buffer: InterpolationBuffer;
   label: CSS2DObject;
   tag: HTMLElement;
   bubble: HTMLElement;
@@ -25,10 +29,51 @@ function expireBubble(a: Avatar, now: number) {
   }
 }
 
+export interface SeatedPose {
+  position: Vec3;
+  yaw: number;
+  pitch?: number;
+  roll?: number;
+}
+
+/**
+ * Sitting in the drone: thighs level, shins down to the cabin floor (0.44 below the cushion),
+ * hands on the lap. The root is the feet frame; the caller puts it DRONE.seatedHips below the
+ * cushion in the body frame, so the hips rest on the seat whatever the cabin's bank.
+ */
+function sit(a: Figure, seat: SeatedPose) {
+  a.root.visible = true;
+  a.root.position.set(seat.position[0], seat.position[1], seat.position[2]);
+  a.root.rotation.set(seat.pitch ?? 0, seat.yaw, seat.roll ?? 0, 'YXZ');
+  a.head.rotation.x = 0;
+  a.legs[0].rotation.x = a.legs[1].rotation.x = 1.5;
+  a.knees[0].rotation.x = a.knees[1].rotation.x = -1.45;
+  a.arms[0].rotation.x = a.arms[1].rotation.x = 0.35;
+  a.elbows[0].rotation.x = a.elbows[1].rotation.x = 1.1;
+}
+
+/** Standing or walking: limbs swing with the distance covered. */
+function stride(a: Figure, s: { p: Vec3; yaw: number; pitch: number; speed: number }, dt: number) {
+  a.root.visible = true;
+  a.root.position.set(s.p[0], s.p[1], s.p[2]);
+  a.root.rotation.set(0, s.yaw, 0, 'YXZ');
+  a.head.rotation.x = s.pitch * 0.6;
+  a.phase += dt * Math.min(s.speed, 7) * 2.6;
+  const swing = Math.sin(a.phase) * Math.min(1, s.speed / 3) * 0.55;
+  a.legs[0].rotation.x = swing;
+  a.legs[1].rotation.x = -swing;
+  a.knees[0].rotation.x = a.knees[1].rotation.x = 0;
+  a.arms[0].rotation.x = -swing * 0.8;
+  a.arms[1].rotation.x = swing * 0.8;
+  a.elbows[0].rotation.x = a.elbows[1].rotation.x = 0.1;
+}
+
 /** Procedural figures for the other people on board, with name tags and chat bubbles. */
 export class Avatars {
   readonly group = new Group();
   private readonly avatars = new Map<string, Avatar>();
+  /** This browser's own player, drawn only for the view from behind. */
+  private self: (Figure & { color: string }) | null = null;
   private preparedBody?: ReturnType<typeof createAvatarBody>;
   selfId: string | null = null;
 
@@ -130,41 +175,43 @@ export class Avatars {
   }
 
   /** `seated`: people in the drone, their feet (root) placed in its cabin, following its attitude. */
-  update(serverNow: number, dt: number, seated?: Map<string, { position: Vec3; yaw: number; pitch?: number; roll?: number }>) {
+  update(serverNow: number, dt: number, seated?: Map<string, SeatedPose>) {
     const renderT = serverNow - NET.interpolationDelayMs;
     const now = performance.now();
     for (const [id, a] of this.avatars) {
       const seat = seated?.get(id);
-      if (seat) {
-        // Sitting: thighs level, shins down to the cabin floor (0.44 below the cushion), hands
-        // on the lap. The root is the feet frame; the caller puts it DRONE.seatedHips below the
-        // cushion in the body frame, so the hips rest on the seat whatever the cabin's bank.
-        a.root.visible = true;
-        a.root.position.set(seat.position[0], seat.position[1], seat.position[2]);
-        a.root.rotation.set(seat.pitch ?? 0, seat.yaw, seat.roll ?? 0, 'YXZ');
-        a.legs[0].rotation.x = a.legs[1].rotation.x = 1.5;
-        a.knees[0].rotation.x = a.knees[1].rotation.x = -1.45;
-        a.arms[0].rotation.x = a.arms[1].rotation.x = 0.35;
-        a.elbows[0].rotation.x = a.elbows[1].rotation.x = 1.1;
-        expireBubble(a, now);
-        continue;
+      if (seat) sit(a, seat);
+      else {
+        const s = a.buffer.sample(renderT);
+        if (!s) continue;
+        stride(a, s, dt);
       }
-      const s = a.buffer.sample(renderT);
-      if (!s) continue;
-      a.root.visible = true;
-      a.root.position.set(s.p[0], s.p[1], s.p[2]);
-      a.root.rotation.set(0, s.yaw, 0, 'YXZ');
-      a.head.rotation.x = s.pitch * 0.6;
-      a.phase += dt * Math.min(s.speed, 7) * 2.6;
-      const swing = Math.sin(a.phase) * Math.min(1, s.speed / 3) * 0.55;
-      a.legs[0].rotation.x = swing;
-      a.legs[1].rotation.x = -swing;
-      a.knees[0].rotation.x = a.knees[1].rotation.x = 0;
-      a.arms[0].rotation.x = -swing * 0.8;
-      a.arms[1].rotation.x = swing * 0.8;
-      a.elbows[0].rotation.x = a.elbows[1].rotation.x = 0.1;
       expireBubble(a, now);
     }
+  }
+
+  /**
+   * This browser's own player as the view from behind shows them: seated in the drone, or on
+   * foot where they stand. `null` hides the figure (the view from the eyes has no body).
+   */
+  showSelf(color: string, pose: { seat: SeatedPose } | { p: Vec3; yaw: number; pitch: number; speed: number } | null, dt = 0) {
+    if (!pose) {
+      if (this.self) this.self.root.visible = false;
+      return;
+    }
+    if (!this.self) {
+      const root = new Group();
+      const body = createAvatarBody(color);
+      root.add(body.mesh);
+      this.group.add(root);
+      this.self = { ...body, root, phase: 0, color };
+    }
+    if (this.self.color !== color) {
+      this.self.color = color;
+      this.self.mesh.material.color.set(color);
+    }
+    if ('seat' in pose) sit(this.self, pose.seat);
+    else stride(this.self, pose, dt);
   }
 
   get count() {

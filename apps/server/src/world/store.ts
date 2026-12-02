@@ -9,8 +9,6 @@ export interface WorldStore {
   saveClock(clock: ClockConfig, base: string): void;
   savedWeatherMode(): WeatherMode | null;
   saveWeatherMode(mode: WeatherMode): void;
-  doors(): Record<string, boolean>;
-  saveDoor(id: string, open: boolean): void;
   /** When a person was last aboard or an agent last out, as of the last time the world stopped. */
   lastPresence(): number | null;
   saveLastPresence(t: number): void;
@@ -21,7 +19,6 @@ export class MemoryWorldStore implements WorldStore {
   private readonly chat: ChatEntry[] = [];
   private clock: { clock: ClockConfig; base: string } | null = null;
   private weather: WeatherMode | null = null;
-  private readonly doorStates: Record<string, boolean> = {};
   private presence: number | null = null;
 
   addChat(e: ChatEntry) {
@@ -46,14 +43,6 @@ export class MemoryWorldStore implements WorldStore {
 
   saveWeatherMode(mode: WeatherMode) {
     this.weather = mode;
-  }
-
-  doors() {
-    return { ...this.doorStates };
-  }
-
-  saveDoor(id: string, open: boolean) {
-    this.doorStates[id] = open;
   }
 
   lastPresence() {

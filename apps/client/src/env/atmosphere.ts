@@ -13,7 +13,7 @@ import { Fn, cameraPosition, exp, float, fog, length, positionWorld, vec3 } from
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import type { Celestial, WeatherState } from '@oilrig/shared';
 import { U } from '../state.ts';
-import { OceanSky, type SkyParams, skyRadiance, sunTransmittance } from './sky.ts';
+import { OceanSky, type SkyParams, closedSky, skyRadiance, sunTransmittance } from './sky.ts';
 
 const SAMPLE_DIRS = [
   new Vector3(0, 1, 0),
@@ -111,7 +111,8 @@ export class Atmosphere {
     sky.starEy.value.fromArray(c.basis.ey);
     sky.starPole.value.fromArray(c.basis.pole);
     sky.cloudCoverage.value = w.cloudCover;
-    sky.cloudDensity.value = 0.35 + 0.65 * w.cloudDensity;
+    const thickness = 0.35 + 0.65 * w.cloudDensity;
+    sky.cloudDensity.value = thickness;
     const haze = Math.min(1, w.fog * 0.95 + w.rain * 0.35);
     const overcast = Math.min(1, w.cloudCover * w.cloudCover * (0.35 + 0.65 * w.cloudDensity));
     const dim = (1 - 0.72 * overcast) * (1 - 0.5 * w.storminess);
@@ -141,16 +142,20 @@ export class Atmosphere {
     this.wet += (target - this.wet) * Math.min(1, rate * dt * 10);
     U.wetness.value = this.wet;
 
-    // Direct light: the sun by day, the moon by night.
+    // Direct light: the sun by day, the moon by night. Broken cloud only thins the beam. As the
+    // sky closes the beam goes altogether, and the light that is left is the sky's own, by way
+    // of the environment map: under rain or a storm nothing is sunlit and nothing casts a shadow.
     const cloudBlock = Math.pow(w.cloudCover, 1.5) * (0.45 + 0.5 * w.cloudDensity);
+    const open = 1 - closedSky(w.cloudCover, thickness);
+    const beam = open * open;
     const sunElev = c.sunElevation;
     const sunUp = smooth(-1.5, 2.5, sunElev);
     const rgb = this.sunRgb;
     const sunStrength = sunTransmittance(this.params, this.sunVec, rgb);
     const maxc = Math.max(rgb[0], rgb[1], rgb[2], 1e-6);
-    const sunIrr = 150 * maxc * (1 - 0.92 * cloudBlock) * sunUp;
+    const sunIrr = 150 * maxc * (1 - 0.92 * cloudBlock) * beam * sunUp;
     const moonUp = smooth(-2, 4, c.moonElevation) * (1 - sunUp);
-    const moonIrr = 0.55 * c.moonIllumination * moonUp * (1 - 0.85 * cloudBlock);
+    const moonIrr = 0.55 * c.moonIllumination * moonUp * (1 - 0.85 * cloudBlock) * beam;
     const useSun = sunIrr >= moonIrr;
     const dir = useSun ? this.sunVec : this.moonVec;
     this.sun.position.copy(dir).multiplyScalar(100);
@@ -164,9 +169,10 @@ export class Atmosphere {
     // castShadow stays on: toggling it changes the light set (every lit shader rebuilds) and
     // three 0.186 disposes the sun's shadow node while old shaders still update it, which
     // throws mid-render. Too dim to cast: fade the shadow out and stop re-rendering its map.
-    const casts = (useSun ? sunIrr : moonIrr * 20) > 0.5;
-    this.sun.shadow.intensity = casts ? 1 : 0;
-    this.sun.shadow.autoUpdate = casts;
+    // Gradually, because under thickening cloud the light spends a long time at this level.
+    const shadow = smooth(0.15, 0.6, useSun ? sunIrr : moonIrr * 20);
+    this.sun.shadow.intensity = shadow;
+    this.sun.shadow.autoUpdate = shadow > 0;
     U.sunDir.value.copy(dir);
     U.sunColor.value.copy(this.sun.color);
     U.sunIntensity.value = this.sun.intensity;
@@ -204,9 +210,13 @@ export class Atmosphere {
     skyLum = (skyLum * (1 - cover) + cloudLum * cover) * dim + nightFloor * 0.5;
     const sinElev = Math.max(0.3, Math.sin((Math.max(sunElev, 0) * Math.PI) / 180));
     const direct = ((this.sun.intensity * 0.8) / Math.PI) * 0.25 * (useSun ? sinElev : 1);
-    // Partial adaptation: darker scenes are brightened, but storms and dusk stay moody. Lamplight
-    // counts too: at night a lit room or a floodlit deck sets the exposure, not the dark sky.
-    const sceneLight = skyLum * 0.5 + direct + lamps * LAMP_ADAPTATION + 0.0005;
+    // Partial adaptation: darker scenes are brightened, but storms and dusk stay moody. Rain and
+    // storm count for more daylight than they give: with the sun gone from under them the eye
+    // would otherwise make up nearly all of it, and a storm would look like a bright grey day.
+    // Lamplight counts too: at night a lit room or a floodlit deck sets the exposure, not the
+    // dark sky.
+    const gloom = 1 + w.rain + 0.45 * w.storminess;
+    const sceneLight = (skyLum * 0.5 + direct) * gloom + lamps * LAMP_ADAPTATION + 0.0005;
     const target2 = Math.min(6, Math.max(0.05, 0.1 * Math.pow(10.6 / sceneLight, 0.78)));
     const k = Math.min(1, dt * 1.5);
     this.exposure = Math.exp(Math.log(this.exposure) + (Math.log(target2) - Math.log(this.exposure)) * k);

@@ -13,7 +13,6 @@ import {
   LOWER,
   NORTH_STAIR,
   PILE_TOP,
-  POOL,
   RAIL_HEIGHT,
   SECONDARY_COLUMN_INSET,
   SWIM,
@@ -172,10 +171,7 @@ function mainDeck(b: LayoutBuilder) {
   b.beam('edge-beam', [DECK.x0, ey, DECK.z0], [DECK.x0, ey, DECK.z1], 0.6, 0.3);
   b.beam('edge-beam', [DECK.x1, ey, DECK.z0], [DECK.x1, ey, DECK.z1], 0.6, 0.3);
   // Secondary beams run north-south and stop short of the deck openings.
-  const holes: Rect[] = [
-    NORTH_STAIR.opening,
-    { x0: POOL.x0 - 0.3, x1: POOL.x1 + 0.3, z0: POOL.z0 - 0.3, z1: POOL.z1 + 0.3 },
-  ];
+  const holes: Rect[] = [NORTH_STAIR.opening];
   for (let x = DECK.x0 + 3; x < DECK.x1; x += 3) {
     if (Math.abs(Math.abs(x) - 21) < 0.5) continue;
     const strip: Rect = { x0: x - 0.15, x1: x + 0.15, z0: DECK.z0, z1: DECK.z1 };
@@ -185,16 +181,15 @@ function mainDeck(b: LayoutBuilder) {
     }
   }
   // Perimeter rail with openings on the east edge for the helipad bridge and on the south
-  // edge for the elevator.
+  // edge for the elevator (as wide as its shaft).
   const y = DECK.top;
-  const door = ELEVATOR.door;
   b.rail('deck-rail', [
     [DECK.x1, y, BRIDGE.z1],
     [DECK.x1, y, DECK.z1],
-    [door.x1, y, DECK.z1],
+    [ELEVATOR.x1, y, DECK.z1],
   ]);
   b.rail('deck-rail', [
-    [door.x0, y, DECK.z1],
+    [ELEVATOR.x0, y, DECK.z1],
     [DECK.x0, y, DECK.z1],
     [DECK.x0, y, DECK.z0],
     [DECK.x1, y, DECK.z0],
@@ -286,7 +281,10 @@ function stairTower(b: LayoutBuilder) {
 /** Boat landing, swim stair and swim platform at the waterline. */
 function waterline(b: LayoutBuilder) {
   const L = LANDING;
-  b.boxMinMax('boat-landing', [L.x0, L.top - 0.15, L.z0], [L.x1, L.top, L.z1], 'grating', { surface: 'grating' });
+  // The elevator shaft stands in a cut-out: the car's floor comes down level with the grating,
+  // so the grating does not run on under it.
+  const shaft: Rect = { x0: ELEVATOR.x0, x1: ELEVATOR.x1, z0: ELEVATOR.z0, z1: ELEVATOR.z1 };
+  b.slab('boat-landing', { x0: L.x0, x1: L.x1, z0: L.z0, z1: L.z1 }, [shaft], L.top, 0.15, 'grating', { surface: 'grating' });
   b.beam('landing-beam', [L.x0, L.top - 0.45, L.z1], [L.x1, L.top - 0.45, L.z1], 0.6, 0.3);
   b.beam('landing-beam', [L.x0, L.top - 0.45, L.z0], [L.x1, L.top - 0.45, L.z0], 0.6, 0.3);
   const sz = SWIM.stair;
@@ -313,7 +311,7 @@ function waterline(b: LayoutBuilder) {
   // Boarding ladder down to the tender beside its stern half; the rail above stays closed, like a shut gate.
   b.prop('ladder', [TENDER.x + 1.5, L.top, L.z1 + 0.15], { size: [0.6, L.top + 0.8, 0] });
   b.light('flood', [L.x0 + 1, L.top + 3.2, L.z1 - 0.3], 0xfff4e0, 40, 18, true, { aim: [0.3, -1, -0.4], cone: 0.25 });
-  b.light('flood', [L.x1 - 1, L.top + 3.2, L.z1 - 0.3], 0xfff4e0, 40, 18, true, { aim: [-0.3, -1, -0.4], cone: 0.25 });
+  b.light('flood', [L.x1 - 0.6, L.top + 3.2, L.z1 - 0.3], 0xfff4e0, 40, 18, true, { aim: [-0.3, -1, -0.4], cone: 0.25 });
 
   // Swim stair down to the platform.
   const zc = (sz.z0 + sz.z1) / 2;
@@ -356,6 +354,7 @@ function elevator(b: LayoutBuilder) {
   const [low, high] = E.stops;
   const top = E.head - 0.35;
   const t = 0.03;
+  const dh = E.door.height;
   const glass = (min: Vec3, max: Vec3) => b.boxMinMax('elevator-shaft', min, max, 'glassThin', { surface: 'metal' });
   glass([E.x0 - t, low, E.z0], [E.x0 + t, top, E.z1]);
   glass([E.x1 - t, low, E.z0], [E.x1 + t, top, E.z1]);
@@ -363,34 +362,51 @@ function elevator(b: LayoutBuilder) {
   // North face: door openings at both stops.
   glass([E.x0, low, E.z0 - t], [E.door.x0, top, E.z0 + t]);
   glass([E.door.x1, low, E.z0 - t], [E.x1, top, E.z0 + t]);
-  glass([E.door.x0, low + E.door.height, E.z0 - t], [E.door.x1, high, E.z0 + t]);
-  glass([E.door.x0, high + E.door.height, E.z0 - t], [E.door.x1, top, E.z0 + t]);
-  // Head with the machinery, corner posts and frame rings.
+  glass([E.door.x0, low + dh, E.z0 - t], [E.door.x1, high, E.z0 + t]);
+  glass([E.door.x0, high + dh, E.z0 - t], [E.door.x1, top, E.z0 + t]);
+  // The pit under the car, in the landing's cut-out: dark like the frame, so that with the car
+  // away it reads as the bottom of the shaft (rusting steel there looked like a pool).
+  b.boxMinMax('elevator-pit', [E.x0, low - 0.45, E.z0], [E.x1, low - 0.35, E.z1], 'mullion', { collide: false });
+  for (const [x0, x1, z0, z1] of [
+    [E.x0, E.x1, E.z0 - 0.04, E.z0 + 0.04],
+    [E.x0, E.x1, E.z1 - 0.04, E.z1 + 0.04],
+    [E.x0 - 0.04, E.x0 + 0.04, E.z0, E.z1],
+    [E.x1 - 0.04, E.x1 + 0.04, E.z0, E.z1],
+  ] as const) {
+    b.boxMinMax('elevator-pit', [x0, low - 0.45, z0], [x1, low - 0.012, z1], 'mullion', { collide: false });
+  }
+  // Head with the machinery, corner posts and frame rings. The rings are spaced so that one
+  // runs at the head of each door, where the north side's is the portal's header.
   b.boxMinMax('elevator-head', [E.x0 - 0.12, top, E.z0 - 0.12], [E.x1 + 0.12, E.head, E.z1 + 0.12], 'mullion', { surface: 'metal' });
-  for (const x of [E.x0, E.x1]) for (const z of [E.z0, E.z1]) b.tube('elevator-post', [x, low - 0.15, z], [x, top, z], 0.075, 'mullion', { collide: true });
-  const ring = (yy: number, h = 0.08) => {
-    b.boxMinMax('elevator-frame', [E.x0 - 0.06, yy, E.z0 - 0.06], [E.x1 + 0.06, yy + h, E.z0 + 0.06], 'mullion', { collide: false });
+  for (const x of [E.x0, E.x1]) for (const z of [E.z0, E.z1]) b.tube('elevator-post', [x, low - 0.45, z], [x, top, z], 0.075, 'mullion', { collide: true });
+  const rings = 6;
+  for (let k = 0; k <= rings; k++) {
+    const yy = low + dh + ((high - low) * k) / rings;
+    const h = 0.08;
+    if (k > 0 && k < rings) b.boxMinMax('elevator-frame', [E.x0 - 0.06, yy, E.z0 - 0.06], [E.x1 + 0.06, yy + h, E.z0 + 0.06], 'mullion', { collide: false });
     b.boxMinMax('elevator-frame', [E.x0 - 0.06, yy, E.z1 - 0.06], [E.x1 + 0.06, yy + h, E.z1 + 0.06], 'mullion', { collide: false });
     b.boxMinMax('elevator-frame', [E.x0 - 0.06, yy, E.z0], [E.x0 + 0.06, yy + h, E.z1], 'mullion', { collide: false });
     b.boxMinMax('elevator-frame', [E.x1 - 0.06, yy, E.z0], [E.x1 + 0.06, yy + h, E.z1], 'mullion', { collide: false });
-  };
-  for (let yy = low + E.door.height; yy < top - 0.5; yy += 2.9) ring(yy);
-  ring(high + E.door.height);
-  // Door surrounds at both stops.
-  for (const sy of E.stops) {
-    b.boxMinMax('elevator-frame', [E.door.x0 - 0.1, sy, E.z0 - 0.09], [E.door.x0, sy + E.door.height + 0.1, E.z0 + 0.05], 'mullion', { collide: false });
-    b.boxMinMax('elevator-frame', [E.door.x1, sy, E.z0 - 0.09], [E.door.x1 + 0.1, sy + E.door.height + 0.1, E.z0 + 0.05], 'mullion', { collide: false });
-    b.boxMinMax('elevator-frame', [E.door.x0 - 0.1, sy + E.door.height, E.z0 - 0.09], [E.door.x1 + 0.1, sy + E.door.height + 0.12, E.z0 + 0.05], 'mullion', { collide: false });
   }
-  // Bridge from the deck edge to the top door, with guards at its sides.
-  b.boxMinMax('elevator-bridge', [E.door.x0, high - 0.1, DECK.z1 - 0.15], [E.door.x1, high, E.z0], 'grating', { surface: 'grating' });
-  for (const x of [E.door.x0, E.door.x1]) {
+  // Door portals at both stops: a pilaster at each corner, a header over them and a sill. The
+  // leaves (drawn by the client) slide between the pilasters, in front of the glass.
+  const pz = E.z0 - E.portal;
+  for (const sy of E.stops) {
+    b.boxMinMax('elevator-frame', [E.x0 - 0.09, sy, pz], [E.x0 + 0.05, sy + dh, E.z0], 'mullion', { collide: false });
+    b.boxMinMax('elevator-frame', [E.x1 - 0.05, sy, pz], [E.x1 + 0.09, sy + dh, E.z0], 'mullion', { collide: false });
+    b.boxMinMax('elevator-frame', [E.x0 - 0.09, sy + dh, pz], [E.x1 + 0.09, sy + dh + 0.24, E.z0 + 0.06], 'mullion', { collide: false });
+    b.boxMinMax('elevator-sill', [E.x0 + 0.05, sy - 0.03, pz], [E.x1 - 0.05, sy + 0.006, E.z0 - 0.005], 'steelGrey', { collide: false });
+  }
+  // Bridge from the deck edge to the top door, as wide as the shaft, with a cheek plate at each
+  // side from the end of the deck rail to the portal.
+  b.boxMinMax('elevator-bridge', [E.x0, high - 0.1, DECK.z1 - 0.15], [E.x1, high, E.z0], 'grating', { surface: 'grating' });
+  for (const x of [E.x0, E.x1]) {
     b.wall('elevator-guard', [x, DECK.z1], [x, E.z0], high, high + 1.25);
-    b.rail('elevator-rail', [[x, high, DECK.z1], [x, high, E.z0 - 0.05]], { collide: false });
+    b.boxMinMax('elevator-cheek', [x - 0.02, high, DECK.z1 - 0.03], [x + 0.02, high + RAIL_HEIGHT, pz], 'mullion', { collide: false });
   }
   // Brackets tying the shaft back to the deck edge beam.
   for (const x of [E.x0 + 0.1, E.x1 - 0.1]) b.beam('elevator-bracket', [x, high - 0.45, DECK.z1 - 0.2], [x, high - 0.45, E.z0], 0.3, 0.2, 'steelDark');
-  b.light('bulkhead', [(E.door.x0 + E.door.x1) / 2, low + 2.6, E.z0 - 0.25], 0xffedd0, 8, 6);
+  b.light('bulkhead', [(E.door.x0 + E.door.x1) / 2, low + dh + 0.12, pz - 0.08], 0xffedd0, 8, 6);
 }
 
 /** Helideck on the east cantilever: deck, framing, nets, lights and windsock. */
@@ -485,5 +501,4 @@ export function buildRig(b: LayoutBuilder) {
   waterline(b);
   elevator(b);
   helipad(b);
-  void RAIL_HEIGHT;
 }

@@ -1,4 +1,5 @@
 import {
+  AutoDoors,
   type ClockConfig,
   DEFAULT_EPOCH,
   DroneCrew,
@@ -23,6 +24,7 @@ import type { NetClient } from '../net/client.ts';
 import { DronePoses } from '../net/dronePoses.ts';
 import type { Player } from '../player/player.ts';
 import type { UI } from '../ui/ui.ts';
+import { ChaseCamera } from './chaseCamera.ts';
 import type { DroneSeat } from './droneSeat.ts';
 import type { Session } from './session.ts';
 import type { Stage } from './stage.ts';
@@ -55,6 +57,8 @@ export class Game {
   online = false;
   joined = false;
   selfId = LOCAL_ID;
+  /** The colour of this player's figure (the server's when online), for the view from behind. */
+  selfColor = '#d8a24a';
   lastPose = 0;
   poseSeq = 0;
   respawnTimer = 0;
@@ -75,6 +79,16 @@ export class Game {
   liftPhase: ReturnType<typeof elevatorPose>['phase'];
   calling: { stop: number; until: number } | null = null;
 
+  /** V: the view from behind, on foot and aboard the drone. */
+  readonly chase: ChaseCamera;
+
+  // The sliding doors are automatic. Online the server says how each one stands; this browser's
+  // own sensor opens a door for its player at once, without waiting for that, and is all there
+  // is offline.
+  readonly doorSensors: AutoDoors;
+  readonly doorsSaid = new Map<string, boolean>();
+  readonly doorsNear = new Set<string>();
+
   /** The field of view from the settings, and the extra at speed in the drone (eased). */
   baseFov: number;
   fovKick = 0;
@@ -87,6 +101,8 @@ export class Game {
     this.stage = stage;
     const { sw, dbg } = stage;
     this.baseFov = stage.settings.fov;
+    this.doorSensors = new AutoDoors(stage.layout.doors);
+    this.chase = new ChaseCamera(sw);
     this.localDrone = new DroneScheduler({ intervalMs: 3 * 60_000, stayMs: 10 * 60_000, firstArrivalMs: 20_000, seed: 3, startLanded: true }, Date.now(), {
       padOccupied: () => !this.player.seated && padOccupied([this.player.position]),
       aboard: () => this.localCrew.count > 0,

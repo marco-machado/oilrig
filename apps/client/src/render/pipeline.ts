@@ -1,5 +1,6 @@
-import { type Camera, RenderPipeline, RGFormat, type Scene, UnsignedByteType, type WebGPURenderer } from 'three/webgpu';
+import { BlendMode, type Camera, NormalBlending, RenderPipeline, RGFormat, type Scene, UnsignedByteType, type WebGPURenderer } from 'three/webgpu';
 import {
+  Fn,
   add,
   unpackRGBToNormal,
   packNormalToRGB,
@@ -11,7 +12,6 @@ import {
   pass,
   roughness,
   sample,
-  vec2,
   vec4,
   velocity,
 } from 'three/tsl';
@@ -26,6 +26,18 @@ import type { Quality } from './quality.ts';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 /**
+ * 1 for a surface that is in the depth buffer, 0 for one that is seen through and writes no
+ * depth: rain, flames, clear glass, the blur of the rotors. The depth under such a surface is
+ * still that of whatever is behind it, so its own normal and roughness do not belong there:
+ * with them the occlusion pass shaded the surface's outline (dark streaks of rain, a dark star
+ * over the fire pit) and the reflections were cut out of the floor behind it.
+ */
+const inDepth: any = Fn((builder: any) => {
+  const m = builder.material;
+  return float(m && m.transparent === true && m.depthWrite === false ? 0 : 1);
+})();
+
+/**
  * Scene pass with MRT (colour, normals, velocity) → GTAO → exposure → TRAA → bloom +
  * lens flare. Tone mapping and colour space conversion happen at the pipeline output.
  */
@@ -33,14 +45,18 @@ export function createPipeline(renderer: WebGPURenderer, scene: Scene, camera: C
   const pipeline = new RenderPipeline(renderer);
   const scenePass = pass(scene, camera);
   const needsNormals = q.ao || q.ssr;
-  scenePass.setMRT(
-    mrt({
-      output,
-      ...(needsNormals ? { normal: packNormalToRGB(normalView) } : {}),
-      ...(q.traa ? { velocity } : {}),
-      ...(q.ssr ? { metalrough: vec2(metalness, roughness) } : {}),
-    }),
-  );
+  const targets = mrt({
+    output,
+    ...(needsNormals ? { normal: vec4(packNormalToRGB(normalView).mul(inDepth), inDepth) } : {}),
+    ...(q.traa ? { velocity } : {}),
+    ...(q.ssr ? { metalrough: vec4((metalness as any).mul(inDepth), (roughness as any).mul(inDepth), 0, inDepth) } : {}),
+  });
+  // The alpha written above decides, through the blend, whether a surface replaces what the
+  // normal and material targets hold or leaves it. (Three writes them unblended by default.)
+  const keepBehind = new BlendMode(NormalBlending);
+  if (needsNormals) targets.setBlendMode('normal', keepBehind);
+  if (q.ssr) targets.setBlendMode('metalrough', keepBehind);
+  scenePass.setMRT(targets);
   const color = scenePass.getTextureNode('output');
   const depth = scenePass.getTextureNode('depth');
   const normalTex = needsNormals ? scenePass.getTextureNode('normal') : null;
@@ -53,9 +69,8 @@ export function createPipeline(renderer: WebGPURenderer, scene: Scene, camera: C
   if (q.ssr) {
     // Screen-space reflections (Ultra): the platform in the sea, wet teak, polished floors.
     const mr = scenePass.getTextureNode('metalrough');
-    const materialTexture = scenePass.getTexture('metalrough');
-    materialTexture.format = RGFormat;
-    materialTexture.type = UnsignedByteType;
+    // Four channels although two are read: the blend needs the alpha.
+    scenePass.getTexture('metalrough').type = UnsignedByteType;
     const reflections: any = ssr(color, depth, normal, {
       metalnessNode: mr.r,
       roughnessNode: mr.g,

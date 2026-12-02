@@ -39,7 +39,7 @@ describe('walkability', () => {
       { outside: [-6.8, 4], sill: [-6.8, 2] }, // south (living room)
       { outside: [3.2, 4], sill: [3.2, 2] }, // south (kitchen)
       { outside: [-6, -13.5], sill: [-6, -12] }, // north
-      { outside: [10, -4.8], sill: [8, -4.8] }, // east (pool)
+      { outside: [10, -4.8], sill: [8, -4.8] }, // east
       { outside: [-25.6, -4], sill: [-24, -4] }, // west
     ];
     for (const d of doors) {
@@ -53,19 +53,15 @@ describe('walkability', () => {
     expect(walk(motor(sw, [-25.6, 20.05, -4]), [[-24, -4], [-6, -4], [8, -4.8], [10, -4.8]]).reached).toBe(true);
   });
 
-  it('terrace → kitchen → pool deck through the east door', () => {
+  it('terrace → kitchen → east terrace through the east door', () => {
     expectArrive(place('terrace'), [[3.2, 4], [3.2, 0], [3, -6]], 'kitchen', { minY: 19.9 });
-    expectArrive(place('kitchen'), [[6.5, -4.8], [10, -4.8], [15, -3]], 'pool-deck', { minY: 19.9 });
+    expectArrive(place('kitchen'), [[6.5, -4.8], [10, -4.8], [15, -3]], 'east-terrace', { minY: 19.9 });
   });
 
-  it('pool deck → down the pool steps → pool floor → back out', () => {
-    // The steps are at the east end; the pool sides are too tall to climb.
-    const r = expectArrive(place('pool-deck'), [[20.8, -4.5], [20.8, -8], [19.6, -8], [14, -8]], 'pool');
-    expect(r.minY).toBeGreaterThan(18.4);
-    const m = motor(sw, place('pool'));
-    const back = walk(m, [[19.6, -8], [20.8, -8], [20.8, -4.5], [15, -3]]);
-    expect(back.reached, `stuck heading to ${back.stuckAt} from ${back.final.map((v) => v.toFixed(2))}`).toBe(true);
-    expect(back.final[1]).toBeGreaterThan(20);
+  it('the east terrace is one level, open floor from the house to the planters', () => {
+    const r = walk(motor(sw, place('east-terrace')), [[20.8, -4.5], [20.8, -11.5], [10, -11.5], [10, -6], [15, -8], [15, -3]]);
+    expect(r.reached, `stuck heading to ${r.stuckAt} from ${r.final.map((v) => v.toFixed(2))}`).toBe(true);
+    expect(r.minY).toBeGreaterThan(19.9);
   });
 
   it('terrace → bridge → helipad', () => {

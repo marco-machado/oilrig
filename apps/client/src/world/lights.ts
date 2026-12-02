@@ -27,7 +27,6 @@ export function buildLights(layout: Layout, materials: MaterialSet): NightLights
   const lights: Array<{ def: LightDef; light: PointLight }> = [];
   const blink = uniform(0);
   const red = emissiveMaterial(0xff2a14, 30, blink);
-  const pool = emissiveMaterial(0x9fe8ff, 25);
   const fixtures = new Map<string, { mat: typeof red; geos: BufferGeometry[] }>();
   const addFixture = (key: string, mat: typeof red, g: BufferGeometry) => {
     const f = fixtures.get(key) ?? { mat, geos: [] };
@@ -63,12 +62,6 @@ export function buildLights(layout: Layout, materials: MaterialSet): NightLights
         const g = new SphereGeometry(0.12, 12, 8);
         g.translate(x, y, z);
         addFixture('red', red, g);
-        break;
-      }
-      case 'poolLight': {
-        const g = new CircleGeometry(0.12, 16);
-        g.translate(x, y, z + 0.29);
-        addFixture('pool', pool, g);
         break;
       }
       default:

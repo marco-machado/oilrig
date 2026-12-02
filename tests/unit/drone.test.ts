@@ -238,18 +238,75 @@ describe('flying the drone', () => {
     d.dispose();
   });
 
-  it('cannot fly through the pavilion, and stays above the sea', async () => {
+  it('cannot fly through the pavilion: its rotors stop at the roof, or its nose does where they clear it', async () => {
     const sw = await staticWorld({});
-    const d = new DroneFlight(sw, [-8, 21.2, 12], 0); // hovering over the terrace, facing the pavilion (north)
     const dt = 1 / 60;
-    for (let t = 0; t < 6; t += dt) d.step({ forward: 1, right: 0, up: 0, yaw: 0 }, dt);
-    // The roof overhang reaches z = 4 and the glass z = 2: the body (half depth ~4 m) stops short of them.
-    expect(d.position.z).toBeGreaterThan(4 + 3.5);
-    const sea = new DroneFlight(sw, [-80, 10, 0], 0);
-    for (let t = 0; t < 8; t += dt) sea.step({ forward: 0, right: 0, up: -1, yaw: 0 }, dt);
-    expect(sea.position.y).toBeGreaterThanOrEqual(DIMS.DRONE.minSeaAltitude - 0.1);
-    d.dispose();
+    const north = (y: number) => {
+      const d = new DroneFlight(sw, [-8, y, 12], 0); // over the terrace, facing the pavilion (north)
+      for (let t = 0; t < 6; t += dt) d.step({ forward: 1, right: 0, up: 0, yaw: 0 }, dt);
+      const z = d.position.z;
+      d.dispose();
+      return z;
+    };
+    // The roof overhang reaches z = 4. Skimming the terrace, the rotors' plane is level with
+    // the roof: the forward ducts, 5.15 m ahead of the centre, stop at its edge.
+    expect(north(DIMS.TERRACE.top + 0.3)).toBeGreaterThan(4 + 5);
+    // A metre higher the ducts clear the roof, and the nose (2.85 m ahead) stops at it instead.
+    expect(north(DIMS.TERRACE.top + 1.15)).toBeGreaterThan(4 + 2.8);
+  });
+
+  it('over open water it keeps 10 m above the sea: the descent eases out there, and from lower down it climbs back', async () => {
+    const sw = await staticWorld({});
+    const FLOOR = DIMS.DRONE.minSeaAltitude;
+    expect(FLOOR).toBe(10);
+    const dt = 1 / 60;
+    // Stick fully down from 40 m up, out at sea: it comes to rest on the floor, without a jolt.
+    const sea = new DroneFlight(sw, [-80, 40, 0], 0);
+    let lowest = Infinity;
+    let hardest = 0;
+    let vy = 0;
+    for (let t = 0; t < 20; t += dt) {
+      sea.step({ forward: 0, right: 0, up: -1, yaw: 0 }, dt);
+      lowest = Math.min(lowest, sea.position.y);
+      hardest = Math.max(hardest, Math.abs(sea.velocity.y - vy) / dt);
+      vy = sea.velocity.y;
+    }
+    expect(lowest).toBeGreaterThanOrEqual(FLOOR - 0.02);
+    expect(sea.position.y).toBeLessThan(FLOOR + 0.3);
+    expect(hardest).toBeLessThanOrEqual(4.5 + 1e-6);
+    // Flying along at the floor with the stick down: it stays there.
+    for (let t = 0; t < 6; t += dt) {
+      sea.step({ forward: 1, right: 0, up: -1, yaw: 0 }, dt);
+      lowest = Math.min(lowest, sea.position.y);
+    }
+    expect(lowest).toBeGreaterThanOrEqual(FLOOR - 0.02);
     sea.dispose();
+    // Found below the floor (flown out from under the platform), it climbs back to it, even against the stick.
+    const low = new DroneFlight(sw, [-80, 3, 0], 0);
+    for (let t = 0; t < 8; t += dt) low.step({ forward: 0, right: 0, up: -1, yaw: 0 }, dt);
+    expect(low.position.y).toBeGreaterThan(FLOOR - 0.3);
+    expect(low.position.y).toBeLessThan(FLOOR + 0.3);
+    low.dispose();
+    // Over the platform the floor does not apply: it lands on the terrace as before.
+    const deck = new DroneFlight(sw, [16, 26, 11], 1);
+    for (let t = 0; t < 15; t += dt) deck.step({ forward: 0, right: 0, up: -1, yaw: 1 }, dt);
+    expect(deck.grounded).toBe(true);
+    deck.dispose();
+  });
+
+  it('lands with its skids on the deck, between planters and bollards its rotors pass over', async () => {
+    const sw = await staticWorld({});
+    const T = DIMS.TERRACE;
+    const dt = 1 / 60;
+    // On the east terrace: the hull over open floor, the forward ducts over the long planter
+    // along the north edge and the bollards at its ends.
+    const d = new DroneFlight(sw, [17, T.top + 6, -9], 0);
+    for (let t = 0; t < 15; t += dt) d.step({ forward: 0, right: 0, up: -1, yaw: 0 }, dt);
+    expect(d.grounded).toBe(true);
+    expect(Math.hypot(d.position.x - 17, d.position.z + 9)).toBeLessThan(0.05);
+    expect(d.position.y).toBeGreaterThan(T.top - 0.01);
+    expect(d.position.y).toBeLessThan(T.top + 0.1);
+    d.dispose();
   });
 });
 

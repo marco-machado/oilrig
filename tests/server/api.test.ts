@@ -72,14 +72,14 @@ describe('REST API', () => {
     const avatar = (await spawned.json()) as { id: string };
     expect((await person.next('join', (m) => m.player.id === avatar.id)).player).toMatchObject({ name: 'Navigator', kind: 'agent' });
 
-    const outcome = (await (await post(`/avatars/${avatar.id}/actions`, { action: { type: 'move_to', place: 'pool-deck' } })).json()) as {
+    const outcome = (await (await post(`/avatars/${avatar.id}/actions`, { action: { type: 'move_to', place: 'east-terrace' } })).json()) as {
       status: string;
       avatar: { position: number[] };
     };
     expect(outcome.status).toBe('arrived');
-    const pool = ((await (await api('/places')).json()) as { places: Array<{ id: string; position: number[] }> }).places.find((p) => p.id === 'pool-deck')!;
-    expect(Math.hypot(outcome.avatar.position[0] - pool.position[0], outcome.avatar.position[2] - pool.position[2])).toBeLessThan(0.6);
-    await person.next('snapshot', (m) => m.players.some((p) => p.id === avatar.id && Math.hypot(p.p[0] - pool.position[0], p.p[2] - pool.position[2]) < 0.7));
+    const spot = ((await (await api('/places')).json()) as { places: Array<{ id: string; position: number[] }> }).places.find((p) => p.id === 'east-terrace')!;
+    expect(Math.hypot(outcome.avatar.position[0] - spot.position[0], outcome.avatar.position[2] - spot.position[2])).toBeLessThan(0.6);
+    await person.next('snapshot', (m) => m.players.some((p) => p.id === avatar.id && Math.hypot(p.p[0] - spot.position[0], p.p[2] - spot.position[2]) < 0.7));
 
     expect((await post(`/avatars/${avatar.id}/chat`, { text: 'Water looks lovely.' })).status).toBe(200);
     expect((await person.next('chat', (m) => m.entry.from === avatar.id)).entry.text).toBe('Water looks lovely.');
@@ -106,7 +106,7 @@ describe('REST API', () => {
       const a = m.type === 'snapshot' ? m.players.find((p) => p.id === avatar.id) : undefined;
       if (m.type === 'snapshot' && a) seen.push({ t: m.t, p: a.p, speed: a.speed });
     });
-    expect((await post(`/avatars/${avatar.id}/actions`, { action: { type: 'move_to', place: 'pool-deck' } })).status).toBe(200);
+    expect((await post(`/avatars/${avatar.id}/actions`, { action: { type: 'move_to', place: 'east-terrace' } })).status).toBe(200);
     const top = Math.max(...seen.map((s) => s.speed));
     expect(top).toBeGreaterThan(1);
     // While it walks at full pace: the distance between two snapshots, against what that pace covers in the time between them.

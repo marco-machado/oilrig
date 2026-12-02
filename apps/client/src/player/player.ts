@@ -10,11 +10,9 @@ import {
 } from '@oilrig/shared';
 import type { Controls } from './controls.ts';
 
-export type StepSurface = Surface | 'water';
-
 export interface PlayerEvents {
-  onFootstep?: (surface: StepSurface | undefined, run: boolean) => void;
-  onLand?: (surface: StepSurface | undefined, speed: number) => void;
+  onFootstep?: (surface: Surface | undefined, run: boolean) => void;
+  onLand?: (surface: Surface | undefined, speed: number) => void;
   onFellInSea?: () => void;
   onInteract?: (id: string) => void;
 }
@@ -94,10 +92,6 @@ export class Player {
     }
   }
 
-  private surface(): StepSurface | undefined {
-    return this.motor.zoneAt('pool') ? 'water' : this.motor.groundSurface();
-  }
-
   update(dt: number) {
     const input = this.controls.sample(dt);
     if (this.seated) {
@@ -133,7 +127,7 @@ export class Player {
       const len = input.run ? 1.05 : 0.78;
       if (this.stride >= len) {
         this.stride -= len;
-        this.events.onFootstep?.(this.surface(), input.run);
+        this.events.onFootstep?.(this.motor.groundSurface(), input.run);
       }
     } else {
       this.bob *= 0.9;
@@ -158,7 +152,7 @@ export class Player {
   private trackLanding(s: CharacterMotor['state']) {
     if (!s.grounded) this.fallSpeed = Math.max(this.fallSpeed, -s.velocity[1]);
     if (s.grounded && !this.wasGrounded && this.fallSpeed > 2) {
-      this.events.onLand?.(this.surface(), this.fallSpeed);
+      this.events.onLand?.(this.motor.groundSurface(), this.fallSpeed);
     }
     if (s.grounded) this.fallSpeed = 0;
     this.wasGrounded = s.grounded;

@@ -187,6 +187,8 @@ export class ApiService {
     const isOpen = this.world.sw.isDoorOpen(door.id);
     const open = mode === 'toggle' ? !isOpen : mode === 'open';
     const r = this.world.setDoor(a.player, door.id, open);
+    // The doors are automatic: one that sees somebody stays open, which is not a failure.
+    if (!r.ok && r.code === 'held-open') return outcome('open', `${door.name} is automatic: it stays open while someone is near it, and closes by itself afterwards.`, null);
     if (!r.ok) {
       const d = Math.hypot(door.center[0] - a.position[0], door.center[2] - a.position[2]);
       throw new AgentError(r.code, `${r.message} (${d.toFixed(1)} m away; move_to "${door.id}" first.)`, 422);

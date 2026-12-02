@@ -34,7 +34,6 @@ export const PAVILION = {
   overhang: 2,
 } as const;
 
-export const POOL = { x0: 10, x1: 20, z0: -10, z1: -6, water: 19.95, floor: 18.6 } as const;
 export const TERRACE = { x0: -28, x1: 27, z0: -14.5, z1: 16, top: 20.05 } as const;
 
 export const NORTH_STAIR = {
@@ -60,15 +59,15 @@ export const TOWER = {
 } as const;
 export const TOWER_X1 = TOWER.x0 + TOWER.landing * 2 + TOWER.run;
 
-export const LANDING = { x0: -22, x1: -10, z0: 18, z1: 23, top: 3 } as const;
+export const LANDING = { x0: -22, x1: -9.6, z0: 18, z1: 23, top: 3 } as const;
 export const SWIM = {
-  x0: -7.5,
-  x1: -2.5,
+  x0: -7.1,
+  x1: -2.1,
   z0: 19.5,
   z1: 22.5,
   top: 1.2,
-  ladderX: [-5.6, -4.4] as const,
-  stair: { xTop: -10, xBottom: -7.5, z0: 20.4, z1: 21.6 },
+  ladderX: [-5.2, -4.0] as const,
+  stair: { xTop: -9.6, xBottom: -7.1, z0: 20.4, z1: 21.6 },
 } as const;
 
 export const RAIL_HEIGHT = 1.1;
@@ -116,8 +115,8 @@ export const DRONE = {
   maxClimb: 7,
   maxDescent: 5,
   maxYawRate: 1.5,
-  /** Lowest the skids may go over open water. */
-  minSeaAltitude: 1.5,
+  /** Lowest the skids may go over open water: clear of the swell and its spray. Over a deck it lands as anywhere. */
+  minSeaAltitude: 10,
   maxAltitude: 600,
 } as const;
 
@@ -126,14 +125,20 @@ export const DRONE = {
  * The shaft stands on the landing; its door faces north at both stops.
  */
 export const ELEVATOR = {
-  x0: -13.4,
-  x1: -11.2,
+  x0: -13.8,
+  x1: -10.8,
   z0: 20.4,
-  z1: 22.4,
+  z1: 22.6,
   /** Floor height of each stop: the boat landing, the main deck. */
   stops: [3, 20] as const,
   stopNames: ['Boat landing', 'Main deck'] as const,
-  door: { x0: -13.0, x1: -11.6, height: 2.2 },
+  /**
+   * The doorway. Four leaves, two a side, slide out of it into the pockets between the doorway
+   * and the shaft's corners, so each pocket is at least a quarter of the doorway wide.
+   */
+  door: { x0: -13.3, x1: -11.3, height: 2.2 },
+  /** How far the door portal (pilasters, header, the leaves' tracks) stands out from the north face. */
+  portal: 0.18,
   head: 23.1,
   speed: 2.0,
   accel: 0.8,

@@ -177,7 +177,7 @@ export function createRestApi(service: ApiService, events: EventLog, auth: Middl
       path: '/avatars/{id}/actions',
       summary: 'Act',
       description:
-        'move_to walks a navmesh route (opening doors on the way); walk steps in a direction; turn rotates; interact operates a door; stop cancels. ' +
+        'move_to walks a navmesh route (the sliding doors open by themselves on the way); walk steps in a direction; turn rotates; interact opens or closes a door by hand; stop cancels. ' +
         'By default the call waits until the movement finishes.',
       request: { params: IdParam, body: { content: { 'application/json': { schema: ActionRequest } } } },
       responses: { 200: json(ActionResult, 'What happened'), ...AVATAR_ERRORS },

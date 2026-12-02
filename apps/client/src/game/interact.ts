@@ -1,15 +1,8 @@
 import { elevatorPose } from '@oilrig/shared';
 import type { Game } from './game.ts';
 
-/** E on whatever the player looks at: a door, the drone, an elevator button. */
+/** E on whatever the player looks at: the drone, an elevator button. (The doors open by themselves.) */
 export function interact(g: Game, id: string) {
-  const { doors } = g.stage;
-  if (id.startsWith('door-')) {
-    const open = !doors.isOpen(id);
-    if (g.online) g.net.send({ type: 'door', id, open });
-    else doors.setOpen(id, open);
-    return;
-  }
   if (id === 'drone') {
     g.seat.board();
     return;
@@ -26,9 +19,7 @@ export function interact(g: Game, id: string) {
 
 /** The hint under the crosshair for what E would do. */
 export function promptFor(g: Game, focus: string | null, liftNow: ReturnType<typeof elevatorPose>): string | null {
-  const { doors, layout } = g.stage;
   if (!focus) return null;
-  if (focus.startsWith('door-')) return `E · ${doors.isOpen(focus) ? 'Close' : 'Open'} ${layout.doors.find((d) => d.id === focus)?.name.toLowerCase()}`;
   if (focus === 'drone') return g.crew[0] === null ? 'E · Fly the drone' : 'E · Board the drone';
   if (focus === 'lift-car') return liftNow.stop === null ? null : `E · ${liftNow.stop === 1 ? 'Down to the boat landing' : 'Up to the main deck'}`;
   if (focus.startsWith('lift-call-')) {

@@ -106,7 +106,7 @@ const SHOTS: Array<[string, string, [number[], number[]]?]> = [
   ['underwater', 'cam=tender&hour=10&weather=fair&q=high', [[-13.6, 2.1, 28.6], [-15.5, 1.3, 25]]],
   // Straight at the moon (its direction at 21:00 on the fixed date), with the stars around it.
   ['moon', 'cam=helipad&hour=21&weather=clear&q=high', [[40, 24, 0], [61.25, 87.2, -74.5]]],
-  ['pool', 'cam=deck&hour=13&weather=clear&q=high', [[9, 22.2, 9.5], [14, 19.6, 4]]],
+  ['east-terrace', 'cam=deck&hour=13&weather=clear&q=high', [[9, 22.2, 9.5], [14, 19.6, 4]]],
   ['lift', 'cam=lift&hour=15&weather=fair&q=high'],
   ['pad-drone-landing', 'cam=pad&hour=16&weather=fair&q=high&drone=descend&droneT=14'],
   ['drone-parked', 'cam=drone3q&hour=17.5&weather=fair&q=high&drone=landed&droneT=60'],

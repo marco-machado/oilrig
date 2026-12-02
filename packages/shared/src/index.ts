@@ -5,6 +5,7 @@ export * from './physics/motor.ts';
 export * from './physics/triangles.ts';
 export * from './sim/astronomy.ts';
 export * from './sim/clock.ts';
+export * from './sim/doors.ts';
 export * from './sim/drone.ts';
 export * from './sim/elevator.ts';
 export * from './sim/weather.ts';

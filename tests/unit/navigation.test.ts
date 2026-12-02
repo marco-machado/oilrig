@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { DIMS, PLAYER, type Vec3, droneBodyBoxes, findPlace, getLayout } from '@oilrig/shared';
+import { AUTO_DOOR, DIMS, PLAYER, type Vec3, droneBodyBoxes, findPlace, getLayout } from '@oilrig/shared';
 import { AGENT_DT, Agent, type TaskResult } from '../../apps/server/src/agents/agent.ts';
 import { NavigationMesh } from '../../apps/server/src/agents/navmesh.ts';
 import type { World } from '../../apps/server/src/world/world.ts';
@@ -34,17 +34,6 @@ async function settle(a: Agent, task: Promise<TaskResult>, maxSeconds = 120) {
   return result as TaskResult | null;
 }
 
-/** Someone walks up to each door and slides it shut. */
-function closeAllDoors() {
-  const closer = world.addAgent('Door closer', place('terrace'), 0);
-  for (const d of getLayout().doors) {
-    closer.pose = { ...closer.pose, p: [d.center[0], d.center[1] - 1.2, d.center[2]] };
-    expect(world.setDoor(closer, d.id, false).ok).toBe(true);
-    expect(world.sw.isDoorOpen(d.id)).toBe(false);
-  }
-  world.removeAgent(closer);
-}
-
 describe('agent navigation', () => {
   it('walks from the terrace to every named place, stairs and tower included', async () => {
     const a = spawn(place('terrace'));
@@ -59,15 +48,39 @@ describe('agent navigation', () => {
     a.dispose();
   });
 
-  it('opens closed doors on its way, and the world sees them open', async () => {
-    closeAllDoors();
+  it('the sliding doors open for it on its way, and shut once it has gone', async () => {
+    const closed = () => getLayout().doors.every((d) => !world.sw.isDoorOpen(d.id));
+    world.updateDoors(Date.now() + 60_000);
+    expect(closed()).toBe(true);
     const a = spawn(place('terrace'));
     const r = await settle(a, a.moveTo(place('bedroom'), 'Bedroom'));
     expect(r?.status).toBe('arrived');
     expect(r?.doorsOpened.length).toBeGreaterThan(0);
-    for (const id of r!.doorsOpened) expect(world.doorStates()[id]).toBe(true);
+    for (const id of r!.doorsOpened) expect(getLayout().doors.some((d) => d.id === id)).toBe(true);
     a.dispose();
     world.removeAgent(a.player);
+    world.updateDoors(Date.now() + 120_000);
+    expect(closed()).toBe(true);
+  });
+
+  it('credits a door opened on the last step of a walk only to that walk', async () => {
+    const door = world.layout.doors.find((d) => d.id === 'door-south-1')!;
+    const [x, y, z] = door.center;
+    world.updateDoors(Date.now() + AUTO_DOOR.holdMs);
+    // One millimetre outside the sensor, facing the door.
+    const a = spawn([x, y - door.size[1] / 2, z + AUTO_DOOR.approach + 0.001]);
+    try {
+      expect(world.sw.isDoorOpen(door.id)).toBe(false);
+      const walk = await settle(a, a.walk({ forward: 1, right: 0, seconds: AGENT_DT }));
+      const turn = await settle(a, a.turnTo(Math.PI / 2));
+      expect(world.sw.isDoorOpen(door.id)).toBe(true);
+      expect(walk?.doorsOpened).toEqual([door.id]);
+      expect(turn?.doorsOpened).toEqual([]);
+    } finally {
+      a.dispose();
+      world.removeAgent(a.player);
+      world.updateDoors(Date.now() + AUTO_DOOR.holdMs);
+    }
   });
 
   it('keeps routes clear of furniture by at least the body radius', () => {
@@ -77,8 +90,8 @@ describe('agent navigation', () => {
     const routes: Array<[string, string]> = [
       ['living-room', 'kitchen'],
       ['living-room', 'bedroom'],
-      ['firepit', 'pool-deck'],
-      ['bedroom', 'pool-deck'],
+      ['firepit', 'east-terrace'],
+      ['bedroom', 'east-terrace'],
       ['walkway-west', 'hammocks'],
     ];
     for (const [from, to] of routes) {

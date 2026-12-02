@@ -11,7 +11,7 @@ const EAST = Math.PI / 2; // front facing +x
 const WEST = -Math.PI / 2; // front facing -x
 
 export function buildFurniture(b: LayoutBuilder) {
-  // ---- Terrace: firepit lounge (three outdoor sofas) and sun loungers north of the pool.
+  // ---- Terrace: firepit lounge (three outdoor sofas).
   const fx = -9;
   const fz = 11.6;
   b.furniture.push({ id: 'firepit', kind: 'firepit', name: 'Firepit', position: [fx, DECK, fz], size: [1.3, 0.42, 1.3], rotationY: 0 });
@@ -32,16 +32,6 @@ export function buildFurniture(b: LayoutBuilder) {
       'soft',
     );
   }
-  [12, 15, 18].forEach((x, i) => {
-    b.addFurniture(
-      { id: `sun-lounger-${i + 1}`, kind: 'sun-lounger', name: `Sun lounger ${i + 1}`, position: [x, DECK, -11.6], size: [0.72, 0.38, 2.0], rotationY: 0 },
-      [
-        [0, 0.2, 0.72, 1.6, 0, 0.38],
-        [0, -0.8, 0.72, 0.4, 0, 0.75],
-      ],
-      'soft',
-    );
-  });
 
   // ---- Lower walkway: two hammock nets slung between the hangers on the north side.
   const hz0 = LOWER.outer.z0 + 0.25;

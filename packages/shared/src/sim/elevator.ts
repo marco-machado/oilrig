@@ -113,15 +113,15 @@ export interface ElevatorPanel {
   position: Vec3;
 }
 
-/** Call buttons on the post beside each landing door. */
+/** Call buttons on the pilaster east of each landing door. */
 export function elevatorPanels(): ElevatorPanel[] {
-  const { door, z0 } = ELEVATOR;
-  return stops.map((y, stop) => ({ stop, position: [door.x1 + 0.24, y + 1.15, z0 - 0.1] as Vec3 }));
+  const { x1, z0, portal } = ELEVATOR;
+  return stops.map((y, stop) => ({ stop, position: [x1 + 0.02, y + 1.1, z0 - portal - 0.02] as Vec3 }));
 }
 
-/** The panel inside the car, on its east wall by the door. */
+/** The panel inside the car, on a post at its east side by the door. */
 export function carPanel(carY: number): Vec3 {
-  return [ELEVATOR.x1 - 0.08, carY + 1.15, ELEVATOR.z0 + 0.42];
+  return [ELEVATOR.x1 - 0.2, carY + 1.1, ELEVATOR.z0 + 0.45];
 }
 
 export interface ElevatorHooks {

@@ -7,7 +7,7 @@ import { debugParams } from '../debug.ts';
 import { Atmosphere } from '../env/atmosphere.ts';
 import { SoundEngine } from '../env/audio.ts';
 import { Ocean } from '../env/ocean/ocean.ts';
-import { createPoolWater, createRain } from '../env/rain.ts';
+import { createRain } from '../env/rain.ts';
 import { hideLoading, setLoading } from '../loading.ts';
 import { Avatars } from '../net/avatars.ts';
 import { Profiler, gpuTimingWanted } from '../perf.ts';
@@ -103,13 +103,11 @@ export async function buildStage(app: HTMLElement) {
   scene.add(furniture.group);
   const lift = new ElevatorView(materials);
   scene.add(lift.group);
-  const poolWater = createPoolWater();
-  scene.add(poolWater);
   const atmosphere = new Atmosphere(renderer, scene, { shadowMapSize: q.shadowMapSize, shadowDistance: q.shadowDistance });
   const ocean = new Ocean(renderer, { N: q.oceanN, rings: q.oceanRings, sectors: q.oceanSectors });
   if (!off.has('ocean')) scene.add(ocean.mesh);
   const rain = createRain(q.rainDrops);
-  if (!off.has('rain')) scene.add(rain.mesh);
+  if (!off.has('rain')) scene.add(rain.group);
   const avatars = new Avatars();
   scene.add(avatars.group);
   const drone = new Drone();
@@ -136,10 +134,9 @@ export async function buildStage(app: HTMLElement) {
   const transmissive = structure.children.filter((o) => /glass/i.test(o.name));
   const interior = new InteriorLight(renderer, scene, [
     ocean.mesh,
-    rain.mesh,
+    rain.group,
     avatars.group,
     props.group,
-    poolWater,
     doors.group,
     lift.group,
     drone.group,

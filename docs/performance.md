@@ -71,6 +71,8 @@ Frame times are medians over five runs of each build; paired run by run, the six
 | `high-pad-drone-rain` | `cam=pad&hour=16&weather=rain&q=high&drone=hold` | The drone hovering in rain |
 | `high-path` | `cam=aerial&hour=11&weather=fair&q=high&ts=12` | 60 s flight between eight viewpoints (outside, deck, rooms, pad, waterline) with the clock at the game's default rate, so the environment map and the light probes regenerate as in play |
 
+The two scenarios in rain were measured while rain and storms were still sunlit. Since they became overcast the sun casts no shadows under them, and its shadow maps are not drawn: on High the terrace takes 66 draw calls and 0.76 million triangles a frame in rain or a storm, where fair weather takes 198 and 0.95 million. A later build's figures for `ultra-deck-storm` and `high-pad-drone-rain` are therefore not comparable with the ones below; their frame times have not been measured again.
+
 **Timing runs.** Per run one fresh browser; per measurement a new page: load, 5 s to settle (the first probe bake, exposure, temporal AA), then a 15 s window (60 s for the path). The two builds alternate within each scenario and swap who goes first, because the machine drifts: run to run, the same build's uncapped frame time moved by up to 20% as it warmed up. Five runs per build. The tables give the median over runs of each run's statistic, the range over runs, and for uncapped frame time the median of the per-run paired change.
 
 **Equal fidelity.** One change alters the picture slightly (the tender's windscreen from afar), and four scenarios have the tender in view from afar. For those, a third build, the final with the original windscreen at every distance, took turns with the other two in five further runs; the comparison of the original with that build is the one reported, and the windscreen's own effect is reported apart.
@@ -492,7 +494,7 @@ A re-bake completes in half the time and half the calls, and each call takes abo
 - **Drawing the sky after the opaque geometry, splitting the merged structure into chunks, a depth pre-pass.** No gain here: within a pass this GPU (tile-based, deferred) shades only what stays visible, whatever the draw order. On an immediate-mode desktop GPU this may be worth measuring.
 - **Shadows on the sea, the grass, the probe grid's sampling:** each within the noise.
 - **three's own per-frame bookkeeping.** After the changes a frame still allocates 160–177 KB and takes 1.4–2.0 ms of main-thread CPU, nearly all inside three (render lists, bindings, cache keys, 34 command buffers); the game's own code is about 4.5 KB of the allocation. The largest item an override could reach, the lights' cache key, is 17 µs a frame.
-- **Ultra's screen-space reflections and full-resolution ambient occlusion** (three's add-ons at their defaults) and **the pool's transmissive water** (one frame copy with mips when the pool is in view, about 3%): changing them changes the picture.
+- **Ultra's screen-space reflections and full-resolution ambient occlusion** (three's add-ons at their defaults) and **the pool's transmissive water** (one frame copy with mips when the pool is in view, about 3%): changing them changes the picture. (The pool has since been removed, and the `pool` reference view is now `east-terrace`.)
 - **Start-up.** Generating the world takes 88 ms of the 1.27 s to a usable scene; compiling shaders takes 0.70 s warm and 5.3 s cold and is already spread over the loading screen (`docs/startup-shader-compile.md`). Neither was changed.
 
 ## Running it again

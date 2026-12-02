@@ -119,22 +119,6 @@ function firepit(p: Pieces, f: FurnitureDef) {
   p.cyl('ember', 0, 0, h - 0.06, h + 0.004, r - 0.14, r - 0.14, 32);
 }
 
-function sunLounger(p: Pieces, f: FurnitureDef) {
-  const [w, , d] = f.size;
-  const hw = w / 2;
-  const hd = d / 2;
-  for (const s of [-1, 1]) p.box('teak', [s * hw - (s > 0 ? 0.05 : 0), 0.06, -hd], [s * hw + (s < 0 ? 0.05 : 0), 0.3, hd]);
-  for (const z of [-hd + 0.1, hd - 0.1]) for (const s of [-1, 1]) p.box('teak', [s * hw - (s > 0 ? 0.06 : 0), 0, z - 0.03], [s * hw + (s < 0 ? 0.06 : 0), 0.06, z + 0.03]);
-  for (let z = -hd + 0.45; z < hd - 0.05; z += 0.09) p.box('teak', [-hw + 0.05, 0.27, z], [hw - 0.05, 0.3, z + 0.065]);
-  p.soft('fabric', [-hw + 0.05, 0.3, -hd + 0.45], [hw - 0.05, 0.36, hd - 0.04], 0.025, 0xf1ede4);
-  // Raised backrest at the head (local -z).
-  const g = new RoundedBoxGeometry(w - 0.1, 0.06, 0.62, 2, 0.025);
-  g.rotateX(-0.75);
-  g.translate(0, 0.52, -hd + 0.22);
-  p.add('fabric', g, 0xf1ede4);
-  p.box('teak', [-hw + 0.05, 0.3, -hd], [hw - 0.05, 0.33, -hd + 0.45]);
-}
-
 function hammockNet(p: Pieces, f: FurnitureDef) {
   const [w, h, d] = f.size;
   const hw = w / 2;
@@ -235,9 +219,6 @@ export function buildFurniture(layout: Layout, materials: MaterialSet): Furnitur
       case 'firepit':
         firepit(p, f);
         fires.push([f.position[0], f.position[1] + f.size[1], f.position[2]]);
-        break;
-      case 'sun-lounger':
-        sunLounger(p, f);
         break;
       case 'hammock-net':
         hammockNet(p, f);

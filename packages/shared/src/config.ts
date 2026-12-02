@@ -15,7 +15,6 @@ export const PLAYER = {
   eyeHeight: 1.65,
   walkSpeed: 3.2,
   runSpeed: 6.0,
-  poolSpeedFactor: 0.45,
   jumpSpeed: 4.6,
   gravity: 14.0,
   maxStepHeight: 0.35,

@@ -1,28 +1,20 @@
 import { BoxGeometry, type BufferGeometry, Group, Mesh, MeshStandardNodeMaterial } from 'three/webgpu';
-import { color, fract, positionLocal, smoothstep, uniform, vec2 } from 'three/tsl';
+import { color, fract, positionLocal, smoothstep, vec2 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { DoorDef, Layout, StaticWorld } from '@oilrig/shared';
 import { U } from '../state.ts';
 import type { MaterialSet } from './materials/index.ts';
 import { tubeGeometry } from './structure.ts';
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-
 interface DoorView {
   def: DoorDef;
   group: Group;
   open: boolean;
   t: number;
-  /** 0..1 glow while the crosshair rests on the door. */
-  focus: ReturnType<typeof uniform>;
 }
 
-/** Bronze frame that warms up when looked at, so a door reads as a door. */
-function frameMaterial(focus: any) {
-  const m = new MeshStandardNodeMaterial({ color: 0x8c6a43, metalness: 0.85, roughness: 0.32 });
-  m.emissiveNode = color(0xffb35c).mul(focus.mul(1.6));
-  return m;
-}
+/** How long a door takes to slide open or shut (s): open before someone running reaches it. */
+const SLIDE = 0.6;
 
 /** Etched dot band on the glass (the safety marking real glass doors carry at eye level). */
 function etchMaterial(alongX: boolean) {
@@ -34,12 +26,11 @@ function etchMaterial(alongX: boolean) {
   return m;
 }
 
-/** Sliding glass doors: animated meshes plus the matching collider toggle. */
+/** Sliding glass doors: animated meshes plus the matching collider toggle. They are automatic (sim/doors.ts). */
 export class Doors {
   readonly group = new Group();
   private readonly views = new Map<string, DoorView>();
   private readonly sw: Pick<StaticWorld, 'setDoorOpen'>;
-  private focused: string | null = null;
   /** Called when a door starts to move (for its sound). */
   onMove: ((def: DoorDef, open: boolean) => void) | null = null;
 
@@ -49,6 +40,7 @@ export class Doors {
     const header = new MeshStandardNodeMaterial({ color: 0x1a1b1d, roughness: 0.4 });
     header.emissiveNode = color(0xffe0b0).mul(U.nightLights.mul(7).add(0.8));
     const mat = new MeshStandardNodeMaterial({ color: 0x2f2a25, roughness: 1 });
+    const bronzeFrame = new MeshStandardNodeMaterial({ color: 0x8c6a43, metalness: 0.85, roughness: 0.32 });
     const fixtures: { header: BufferGeometry[]; sill: BufferGeometry[]; mat: BufferGeometry[] } = { header: [], sill: [], mat: [] };
 
     for (const def of layout.doors) {
@@ -63,7 +55,6 @@ export class Doors {
         return b;
       };
       g.add(new Mesh(new BoxGeometry(sx, sy, sz), materials.glass));
-      const focus = uniform(0);
       const f = 0.075;
       const h = sy / 2;
       const bronze: BufferGeometry[] = [
@@ -85,12 +76,12 @@ export class Doors {
         bronze.push(tubeGeometry(at(-h + 0.6, 1), at(-h + 0.6, 0.45), 0.012, 8));
         bronze.push(tubeGeometry(at(-h + 1.7, 1), at(-h + 1.7, 0.45), 0.012, 8));
       }
-      const frame = new Mesh(mergeGeometries(bronze, false)!, frameMaterial(focus));
+      const frame = new Mesh(mergeGeometries(bronze, false)!, bronzeFrame);
       frame.castShadow = true;
       g.add(frame);
       g.position.set(...def.center);
       this.group.add(g);
-      this.views.set(def.id, { def, group: g, open: false, t: 0, focus });
+      this.views.set(def.id, { def, group: g, open: false, t: 0 });
 
       // Fixed parts: a lit header strip on both faces, a steel sill, a mat outside.
       const [cx, cy, cz] = def.center;
@@ -123,21 +114,17 @@ export class Doors {
 
   setOpen(id: string, open: boolean) {
     const v = this.views.get(id);
-    if (!v) return;
-    if (v.open !== open) this.onMove?.(v.def, open);
+    if (!v || v.open === open) return;
+    this.onMove?.(v.def, open);
     v.open = open;
     this.sw.setDoorOpen(id, open);
   }
 
-  /** The door the crosshair rests on, if any: it glows a little. */
-  setFocus(id: string | null) {
-    this.focused = id;
-  }
-
   update(dt: number) {
-    for (const [id, v] of this.views) {
+    for (const v of this.views.values()) {
       const target = v.open ? 1 : 0;
-      v.t += Math.sign(target - v.t) * Math.min(Math.abs(target - v.t), dt / 0.9);
+      if (v.t === target) continue;
+      v.t += Math.sign(target - v.t) * Math.min(Math.abs(target - v.t), dt / SLIDE);
       const e = v.t * v.t * (3 - 2 * v.t);
       const [ox, oy, oz] = v.def.openOffset;
       const [cx, cy, cz] = v.def.center;
@@ -145,8 +132,6 @@ export class Doors {
       const out = Math.min(1, v.t * 6) * 0.08;
       const [nx, nz] = v.def.outward;
       v.group.position.set(cx + ox * e + nx * out, cy + oy * e, cz + oz * e + nz * out);
-      const f = (v.focus as any).value as number;
-      (v.focus as any).value = f + ((this.focused === id ? 1 : 0) - f) * Math.min(1, dt * 10);
     }
   }
 }

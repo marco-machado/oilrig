@@ -820,19 +820,16 @@ export class UI {
     if (mode !== b.mode) {
       b.mode = mode;
       const home: Array<[string | null, string]> = f.atPad ? [] : [['H', 'fly home']];
+      const view: [string | null, string] = ['V', 'view'];
       const items: Array<[string | null, string]> = f.pilot
         ? f.autopilot
-          ? [
-              ['H', 'take over'],
-              [null, 'or move the stick'],
-              [null, 'Mouse looks around'],
-            ]
+          ? [['H', 'take over'], [null, 'or move the stick'], [null, 'Mouse looks around'], view]
           : f.grounded
-            ? [['Space', f.spooling ? 'hold to lift off' : 'lift off'], ...home, ['E', 'climb out']]
-            : [['W A S D', 'fly'], [null, 'Mouse steer'], ['Space', 'climb'], ['Shift / C', 'descend'], ...home]
+            ? [['Space', f.spooling ? 'hold to lift off' : 'lift off'], ...home, ['E', 'climb out'], view]
+            : [['W A S D', 'fly'], [null, 'Mouse steers'], ['Right\u00a0mouse', 'look around'], ['Space', 'climb'], ['Shift / C', 'descend'], ...home, view]
         : f.grounded
-          ? [['E', 'climb out']]
-          : [[null, 'Riding along · look around with the mouse']];
+          ? [['E', 'climb out'], view]
+          : [[null, 'Riding along · look around with the mouse'], view];
       b.hint.replaceChildren(el('span', { class: 'oh-flight__seat' }, f.seats), ...items.map(([k, label]) => el('span', {}, k ? keys(k) : null, label)));
     }
   }
@@ -1146,7 +1143,8 @@ export class UI {
           keyRow('W A S D', 'Move'),
           keyRow('Shift', 'Run'),
           keyRow('Space', 'Jump'),
-          keyRow('E', 'Use doors, elevator, drone'),
+          keyRow('E', 'Use the elevator and the drone'),
+          keyRow('V', 'View from behind, and back'),
           keyRow('T / Enter', 'Chat'),
           keyRow('Tab', 'Who’s aboard (hold)'),
           keyRow('Esc', 'Menu'),
@@ -1156,9 +1154,23 @@ export class UI {
       ),
       section(
         'Flying the drone',
-        group(keyRow('W A S D', 'Fly'), keyRow('Space', 'Climb'), keyRow('Shift / C', 'Descend'), keyRow('H', 'Fly home and land on the helipad'), keyRow('E', 'Climb out once landed')),
+        group(
+          keyRow('W A S D', 'Fly'),
+          keyRow('Space', 'Climb'),
+          keyRow('Shift / C', 'Descend'),
+          keyRow('Right\u00a0mouse', 'Hold to look around without turning the drone'),
+          keyRow('V', 'Chase view, and back to the cabin'),
+          keyRow('H', 'Fly home and land on the helipad'),
+          keyRow('E', 'Climb out once landed'),
+        ),
       ),
-      el('p', { class: 'oh-note' }, icon('alert'), el('span', {}, 'Gamepad: left stick moves, right stick looks, A jumps, X uses, LB runs, Y flies the drone home.')),
+      el('p', { class: 'oh-note' }, icon('compass'), el('span', {}, 'The sliding doors open by themselves as you walk up to them. Over open water the drone stays 10 m above the sea.')),
+      el(
+        'p',
+        { class: 'oh-note' },
+        icon('alert'),
+        el('span', {}, 'Gamepad: left stick moves, right stick looks, A jumps, X uses, LB runs, Y flies the drone home, RB looks around in the drone, a click of the right stick switches the view.'),
+      ),
     );
   }
 }

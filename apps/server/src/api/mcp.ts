@@ -9,7 +9,7 @@ import type { ApiService } from './service.ts';
 
 const INSTRUCTIONS = `You are visiting Oilrig, a glass house on a converted offshore platform 20 m above the open ocean.
 Call join_world first to come aboard as an avatar; people in their browsers will see you.
-Use list_places for named destinations, move_to to walk there (doors open on the way), look to see what is around you,
+Use list_places for named destinations, move_to to walk there (the sliding doors open by themselves as you reach them), look to see what is around you,
 say to talk and read_messages to hear replies. A four-seat passenger drone lives on the helipad; people can fly it, and now and then it flies off on its own and comes back, holding off while anyone stands on the landing circle. A glass elevator runs from the main deck to the boat landing (agents take the stairs).`;
 
 type ToolResult = { content: Array<{ type: 'text'; text: string }>; isError?: boolean };
@@ -125,7 +125,7 @@ export function buildMcpServer(service: ApiService, keyId: string) {
     'interact',
     {
       title: 'Operate a door',
-      description: 'Open, close or toggle a door you are standing near (within 4 m). Door ids appear in look.',
+      description: 'The sliding doors are automatic: they open as you come near and close behind you. This opens or closes one by hand from within 4 m; it will not close on anyone standing at it. Door ids appear in look.',
       inputSchema: z.object({ ...InteractFields, ...avatarId }),
     },
     ({ avatar_id, target, action }) =>

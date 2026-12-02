@@ -66,7 +66,7 @@ describe('world socket', () => {
     ok.close();
   });
 
-  it('shares movement, chat and doors between two people, and puts them back where they were on reconnect', async () => {
+  it('shares movement, chat and the automatic doors between two people, and puts them back where they were on reconnect', async () => {
     const ana = await member('Ana');
     const bruno = await member('Bruno');
     const [a, wa] = await Player.join(ana);
@@ -86,26 +86,32 @@ describe('world socket', () => {
     const chat = await b.next('chat', (m) => m.entry.from === ana.account.id);
     expect(chat.entry).toMatchObject({ name: ana.account.displayName, text: 'Sunset on the terrace?' });
 
-    a.send({ type: 'door', id: 'door-south-1', open: true });
+    // The sliding door Ana walked up to opened for her by itself, and everyone was told.
     expect(await b.next('door', (m) => m.id === 'door-south-1')).toMatchObject({ open: true, by: ana.account.id });
 
+    // By hand, a door can only be worked from within reach.
     b.send({ type: 'door', id: 'door-east', open: true });
     expect((await b.next('error')).code).toBe('too-far');
 
-    // Ana drops and comes back: same id, same place, the door and the chat still there.
+    // Ana drops: the door shuts behind her. She comes back with the same id, at the same place,
+    // the chat still there, and the door she stands at opens for her again.
+    // (A message that was waited for stays in the inbox: forget the doors' before each wait.)
+    const forgetDoors = () => b.inbox.splice(0, b.inbox.length, ...b.inbox.filter((m) => m.type !== 'door'));
     a.close();
     expect((await b.next('leave', (m) => m.id === ana.account.id)).id).toBe(ana.account.id);
+    expect(await b.next('door', (m) => m.id === 'door-south-1')).toMatchObject({ open: false, by: '' });
+    forgetDoors();
     const [again, wa2] = await Player.join(ana);
     expect(wa2.you.id).toBe(ana.account.id);
     expect(wa2.pose.p[2]).toBeCloseTo(4, 1);
-    expect(wa2.doors['door-south-1']).toBe(true);
     expect(wa2.chat.some((c) => c.text === 'Sunset on the terrace?')).toBe(true);
     expect((await b.next('join', (m) => m.player.id === ana.account.id)).player.id).toBe(ana.account.id);
+    expect(await b.next('door', (m) => m.id === 'door-south-1')).toMatchObject({ open: true, by: ana.account.id });
+    forgetDoors();
 
-    // Close the door again for the other tests.
-    again.send({ type: 'door', id: 'door-south-1', open: false });
-    await b.next('door', (m) => m.id === 'door-south-1' && !m.open);
+    // And shuts once she has gone, as it is for the other tests.
     again.close();
+    expect(await b.next('door', (m) => m.id === 'door-south-1')).toMatchObject({ open: false });
     b.close();
   });
 

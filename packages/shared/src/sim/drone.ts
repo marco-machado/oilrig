@@ -545,8 +545,20 @@ export interface DroneInput {
   yaw: number;
 }
 
-/** Skids to duct tops, out to the nav lights. */
+/** Skids to duct tops, out to the nav lights: the box a route must have clear (droneClearPath). */
 const BODY_HALF = { x: DRONE.armX + DRONE.ductRadius + 0.2, y: (DRONE.ductY + 0.3) / 2, z: DRONE.armZ + DRONE.ductRadius + 0.2 };
+/**
+ * What the flown drone collides with, in the body frame (heights above the skids): the hull
+ * from the skids to the roof, and the rotors' plane from under the ducts to their tops. Two
+ * volumes, not one box around both: under the ducts there is 2.5 m of air, so the skids come
+ * down onto the deck between planters, bollards and rails that the rotors merely pass over. One
+ * box stood the drone on whatever was under a duct, its skids a metre in the air.
+ */
+const ROTORS_UNDER = 2.55;
+const VOLUMES = [
+  { half: { x: 1.3, y: DRONE.body.roof / 2, z: (DRONE.body.tail - DRONE.body.nose) / 2 }, y: DRONE.body.roof / 2, z: (DRONE.body.nose + DRONE.body.tail) / 2 },
+  { half: { x: BODY_HALF.x, y: (DRONE.ductY + 0.3 - ROTORS_UNDER) / 2, z: BODY_HALF.z }, y: (DRONE.ductY + 0.3 + ROTORS_UNDER) / 2, z: 0 },
+] as const;
 /** Idle rpm on the ground, and the rpm the rotors must reach before the skids leave it. */
 const ROTOR_IDLE = 0.35;
 const ROTOR_LIFT = 0.8;
@@ -557,7 +569,8 @@ const ROTOR_LIFT = 0.8;
  * looks, and collides with the platform through Rapier's character controller.
  */
 export class DroneFlight {
-  readonly collider: RAPIER.Collider;
+  /** The hull, then the rotors' plane (VOLUMES). */
+  private readonly colliders: RAPIER.Collider[];
   private readonly controller: RAPIER.KinematicCharacterController;
   private readonly sw: StaticWorld;
   readonly position = { x: 0, y: 0, z: 0 };
@@ -580,7 +593,7 @@ export class DroneFlight {
   constructor(sw: StaticWorld, start: Vec3, yaw: number) {
     this.sw = sw;
     const { R, world } = sw;
-    this.collider = world.createCollider(R.ColliderDesc.cuboid(BODY_HALF.x, BODY_HALF.y, BODY_HALF.z));
+    this.colliders = VOLUMES.map((v) => world.createCollider(R.ColliderDesc.cuboid(v.half.x, v.half.y, v.half.z)));
     this.controller = world.createCharacterController(0.04);
     this.controller.setUp({ x: 0, y: 1, z: 0 });
     this.controller.setMaxSlopeClimbAngle(0.5);
@@ -601,8 +614,40 @@ export class DroneFlight {
   }
 
   private sync() {
-    this.collider.setTranslation({ x: this.position.x, y: this.position.y + BODY_HALF.y + 0.02, z: this.position.z });
-    this.collider.setRotation({ x: 0, y: Math.sin(this.yaw / 2), z: 0, w: Math.cos(this.yaw / 2) });
+    const rotation = { x: 0, y: Math.sin(this.yaw / 2), z: 0, w: Math.cos(this.yaw / 2) };
+    const s = Math.sin(this.yaw);
+    const c = Math.cos(this.yaw);
+    VOLUMES.forEach((v, i) => {
+      this.colliders[i].setTranslation({ x: this.position.x + v.z * s, y: this.position.y + v.y + 0.02, z: this.position.z + v.z * c });
+      this.colliders[i].setRotation(rotation);
+    });
+  }
+
+  /**
+   * How far the drone can move of what it wants to, and whether its skids are on something.
+   * Each volume takes what the one before it could move; a second round catches one that slid
+   * along an obstacle into something the other would hit.
+   */
+  private move(desired: { x: number; y: number; z: number }) {
+    const { info } = this.sw;
+    const solid = (c: RAPIER.Collider) => {
+      const i = info.get(c.handle);
+      return !!i && i.kind !== 'drone';
+    };
+    let m = desired;
+    let onSkids = false;
+    for (let round = 0; round < 2; round++) {
+      let changed = false;
+      for (let i = 0; i < this.colliders.length; i++) {
+        this.controller.computeColliderMovement(this.colliders[i], m, undefined, undefined, solid);
+        const got = this.controller.computedMovement();
+        if (i === 0) onSkids = this.controller.computedGrounded();
+        if (Math.abs(got.x - m.x) + Math.abs(got.y - m.y) + Math.abs(got.z - m.z) > 1e-7) changed = true;
+        m = { x: got.x, y: got.y, z: got.z };
+      }
+      if (!changed) break;
+    }
+    return { moved: m, onSkids };
   }
 
   step(input: DroneInput, dt: number) {
@@ -628,8 +673,14 @@ export class DroneFlight {
     const tz = flying ? iz * DRONE.maxSpeed : 0;
     let ty = up > 0 ? up * DRONE.maxClimb : up * DRONE.maxDescent;
     // Gentle on the last metres down, like a pilot easing it onto the deck.
-    const below = this.groundBelow(8);
-    if (ty < 0 && below !== null) ty = Math.max(ty, -Math.max(0.6, below * 0.9));
+    const below = this.groundBelow(Math.max(8, this.position.y + 2));
+    if (ty < 0 && below !== null && below < 8) ty = Math.max(ty, -Math.max(0.6, below * 0.9));
+    // Over open water (nothing solid under it down to the sea) it keeps a floor: the descent
+    // eases out onto it, and from below it (flown off a low deck, or out from under the
+    // platform) it climbs back up to it whatever the stick says.
+    const overSea = below === null;
+    const aboveFloor = this.position.y - DRONE.minSeaAltitude;
+    if (overSea) ty = aboveFloor >= 0 ? Math.max(ty, -aboveFloor * 0.8) : Math.max(ty, Math.min(DRONE.maxClimb * 0.6, 0.4 - aboveFloor * 1.2));
     // Accelerates briskly and brakes harder, so it stops near where the pilot lets go, with
     // enough give that the stop reads as a heavy machine settling rather than a cut.
     const hs = Math.hypot(this.velocity.x, this.velocity.z);
@@ -647,7 +698,7 @@ export class DroneFlight {
     this.velocity.y += Math.sign(dvy) * Math.min(Math.abs(dvy), 4.5 * dt);
     if (this.grounded && !lifting) this.velocity.y = Math.min(this.velocity.y, 0);
     // Sea and ceiling limits.
-    if (this.position.y < DRONE.minSeaAltitude && this.velocity.y < 0 && below === null) this.velocity.y = 0;
+    if (overSea && aboveFloor <= 0 && this.velocity.y < 0) this.velocity.y = 0;
     if (this.position.y > DRONE.maxAltitude && this.velocity.y > 0) this.velocity.y = 0;
 
     // Turn towards the view.
@@ -658,12 +709,7 @@ export class DroneFlight {
 
     const desired = { x: this.velocity.x * dt, y: this.velocity.y * dt, z: this.velocity.z * dt };
     this.sync();
-    const { info } = this.sw;
-    this.controller.computeColliderMovement(this.collider, desired, undefined, undefined, (c) => {
-      const i = info.get(c.handle);
-      return !!i && i.kind !== 'drone';
-    });
-    const moved = this.controller.computedMovement();
+    const { moved, onSkids } = this.move(desired);
     this.position.x += moved.x;
     this.position.y += moved.y;
     this.position.z += moved.z;
@@ -671,8 +717,7 @@ export class DroneFlight {
     if (Math.abs(moved.x) < Math.abs(desired.x) * 0.5) this.velocity.x *= 0.3;
     if (Math.abs(moved.z) < Math.abs(desired.z) * 0.5) this.velocity.z *= 0.3;
     if (Math.abs(moved.y) < Math.abs(desired.y) * 0.5) this.velocity.y = 0;
-    const touching = this.controller.computedGrounded();
-    this.grounded = touching && !lifting && Math.hypot(this.velocity.x, this.velocity.z) < 2.5;
+    this.grounded = onSkids && !lifting && Math.hypot(this.velocity.x, this.velocity.z) < 2.5;
     if (this.grounded) {
       this.velocity.x *= Math.max(0, 1 - 6 * dt);
       this.velocity.z *= Math.max(0, 1 - 6 * dt);
@@ -704,7 +749,7 @@ export class DroneFlight {
   groundBelow(max: number): number | null {
     const { R, world, info } = this.sw;
     const ray = new R.Ray({ x: this.position.x, y: this.position.y + 0.3, z: this.position.z }, { x: 0, y: -1, z: 0 });
-    const hit = world.castRay(ray, max + 0.3, true, undefined, undefined, this.collider, undefined, (c) => {
+    const hit = world.castRay(ray, max + 0.3, true, undefined, undefined, undefined, undefined, (c) => {
       const i = info.get(c.handle);
       return !!i && i.kind !== 'drone';
     });
@@ -727,7 +772,7 @@ export class DroneFlight {
 
   dispose() {
     this.sw.world.removeCharacterController(this.controller);
-    this.sw.world.removeCollider(this.collider, false);
+    for (const c of this.colliders) this.sw.world.removeCollider(c, false);
   }
 }
 

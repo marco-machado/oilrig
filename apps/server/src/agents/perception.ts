@@ -151,14 +151,6 @@ export function perceivables(layout: Layout): Perceivable[] {
   stair('stair-tower', 'Stair tower down to the boat landing', 'tower-stair');
   stair('swim-stair', 'Stair down to the swim platform', 'swim-stair');
 
-  const P = DIMS.POOL;
-  out.push({
-    id: 'pool',
-    kind: 'pool',
-    name: 'Plunge pool',
-    points: [center([P.x0, P.water, P.z0], [P.x1, P.water, P.z1]), [P.x0 + 1, P.water, P.z0 + 1], [P.x1 - 1, P.water, P.z1 - 1]],
-    owns: byElement(new Set([...els('pool-wall'), ...els('pool-floor')].map((e) => e.id))),
-  });
   const H = DIMS.HELIPAD;
   out.push({
     id: 'helideck',

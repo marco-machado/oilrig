@@ -17,7 +17,7 @@ export const TaskResult = z
     position: Vec3,
     heading: z.number().describe('Compass degrees, 0 = north, 90 = east'),
     travelled: z.number(),
-    doorsOpened: z.array(z.string()),
+    doorsOpened: z.array(z.string()).describe('Automatic doors that opened for the avatar on the way'),
   })
   .openapi('TaskResult');
 

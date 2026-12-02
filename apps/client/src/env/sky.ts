@@ -38,6 +38,23 @@ import {
 } from 'three/tsl';
 import { U } from '../state.ts';
 
+/**
+ * Where cloud stops being broken: up to `from` of cover the sky counts as open, however cloudy,
+ * and from `to` up it is one unbroken deck. In between the sun's beam goes and the sky turns grey.
+ */
+const CLOSING = { from: 0.55, to: 0.95 };
+const LUMA = [0.2126, 0.7152, 0.0722] as const;
+
+/**
+ * How closed the sky is: 0 open, 1 under a thick unbroken deck. `thickness` is the sky's own
+ * cloudDensity (0.35 thin to 1 thick). The shader shapes and greys its clouds by the same
+ * measure, and the Atmosphere takes the sun's beam away by it.
+ */
+export function closedSky(cover: number, thickness: number) {
+  const t = Math.min(1, Math.max(0, (cover - CLOSING.from) / (CLOSING.to - CLOSING.from)));
+  return Math.min(1, t * t * (3 - 2 * t) * thickness);
+}
+
 export class OceanSky extends Mesh {
   readonly turbidity = uniform(2.2);
   readonly rayleigh = uniform(1.2);
@@ -221,7 +238,7 @@ export class OceanSky extends Mesh {
           cloudUV.addAssign(vec2(U.windDir.x, U.windDir.y).mul(this.cloudTime.mul(this.cloudSpeed)));
           const evolve = this.cloudTime.mul(this.cloudSpeed).mul(300.0);
           const cloudNoise = fbm(cloudUV.mul(1000.0), evolve).mul(0.7).add(0.5).clamp(0.0, 1.0).toVar();
-          const region = noise(cloudUV.mul(300.0)).mul(0.37).add(0.5);
+          const region = noise(cloudUV.mul(300.0)).mul(0.37).add(0.5).toVar();
           const cov = clamp(this.cloudCoverage.add(region.sub(0.5).mul(mix(0.6, 0.0, smoothstep(0.75, 0.95, this.cloudCoverage)))).add(smoothstep(0.8, 1.0, this.cloudCoverage).mul(0.5)), 0.0, 1.5);
           const threshold = sub(1.0, cov).toVar();
           const cloudMask = smoothstep(threshold, threshold.add(0.3), cloudNoise).toVar();
@@ -245,11 +262,23 @@ export class OceanSky extends Mesh {
           const overcast = this.cloudCoverage.mul(this.cloudCoverage).mul(this.cloudDensity).clamp(0, 1);
           const cl = dot(cloudColor, vec3(0.2126, 0.7152, 0.0722));
           cloudColor.assign(mix(cloudColor, vec3(cl).mul(vec3(0.96, 1.0, 1.05)), overcast));
+          // A closed deck has no gaps to give it shape, so its thickness shows as light and
+          // dark instead: brighter where it is thin, darker under the cores.
+          const closed = smoothstep(CLOSING.from, CLOSING.to, this.cloudCoverage).mul(this.cloudDensity).clamp(0, 1).toVar();
+          const billow = mix(1.22, 0.72, smoothstep(0.2, 0.85, cloudNoise)).mul(mix(1.1, 0.86, region));
+          cloudColor.mulAssign(mix(1.0, billow, closed));
           cloudColor.mulAssign(float(1).sub(this.storm.mul(0.4).mul(depth.mul(2.0).clamp(0.3, 1.0))));
           const alpha = sub(1.0, exp(depth.mul(this.cloudDensity).mul(-12.0))).mul(hf).toVar();
           texColor.subAssign(L0.mul(0.04).add(sundiscColor).mul(alpha));
           texColor.assign(max(texColor, vec3(0)));
-          const cloudAerial = mix(texColor, cloudColor, Fex);
+          // The air between the eye and the cloud. Under broken cloud the sun lights it and it
+          // scatters the blue of the open sky, more of it the further the cloud is. Under a closed
+          // deck only the deck lights it: it pales the cloud towards the horizon just the same,
+          // but to grey, and by the same amount in every colour.
+          const luma = vec3(...LUMA);
+          const air = mix(texColor, vec3(dot(texColor, luma)).mul(vec3(0.96, 1.0, 1.05)), closed);
+          const reach = mix(Fex, vec3(dot(Fex, luma)), closed);
+          const cloudAerial = mix(air, cloudColor, reach);
           texColor.assign(mix(texColor, cloudAerial, alpha));
         });
 

@@ -97,8 +97,7 @@ export class CharacterMotor {
   }
 
   step(input: MoveInput, dt: number) {
-    const inPool = this.zoneAt('pool');
-    const speed = (input.run ? PLAYER.runSpeed : PLAYER.walkSpeed) * (inPool ? PLAYER.poolSpeedFactor : 1);
+    const speed = input.run ? PLAYER.runSpeed : PLAYER.walkSpeed;
     const [fx, fz] = forwardVector(input.yaw);
     const rx = -fz;
     const rz = fx;

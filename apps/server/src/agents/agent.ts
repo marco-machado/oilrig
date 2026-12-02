@@ -1,12 +1,11 @@
 import {
   CharacterMotor,
   type ChatEntry,
-  type DoorDef,
   type MoveInput,
   PLAYER,
   type Vec3,
 } from '@oilrig/shared';
-import type { Player, World } from '../world/world.ts';
+import type { Player, World, WorldEvents } from '../world/world.ts';
 import type { NavigationMesh } from './navmesh.ts';
 
 // One AI avatar, simulated on the server with the same character motor players use.
@@ -18,7 +17,6 @@ const CORNER_REACHED = 0.35;
 const FINAL_REACHED = 0.3;
 const STUCK_MS = 1500;
 const MAX_REPLANS = 3;
-const DOOR_REACH = 2.6;
 
 export type TaskStatus =
   | 'arrived'
@@ -108,18 +106,6 @@ function deferred(): { resolve: (r: TaskResult) => void; done: Promise<TaskResul
   return { resolve, done };
 }
 
-/** Where a door panel lies in the XZ plane: centre, unit normal and half-width along it. */
-function doorPlane(d: DoorDef) {
-  const thinX = d.size[0] < d.size[2];
-  return {
-    cx: d.center[0],
-    cz: d.center[2],
-    nx: thinX ? 1 : 0,
-    nz: thinX ? 0 : 1,
-    half: (thinX ? d.size[2] : d.size[0]) / 2,
-  };
-}
-
 export class Agent {
   readonly player: Player;
   readonly keyId: string;
@@ -137,6 +123,12 @@ export class Agent {
   private readCursor = 0;
   private readonly world: World;
   private readonly nav: NavigationMesh;
+  private readonly onDoor = ({ id, open, by }: WorldEvents['door'][0]) => {
+    const task = this.task;
+    if (task && open && by === this.id && !task.doorsOpened.includes(id)) {
+      task.doorsOpened.push(id);
+    }
+  };
 
   constructor(world: World, nav: NavigationMesh, player: Player, keyId: string) {
     this.world = world;
@@ -147,6 +139,7 @@ export class Agent {
     this.motor = new CharacterMotor(world.sw, player.pose.p, world.layout.zones);
     for (let i = 0; i < 20; i++) this.motor.step(this.idle(), AGENT_DT);
     this.sync();
+    world.on('door', this.onDoor);
   }
 
   get id() {
@@ -293,32 +286,6 @@ export class Agent {
     return Math.abs(d);
   }
 
-  /** Opens a closed door that the next stretch of the route passes through. */
-  private openDoorsAhead(t: MoveTask) {
-    const [x, , z] = this.position;
-    const next = t.path[t.idx] ?? t.path[t.path.length - 1];
-    const after = t.path[t.idx + 1] ?? next;
-    for (const d of this.world.layout.doors) {
-      if (this.world.sw.isDoorOpen(d.id)) continue;
-      const pl = doorPlane(d);
-      if (Math.hypot(pl.cx - x, pl.cz - z) > DOOR_REACH + pl.half) continue;
-      const crosses = (a: Vec3, b: Vec3) => {
-        const sa = (a[0] - pl.cx) * pl.nx + (a[2] - pl.cz) * pl.nz;
-        const sb = (b[0] - pl.cx) * pl.nx + (b[2] - pl.cz) * pl.nz;
-        if (sa * sb > 0) return false;
-        const u = sa / (sa - sb || 1e-9);
-        const px = a[0] + (b[0] - a[0]) * u;
-        const pz = a[2] + (b[2] - a[2]) * u;
-        const along = Math.abs((px - pl.cx) * pl.nz + (pz - pl.cz) * pl.nx);
-        return along < pl.half + 0.3;
-      };
-      if (crosses(this.position, next) || crosses(next, after)) {
-        const r = this.world.setDoor(this.player, d.id, true);
-        if (r.ok && r.changed) t.doorsOpened.push(d.id);
-      }
-    }
-  }
-
   step(dt: number) {
     this.clock += dt * 1000;
     const t = this.task;
@@ -338,6 +305,9 @@ export class Agent {
     this.motor.step(input, dt);
     const after = this.position;
     const moved = Math.hypot(after[0] - before[0], after[2] - before[2]);
+    this.sync();
+    // Run the sensors before completing a walk: its final step can open a door.
+    this.world.updateDoors();
     if (t && this.task === t) {
       t.travelled += moved;
       if (t.kind === 'walk') this.progressWalk(t, moved, dt);
@@ -345,8 +315,8 @@ export class Agent {
     if (after[1] < 0.5) {
       // Fell into the sea: back to the boat landing, like a person would be.
       this.teleport(this.world.layout.respawn.position);
+      this.world.updateDoors();
     }
-    this.sync();
   }
 
   private progressWalk(t: WalkTask, moved: number, dt: number) {
@@ -383,7 +353,6 @@ export class Agent {
       corner = t.path[t.idx];
       dist = Math.hypot(corner[0] - x, corner[2] - z);
     }
-    this.openDoorsAhead(t);
     const now = this.clock;
     if (dist < t.best - 0.05) {
       t.best = dist;
@@ -428,6 +397,7 @@ export class Agent {
   }
 
   dispose() {
+    this.world.off('door', this.onDoor);
     this.stop('Left the world.');
     this.motor.dispose();
   }

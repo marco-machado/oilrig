@@ -9,7 +9,7 @@ const CHAT_KEEP = 1000;
 const KEY_COLUMNS =
   'id, owner_id AS ownerId, name, prefix, rate_per_minute AS ratePerMinute, created, last_used AS lastUsed, revoked';
 
-/** The world's tables: chat, saved environment, doors and API keys. */
+/** The world's tables: chat, saved environment and API keys. */
 export class SqlWorldStore implements WorldStore, KeyStore {
   private readonly db: Database;
   private chatWrites = 0;
@@ -26,7 +26,6 @@ export class SqlWorldStore implements WorldStore, KeyStore {
         t REAL NOT NULL
       );
       CREATE TABLE IF NOT EXISTS env (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS doors (id TEXT PRIMARY KEY, open INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS api_keys (
         id TEXT PRIMARY KEY,
         owner_id TEXT NOT NULL,
@@ -87,15 +86,6 @@ export class SqlWorldStore implements WorldStore, KeyStore {
 
   saveLastPresence(t: number) {
     this.put('presence', t);
-  }
-
-  doors(): Record<string, boolean> {
-    const rows = this.db.all<{ id: string; open: number }>('SELECT id, open FROM doors');
-    return Object.fromEntries(rows.map((r) => [r.id, r.open === 1]));
-  }
-
-  saveDoor(id: string, open: boolean) {
-    this.db.run('INSERT INTO doors (id, open) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET open = excluded.open', id, open ? 1 : 0);
   }
 
   // ---------- API keys ----------

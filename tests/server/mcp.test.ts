@@ -91,7 +91,7 @@ describe('MCP server', () => {
     await client.close();
   });
 
-  it('turn, walk and interact behave like a person would: doors open only within reach', async () => {
+  it('turn, walk and interact behave like a person would: the doors open by themselves, and by hand only within reach', async () => {
     const { p: person, name: tomas } = await watcher('Tomás');
     const client = await connect();
     await client.callTool({ name: 'join_world', arguments: { name: 'Doorman', place: 'terrace' } });
@@ -103,9 +103,14 @@ describe('MCP server', () => {
     await client.callTool({ name: 'move_to', arguments: { object: 'door-south-2' } });
     const turned = data(await client.callTool({ name: 'turn', arguments: { heading: 0 } }));
     expect(turned.avatar.heading).toBe(0);
+    // The door it walked up to opened by itself, and will not be shut on it.
+    expect(await person.next('door', (m) => m.id === 'door-south-2')).toMatchObject({ open: true });
     const opened = await client.callTool({ name: 'interact', arguments: { target: 'door-south-2', action: 'open' } });
     expect(opened.isError).toBeFalsy();
-    expect(await person.next('door', (m) => m.id === 'door-south-2')).toMatchObject({ open: true });
+    expect(text(opened)).toMatch(/already open/);
+    const shut = await client.callTool({ name: 'interact', arguments: { target: 'door-south-2', action: 'close' } });
+    expect(shut.isError).toBeFalsy();
+    expect(text(shut)).toMatch(/automatic/);
 
     const before = data(await client.callTool({ name: 'look', arguments: {} })).self.position;
     const walked = data(await client.callTool({ name: 'walk', arguments: { direction: 'forward', distance: 2 } }));

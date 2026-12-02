@@ -1,4 +1,5 @@
 import {
+  AutoDoors,
   CLOSE,
   type ChatEntry,
   type ClientMessage,
@@ -86,7 +87,7 @@ export interface WorldEvents {
   displaced: [Player];
 }
 
-export type DoorResult = { ok: true; changed: boolean } | { ok: false; code: 'unknown-door' | 'too-far'; message: string };
+export type DoorResult = { ok: true; changed: boolean } | { ok: false; code: 'unknown-door' | 'too-far' | 'held-open'; message: string };
 export type ChatResult = { ok: true; entry: ChatEntry } | { ok: false; code: 'rate-limited' | 'empty'; message: string };
 
 export interface WorldOptions {
@@ -130,7 +131,7 @@ function samePose(a: PlayerPose, b: PlayerPose) {
     && a.p[0] === b.p[0] && a.p[1] === b.p[1] && a.p[2] === b.p[2];
 }
 
-/** Authoritative shared world: players, doors, chat, clock and weather. */
+/** Authoritative shared world: players, the automatic doors, chat, clock and weather. */
 export class World extends Emitter<WorldEvents> {
   readonly layout: Layout;
   readonly sw: StaticWorld;
@@ -142,6 +143,7 @@ export class World extends Emitter<WorldEvents> {
   private readonly players = new Map<string, Player>();
   private readonly sparseClients = new WeakMap<Connection, { needsBaseline: boolean }>();
   private readonly doors = new Map<string, boolean>();
+  private readonly autoDoors: AutoDoors;
   private readonly chat: ChatEntry[];
   private readonly opts: WorldOptions;
   private timers: Array<ReturnType<typeof setInterval>> = [];
@@ -154,7 +156,7 @@ export class World extends Emitter<WorldEvents> {
   private droneLive: (DronePoseMsg & { t: number; reach: number }) | null = null;
   readonly elevator: ElevatorController;
 
-  private constructor(sw: StaticWorld, opts: WorldOptions, doors: Record<string, boolean>) {
+  private constructor(sw: StaticWorld, opts: WorldOptions) {
     super();
     this.opts = opts;
     this.layout = getLayout();
@@ -166,7 +168,8 @@ export class World extends Emitter<WorldEvents> {
     const mode = opts.store.savedWeatherMode();
     if (mode) this.weather.restore(mode);
     this.validator = new MovementValidator(sw);
-    for (const d of this.layout.doors) this.doors.set(d.id, doors[d.id] ?? false);
+    for (const d of this.layout.doors) this.doors.set(d.id, false);
+    this.autoDoors = new AutoDoors(this.layout.doors);
     this.chat = opts.store.recentChat(NET.chatHistory);
     this.lastWeather = this.currentWeather();
     this.drone = new DroneScheduler({ ...DRONE_DEFAULTS, ...opts.drone }, Date.now(), {
@@ -189,10 +192,7 @@ export class World extends Emitter<WorldEvents> {
 
   /** `opts.rapier` must already be initialised. */
   static create(opts: WorldOptions) {
-    const layout = getLayout();
-    const known = new Set(layout.doors.map((d) => d.id));
-    const doors = Object.fromEntries(Object.entries(opts.store.doors()).filter(([id]) => known.has(id)));
-    return new World(buildStaticWorld(opts.rapier, layout, doors), opts, doors);
+    return new World(buildStaticWorld(opts.rapier, getLayout(), {}), opts);
   }
 
   currentWeather(now = Date.now()): WeatherState {
@@ -203,7 +203,7 @@ export class World extends Emitter<WorldEvents> {
     return this.weather.mode;
   }
 
-  /** Runs the clocks: snapshots, weather, the drone and the elevator. Safe to call twice. */
+  /** Runs the clocks: snapshots, weather, the drone, the elevator and the doors. Safe to call twice. */
   start() {
     if (this.timers.length) return;
     // The drone and the elevator have been idle; their schedules pick up from now.
@@ -213,6 +213,7 @@ export class World extends Emitter<WorldEvents> {
     this.drone.update(now);
     this.elevator.update(now);
     this.syncElevator(now);
+    this.updateDoors(now);
     this.timers.push(
       setInterval(() => {
         this.beforeSnapshot?.();
@@ -234,6 +235,7 @@ export class World extends Emitter<WorldEvents> {
         this.drone.update(now);
         this.elevator.update(now);
         this.syncElevator(now);
+        this.updateDoors(now);
       }, 100),
     );
   }
@@ -472,6 +474,9 @@ export class World extends Emitter<WorldEvents> {
       speed: Math.min(Math.hypot(m.v[0], m.v[2]), 20),
       grounded: m.grounded,
     };
+    // A door opens the moment someone walks into its sensor, not at the next tick: at a run the
+    // doorway is less than half a second away, and the next pose may already be through it.
+    if (this.autoDoors.wanted(p.pose.p, (id) => this.doors.get(id) === true)) this.updateDoors(now);
     if (m.p[1] < -2) this.respawn(p, 'fell');
   }
 
@@ -508,22 +513,57 @@ export class World extends Emitter<WorldEvents> {
 
   private onDoor(p: Player, id: string, open: boolean) {
     const r = this.setDoor(p, id, open);
-    if (!r.ok && r.code === 'too-far') p.conn?.send({ type: 'error', code: r.code, message: r.message });
+    if (!r.ok && r.code !== 'unknown-door') p.conn?.send({ type: 'error', code: r.code, message: r.message });
   }
 
-  /** Opens or closes a door for someone standing within reach of it. */
-  setDoor(p: Player, id: string, open: boolean): DoorResult {
+  /** Where everyone on foot stands: the people and agents the doors' sensors can see. */
+  private onFoot() {
+    return this.online().filter((p) => this.crew.seatOf(p.info.id) === null);
+  }
+
+  /**
+   * Runs the doors' sensors: a door opens for whoever comes near it and closes once nobody has
+   * been near for a moment. The world's timer calls it; so does whatever moves someone itself
+   * (the agents), so that a door opens in step with them.
+   */
+  updateDoors(now = Date.now()) {
+    const people = this.onFoot();
+    const changes = this.autoDoors.update(
+      now,
+      people.map((p) => p.pose.p),
+      (id) => this.doors.get(id) === true,
+    );
+    for (const c of changes) this.moveDoor(c.id, c.open, c.open ? people[c.by].info.id : '');
+  }
+
+  private moveDoor(id: string, open: boolean, by: string) {
+    this.doors.set(id, open);
+    this.sw.setDoorOpen(id, open);
+    this.broadcast({ type: 'door', id, open, by });
+    this.emit('door', { id, open, by });
+  }
+
+  /**
+   * Opens or closes a door by hand, for someone within reach of it. The doors work by
+   * themselves, so this only hurries one: opened, it closes again as after a passer-by, and it
+   * will not close on anyone its sensor sees.
+   */
+  setDoor(p: Player, id: string, open: boolean, now = Date.now()): DoorResult {
     const def = this.layout.doors.find((d) => d.id === id);
     if (!def) return { ok: false, code: 'unknown-door', message: `No door called ${id}.` };
     const [x, y, z] = p.pose.p;
     const dist = Math.hypot(def.center[0] - x, def.center[1] - (y + 1), def.center[2] - z);
     if (dist > 4) return { ok: false, code: 'too-far', message: 'Too far from the door.' };
+    if (open) this.autoDoors.touch(id, now);
     if (this.doors.get(id) === open) return { ok: true, changed: false };
-    this.doors.set(id, open);
-    this.sw.setDoorOpen(id, open);
-    this.opts.store.saveDoor(id, open);
-    this.broadcast({ type: 'door', id, open, by: p.info.id });
-    this.emit('door', { id, open, by: p.info.id });
+    if (!open) {
+      const seen = this.autoDoors.sees(
+        def,
+        this.onFoot().map((q) => q.pose.p),
+      );
+      if (seen >= 0) return { ok: false, code: 'held-open', message: 'The door stays open while someone is near it.' };
+    }
+    this.moveDoor(id, open, p.info.id);
     return { ok: true, changed: true };
   }
 

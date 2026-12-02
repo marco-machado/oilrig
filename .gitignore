@@ -17,3 +17,6 @@ apps/server/data*
 
 # Verification captures from `pnpm screenshots`; the README uses the committed .webp copies.
 docs/screenshots/*.png
+
+# Uncut footstep takes kept by `pnpm sfx` for `--recut` (8 MB; the packed masters beside them are committed).
+assets/sfx/takes

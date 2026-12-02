@@ -23,6 +23,11 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
   const { atmosphere, avatars, camera, controls, dbg, doors, drone, dynRes, furniture, interior, labels, lamps, lampsAround, layout, lift, lights, ocean, off, prof, props, rain, renderer, sound, sw, tender } =
     g.stage;
   const seat = g.seat;
+  const chase = g.chase;
+  const chaseAt = new Vector3();
+  /** Where this player's own figure stands, for the view from behind. */
+  const selfWalk = { p: [0, 0, 0] as Vec3, yaw: 0, pitch: 0, speed: 0 };
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
   const timer = new Timer();
   timer.connect(document);
   let introAngle = 0.6;
@@ -48,7 +53,8 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
   const liftCentre: [number, number, number] = [(DIMS.ELEVATOR.x0 + DIMS.ELEVATOR.x1) / 2, 0, (DIMS.ELEVATOR.z0 + DIMS.ELEVATOR.z1) / 2];
   const seated = new Map<string, { position: Vec3; yaw: number; pitch: number; roll: number }>();
   const stats = { frames: 0, gpuReady: false };
-  const doorTargets: Interactable[] = layout.doors.map((d) => ({ id: d.id, point: d.center, reach: 3.2 }));
+  /** Whoever the doors' sensors can see from this browser: its own player, when on foot. */
+  const onFoot: Vec3[] = [];
   const liftTargets: Interactable[] = elevatorPanels().map((p) => ({ id: `lift-call-${p.stop}`, point: p.position, reach: 2.6, facing: 0.6 }));
 
   const frame = () => {
@@ -133,6 +139,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
       camera.position.set(6 + Math.cos(introAngle) * 105, 34, Math.sin(introAngle) * 105);
       camera.lookAt(6, 14, 0);
     } else if (player.seated && seat.mine !== null) {
+      if (controls.takeView()) chase.toggle();
       const input = controls.sampleFlight(dt);
       seat.pilot(dt, input);
       const pose = seat.current(realNow, renderT);
@@ -143,14 +150,20 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
         // mouse still feels in charge of where the nose points.
         const shown = swayPose(pose, simTime);
         const eye = seatPosition(shown, seat.mine, DIMS.DRONE.seatedEye);
-        camera.position.set(eye[0], eye[1], eye[2]);
-        bodyQ.setFromEuler(bodyE.set(shown.pitch * 0.6, shown.yaw, shown.roll * 0.8, 'YXZ'));
-        viewQ.setFromEuler(viewE.set(controls.pitch, seat.viewYaw(pose) - shown.yaw, 0, 'YXZ'));
-        camera.quaternion.copy(bodyQ).multiply(viewQ);
-        player.teleport([eye[0], eye[1] - DIMS.DRONE.seatedEye - 0.45, eye[2]]);
-        // A touch of rotor shake, and a wider view at speed.
         const speed = Math.hypot(shown.velocity[0], shown.velocity[2]);
-        if (!shown.grounded) {
+        player.teleport([eye[0], eye[1] - DIMS.DRONE.seatedEye - 0.45, eye[2]]);
+        if (chase.on) {
+          // From behind: the camera swings round the drone with the view, above its rotors, so
+          // the drone sits low in the picture with the way ahead over it.
+          chase.place(camera, chaseAt.set(shown.position[0], shown.position[1] + 3.4, shown.position[2]), seat.viewYaw(pose), clamp(seat.viewPitch() - 0.2, -1.35, 0.5), 16, dt, true);
+        } else {
+          camera.position.set(eye[0], eye[1], eye[2]);
+          bodyQ.setFromEuler(bodyE.set(shown.pitch * 0.6, shown.yaw, shown.roll * 0.8, 'YXZ'));
+          viewQ.setFromEuler(viewE.set(seat.viewPitch(), seat.viewYaw(pose) - shown.yaw, 0, 'YXZ'));
+          camera.quaternion.copy(bodyQ).multiply(viewQ);
+        }
+        // A touch of rotor shake in the cabin, and a wider view at speed.
+        if (!shown.grounded && !chase.on) {
           const shake = 0.0012 * Math.min(1, shown.rotor) * (0.6 + 0.4 * Math.min(1, speed / 15));
           shakeE.set(Math.sin(simTime * 61) * shake, Math.sin(simTime * 47 + 1) * shake, Math.sin(simTime * 53 + 2) * shake);
           camera.quaternion.multiply(shakeQ.setFromEuler(shakeE));
@@ -160,14 +173,23 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
       ui.setPrompt(null);
     } else {
       g.fovKick += (0 - g.fovKick) * Math.min(1, dt * 3);
-      // What can be operated from here: doors, elevator buttons, the drone if it is landed.
-      const targets = [...doorTargets, ...liftTargets];
+      // What can be operated from here: elevator buttons, the drone if it is landed.
+      const targets = [...liftTargets];
       if (inCar(liftNow.y, player.position)) targets.push({ id: 'lift-car', point: carPanel(liftNow.y), reach: 2.4, facing: 0.35 });
       const dp = seat.last;
       if (dp && dp.visible && dp.grounded && g.crew.some((c) => c === null)) targets.push({ id: 'drone', point: [dp.position[0], dp.position[1] + 1.6, dp.position[2]], reach: 8, facing: 0.45 });
       player.targets = targets;
+      if (controls.takeView()) chase.toggle();
       player.update(dt);
-      doors.setFocus(player.focus?.startsWith('door-') ? player.focus : null);
+      if (chase.on) {
+        // From behind: the player's own figure where they stand, the camera over its shoulder.
+        const v = player.motor.state.velocity;
+        selfWalk.p = [camera.position.x, camera.position.y - PLAYER.eyeHeight, camera.position.z];
+        selfWalk.yaw = controls.yaw;
+        selfWalk.pitch = controls.pitch;
+        selfWalk.speed = Math.hypot(v[0], v[2]);
+        chase.place(camera, chaseAt.set(camera.position.x, camera.position.y + 0.3, camera.position.z), controls.yaw, clamp(controls.pitch, -1.35, 1.2), 3.4, dt, false);
+      }
       if (g.respawnTimer > 0) {
         g.respawnTimer -= dt;
         if (g.respawnTimer <= 0) {
@@ -186,7 +208,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
     }
     prof.end('player');
 
-    // Drone: draw it, its sound, and its instruments for whoever sits in it.
+    // Draw the drone and update the instruments for whoever sits in it.
     prof.begin('drone');
     const dpose = seat.current(realNow, renderT);
     seat.last = dpose;
@@ -199,7 +221,6 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
       drone.sprayLamplight = e / RING.length;
     }
     drone.update(shownPose, dt, under, g.crew.some((c) => c !== null));
-    sound.setDrone(dpose, player.seated ? Math.hypot(dpose.velocity[0], dpose.velocity[1], dpose.velocity[2]) : 0);
     ui.setFlight(
       player.seated && seat.mine !== null
         ? {
@@ -238,12 +259,14 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
     camera.getWorldDirection(listenerFwd);
     listenerUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
     sound.setListener(camera.position, listenerFwd, listenerUp);
+    const inCabin = player.seated && !chase.on;
+    sound.setDrone(dpose, player.seated, inCabin);
     sound.update(dt, {
       heightAboveSea: camera.position.y - PLAYER.eyeHeight,
       windSpeed: weather.windSpeed,
       waveHeight: weather.waveHeight,
       rain: weather.rain,
-      indoors: g.joined && (player.indoors || player.seated),
+      indoors: g.joined && (player.seated ? inCabin : player.indoors),
     });
     prof.end('audio');
 
@@ -258,6 +281,15 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
     furniture.update(simTime);
     props.update(dt);
     lights.update(simTime);
+    // The sliding doors: open where the server says so, or where this browser's own sensor sees
+    // its player (sooner than the server's word arrives; offline, the only sensor there is).
+    onFoot.length = 0;
+    if (g.joined && !player.seated) onFoot.push(player.position);
+    for (const c of g.doorSensors.update(performance.now(), onFoot, (id) => g.doorsNear.has(id))) {
+      if (c.open) g.doorsNear.add(c.id);
+      else g.doorsNear.delete(c.id);
+    }
+    for (const d of layout.doors) doors.setOpen(d.id, g.doorsNear.has(d.id) || (g.online && g.doorsSaid.get(d.id) === true));
     doors.update(dt);
     rain.update();
     prof.end('world');
@@ -268,6 +300,16 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
         if (id && id !== g.selfId) seated.set(id, { position: seatPosition(shownPose, i, -DIMS.DRONE.seatedHips), yaw: shownPose.yaw, pitch: shownPose.pitch, roll: shownPose.roll });
       }
       avatars.update(g.now(), dt, seated);
+      const mySeat = player.seated ? seat.mine : null;
+      avatars.showSelf(
+        g.selfColor,
+        !chase.on || !g.joined || dbg.camera || (mySeat === null && chase.close)
+          ? null
+          : mySeat !== null
+            ? { seat: { position: seatPosition(shownPose, mySeat, -DIMS.DRONE.seatedHips), yaw: shownPose.yaw, pitch: shownPose.pitch, roll: shownPose.roll } }
+            : selfWalk,
+        dt,
+      );
     });
     prof.time('ui', () => {
       ui.setClock(celestial.localHour);

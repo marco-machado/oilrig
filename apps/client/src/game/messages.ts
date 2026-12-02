@@ -10,11 +10,12 @@ function hhmm(hour: number) {
 
 /** The connection to the server, and what each of its messages does to the game. */
 export function createNet(g: Game): NetClient {
-  const { avatars, dbg, doors } = g.stage;
+  const { avatars, dbg } = g.stage;
   const net: NetClient = new NetClient({
     onWelcome(w) {
       g.online = true;
       g.selfId = w.you.id;
+      g.selfColor = w.you.color;
       avatars.selfId = g.selfId;
       g.ui.setSelf(w.you);
       avatars.clear();
@@ -26,7 +27,8 @@ export function createNet(g: Game): NetClient {
         g.playerList.set(p.id, p);
         avatars.add(p);
       }
-      for (const [id, open] of Object.entries(w.doors)) doors.setOpen(id, open);
+      g.doorsSaid.clear();
+      for (const [id, open] of Object.entries(w.doors)) g.doorsSaid.set(id, open);
       if (!dbg.drone) g.seat.set(w.drone as DroneState, w.crew, false);
       g.liftState = w.elevator;
       if (!g.joined) {
@@ -86,7 +88,7 @@ export function createNet(g: Game): NetClient {
           if (m.entry.from !== g.selfId) avatars.say(m.entry.from, m.entry.text);
           break;
         case 'door':
-          doors.setOpen(m.id, m.open);
+          g.doorsSaid.set(m.id, m.open);
           break;
         case 'drone':
           if (!dbg.drone) g.seat.set(m.state as DroneState, m.crew, true);

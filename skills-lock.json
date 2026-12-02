@@ -1,59 +1,75 @@
 {
-  "version": 1,
+  "version": 2,
   "skills": {
     "threejs-3d-generator": {
       "source": "majidmanzarpour/threejs-game-skills",
+      "commit": "8cbda8bbfeb9b47b4c683bc32edb9bf04e3e16e2",
       "sourceType": "github",
       "skillPath": "skills/threejs-3d-generator/SKILL.md",
-      "computedHash": "bb86884aa4edc44a91ddeed75a11d7123a40a12b295fe50c75299c944b688ce3"
+      "computedHash": "7ca9e27660bfac19b8365b20023fd7a4640285c31c43b2e75fb68ed123f368df"
     },
     "threejs-aaa-graphics-builder": {
       "source": "majidmanzarpour/threejs-game-skills",
+      "commit": "8cbda8bbfeb9b47b4c683bc32edb9bf04e3e16e2",
       "sourceType": "github",
       "skillPath": "skills/threejs-aaa-graphics-builder/SKILL.md",
-      "computedHash": "8dfe7d9712858d02568f3280ff62135078d6678ada9860b2aa7eec09b40aca5c"
+      "computedHash": "471efa220149fa2719a3507bfcad23c34e701cda81b68976385b818dd8cf42ad"
+    },
+    "threejs-aaa-vfx-builder": {
+      "source": "majidmanzarpour/threejs-game-skills",
+      "commit": "8cbda8bbfeb9b47b4c683bc32edb9bf04e3e16e2",
+      "sourceType": "github",
+      "skillPath": "skills/threejs-aaa-vfx-builder/SKILL.md",
+      "computedHash": "89afcf01af98a7803155cede4fe3117aa9549f37b820e5f304f7436910fb6bd7"
     },
     "threejs-audio-generator": {
       "source": "majidmanzarpour/threejs-game-skills",
+      "commit": "8cbda8bbfeb9b47b4c683bc32edb9bf04e3e16e2",
       "sourceType": "github",
       "skillPath": "skills/threejs-audio-generator/SKILL.md",
-      "computedHash": "9511b5e10bc232847c0ced8c63a97e3b31c466fef982e9bfddcd0db051b7aae8"
+      "computedHash": "62295ee8e5221510b01984d572c8e66553cc62c370da7f0c7730ef3b421d9668"
     },
     "threejs-debug-profiler": {
       "source": "majidmanzarpour/threejs-game-skills",
+      "commit": "8cbda8bbfeb9b47b4c683bc32edb9bf04e3e16e2",
       "sourceType": "github",
       "skillPath": "skills/threejs-debug-profiler/SKILL.md",
-      "computedHash": "a0e559560d74f2647278e18b18a809ade6faed80781c355f6bbc62dbe7e83066"
+      "computedHash": "d863b17a70b0fe25a314b123439c854d4c6a0e8fdb2bfeb9a8e85dd4175f255a"
     },
     "threejs-game-director": {
       "source": "majidmanzarpour/threejs-game-skills",
+      "commit": "8cbda8bbfeb9b47b4c683bc32edb9bf04e3e16e2",
       "sourceType": "github",
       "skillPath": "skills/threejs-game-director/SKILL.md",
-      "computedHash": "f190a80ae1365064e7b3d6e33be2d6a8d04d18eb5a3805f651905a200d7c82fb"
+      "computedHash": "b34f0bd431c13a13744bf4bfa743064ad782608cc56a587e694b493a4040dc2b"
     },
     "threejs-game-ui-designer": {
       "source": "majidmanzarpour/threejs-game-skills",
+      "commit": "8cbda8bbfeb9b47b4c683bc32edb9bf04e3e16e2",
       "sourceType": "github",
       "skillPath": "skills/threejs-game-ui-designer/SKILL.md",
-      "computedHash": "22b93927ab7ff180bc1b0f830168a50023266766a43bf6310f2164ea5a6c454e"
+      "computedHash": "23a738e4a17426f9010de7922b926403e3de3c85dbecd21068d6637e5c08548a"
     },
     "threejs-gameplay-systems": {
       "source": "majidmanzarpour/threejs-game-skills",
+      "commit": "8cbda8bbfeb9b47b4c683bc32edb9bf04e3e16e2",
       "sourceType": "github",
       "skillPath": "skills/threejs-gameplay-systems/SKILL.md",
-      "computedHash": "2cb076146a8e006254d769dd978fb484e6231e2918cb85bdf285c65bc6b412b1"
+      "computedHash": "91af949e5146ae4d36f83cfe3ace62f189821c8efd4fbec083eae4df297fb203"
     },
     "threejs-image-generator": {
       "source": "majidmanzarpour/threejs-game-skills",
+      "commit": "8cbda8bbfeb9b47b4c683bc32edb9bf04e3e16e2",
       "sourceType": "github",
       "skillPath": "skills/threejs-image-generator/SKILL.md",
-      "computedHash": "6e65acb7d552f1b1fb8a550fbfc38b3e11b0a187a759241bf20f6511e7eac405"
+      "computedHash": "7b9d4addda7abe099ad4400a5c2d5dc20838ccf78453cdcb27bb61bd81e86e79"
     },
     "threejs-qa-release": {
       "source": "majidmanzarpour/threejs-game-skills",
+      "commit": "8cbda8bbfeb9b47b4c683bc32edb9bf04e3e16e2",
       "sourceType": "github",
       "skillPath": "skills/threejs-qa-release/SKILL.md",
-      "computedHash": "30fc188c909eb6a09bc8dd121481267cd2b5605d8b24935f338e7a07121c9872"
+      "computedHash": "1bb58c2292f2ae4e5a3f0551296fd08f1c032aa6c5089a8a5167c7b51ceb414c"
     }
   }
 }

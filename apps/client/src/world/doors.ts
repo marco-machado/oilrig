@@ -66,39 +66,28 @@ export class Doors {
       const focus = uniform(0);
       const f = 0.075;
       const h = sy / 2;
-      const frame = new Mesh(
-        mergeGeometries(
-          [
-            box(-len / 2, len / 2, h - f, h, 0.09),
-            box(-len / 2, len / 2, -h, -h + f, 0.09),
-            box(-len / 2, -len / 2 + f, -h, h, 0.09),
-            box(len / 2 - f, len / 2, -h, h, 0.09),
-          ],
-          false,
-        )!,
-        frameMaterial(focus),
-      );
-      frame.castShadow = true;
-      g.add(frame);
+      const bronze: BufferGeometry[] = [
+        box(-len / 2, len / 2, h - f, h, 0.09),
+        box(-len / 2, len / 2, -h, -h + f, 0.09),
+        box(-len / 2, -len / 2 + f, -h, h, 0.09),
+        box(len / 2 - f, len / 2, -h, h, 0.09),
+      ];
       // Two etched bands at the heights the eye and a child's eye fall on.
-      const etch = etchMaterial(alongX);
-      for (const y of [-h + 1.0, -h + 1.5]) {
-        g.add(new Mesh(box(-len / 2 + f, len / 2 - f, y - 0.06, y + 0.06, (alongX ? sz : sx) + 0.004), etch));
-      }
+      const bands = [-h + 1.0, -h + 1.5].map((y) => box(-len / 2 + f, len / 2 - f, y - 0.06, y + 0.06, (alongX ? sz : sx) + 0.004));
+      g.add(new Mesh(mergeGeometries(bands, false)!, etchMaterial(alongX)));
       // Long pull handles on both faces, at the edge that leads the opening.
       const slide = Math.sign(alongX ? def.openOffset[0] : def.openOffset[2]) || 1;
       const hu = -slide * (len / 2 - 0.16);
-      const handles: BufferGeometry[] = [];
       for (const side of [-1, 1]) {
         const n = side * 0.075;
         const at = (y: number, off = 0): [number, number, number] => (alongX ? [hu, y, n * (1 - off)] : [n * (1 - off), y, hu]);
-        handles.push(tubeGeometry(at(-h + 0.55), at(-h + 1.75), 0.017, 10));
-        handles.push(tubeGeometry(at(-h + 0.6, 1), at(-h + 0.6, 0.45), 0.012, 8));
-        handles.push(tubeGeometry(at(-h + 1.7, 1), at(-h + 1.7, 0.45), 0.012, 8));
+        bronze.push(tubeGeometry(at(-h + 0.55), at(-h + 1.75), 0.017, 10));
+        bronze.push(tubeGeometry(at(-h + 0.6, 1), at(-h + 0.6, 0.45), 0.012, 8));
+        bronze.push(tubeGeometry(at(-h + 1.7, 1), at(-h + 1.7, 0.45), 0.012, 8));
       }
-      const handle = new Mesh(mergeGeometries(handles, false)!, frameMaterial(focus));
-      handle.castShadow = true;
-      g.add(handle);
+      const frame = new Mesh(mergeGeometries(bronze, false)!, frameMaterial(focus));
+      frame.castShadow = true;
+      g.add(frame);
       g.position.set(...def.center);
       this.group.add(g);
       this.views.set(def.id, { def, group: g, open: false, t: 0, focus });

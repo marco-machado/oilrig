@@ -273,11 +273,15 @@ export async function startServer(cfg: ServerConfig): Promise<RunningServer> {
     // A browser that has stopped reading (a frozen tab, a dead link the network has not noticed
     // yet) would otherwise have every snapshot since queued for it in this process's memory.
     const sendRaw = (json: string, droppable = false) => {
-      if (ws.readyState !== ws.OPEN) return;
+      if (ws.readyState !== ws.OPEN) return false;
       const waiting = ws.bufferedAmount;
-      if (waiting > cfg.socket.closeBytes) return ws.terminate();
-      if (droppable && waiting > cfg.socket.skipBytes) return;
+      if (waiting > cfg.socket.closeBytes) {
+        ws.terminate();
+        return false;
+      }
+      if (droppable && waiting > cfg.socket.skipBytes) return false;
       ws.send(json);
+      return true;
     };
     const s: Socket = {
       ws,

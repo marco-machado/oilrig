@@ -32,7 +32,7 @@ To try the production build locally (the Node server alone, serving the built cl
 pnpm preview
 ```
 
-The sound effects in `apps/client/public/sfx` are committed. To generate them again (all, or by name prefix):
+The browser loads the encoded files in `apps/client/public/sfx`. The original footstep sprites and loops live in `assets/sfx`. Run `pnpm sfx --encode` with FFmpeg on the path to rebuild the Ogg Opus footsteps and lossless FLAC loops from those masters. To generate them again (all, or by name prefix):
 
 ```bash
 ELEVENLABS_API_KEY=… pnpm sfx steps-wood drone-loop

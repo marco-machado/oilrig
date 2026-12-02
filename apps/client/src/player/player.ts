@@ -40,6 +40,7 @@ export class Player {
   private readonly events: PlayerEvents;
   private readonly layout: Layout;
   private acc = 0;
+  private readonly previousFeet = new Vector3();
   private stride = 0;
   private bob = 0;
   private wasGrounded = true;
@@ -63,11 +64,15 @@ export class Player {
     this.events = events;
     this.layout = layout;
     this.motor = new CharacterMotor(sw, layout.spawn.position, layout.zones);
+    this.previousFeet.fromArray(layout.spawn.position);
     controls.yaw = layout.spawn.yaw;
   }
 
   teleport(p: Vec3, yaw?: number) {
     this.motor.teleport(p);
+    this.previousFeet.fromArray(p);
+    this.acc = 0;
+    this.jumpHeld = false;
     if (yaw !== undefined) this.controls.yaw = yaw;
     this.respawning = false;
   }
@@ -82,7 +87,11 @@ export class Player {
 
   /** Carries the player along with the elevator car if they are in it. */
   ride(prevCarY: number, carY: number) {
-    if (carY !== prevCarY && !this.seated && inCar(prevCarY, this.motor.state.position)) this.motor.ride(carY - prevCarY);
+    if (carY !== prevCarY && !this.seated && inCar(prevCarY, this.motor.state.position)) {
+      const dy = carY - prevCarY;
+      this.motor.ride(dy);
+      this.previousFeet.y += dy;
+    }
   }
 
   private surface(): StepSurface | undefined {
@@ -104,15 +113,17 @@ export class Player {
     if (input.jump) this.jumpHeld = true;
     this.acc += Math.min(dt, 0.1);
     let steps = 0;
+    let s = this.motor.state;
     while (this.acc >= FIXED_DT && steps < 12) {
       input.jump = this.jumpHeld;
       this.jumpHeld = false;
+      this.previousFeet.fromArray(s.position);
       this.motor.step(input, FIXED_DT);
+      s = this.motor.state;
       this.acc -= FIXED_DT;
       steps++;
-      this.trackLanding();
+      this.trackLanding(s);
     }
-    const s = this.motor.state;
 
     // Footsteps and head bob.
     const hs = Math.hypot(s.velocity[0], s.velocity[2]);
@@ -129,7 +140,8 @@ export class Player {
     }
     const bobY = s.grounded ? Math.sin(this.bob * Math.PI) * 0.035 * Math.min(1, hs / 3) : 0;
 
-    this.camera.position.set(s.position[0], s.position[1] + PLAYER.eyeHeight + bobY, s.position[2]);
+    this.camera.position.fromArray(s.position).lerp(this.previousFeet, 1 - this.acc / FIXED_DT);
+    this.camera.position.y += PLAYER.eyeHeight + bobY;
     this.camera.rotation.set(this.controls.pitch, this.controls.yaw, 0, 'YXZ');
 
     // Interaction ray.
@@ -143,8 +155,7 @@ export class Player {
     }
   }
 
-  private trackLanding() {
-    const s = this.motor.state;
+  private trackLanding(s: CharacterMotor['state']) {
     if (!s.grounded) this.fallSpeed = Math.max(this.fallSpeed, -s.velocity[1]);
     if (s.grounded && !this.wasGrounded && this.fallSpeed > 2) {
       this.events.onLand?.(this.surface(), this.fallSpeed);

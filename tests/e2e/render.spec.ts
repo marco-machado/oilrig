@@ -28,6 +28,34 @@ for (const q of PRESETS) {
   });
 }
 
+test('remote crew render with independent poses and shirt colors on shared geometry', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto('/?offline&cam=deck&hour=11&weather=fair&q=high');
+  await page.waitForFunction(() => (window as any).__oilrig?.stats.frames > 20);
+  const bodies = await page.evaluate(async () => {
+    const { avatars, camera } = (window as any).__oilrig;
+    const direction = camera.getWorldDirection(camera.position.clone());
+    const feet = camera.position.clone().addScaledVector(direction, 4);
+    feet.y -= 1;
+    for (const [id, color] of [['first', '#317ba1'], ['second', '#d98c36']]) {
+      avatars.add({ id, name: id, color, kind: 'human' });
+      avatars.snapshot(Date.now(), [{ id, p: feet.toArray(), yaw: 0, pitch: 0.5, speed: 3, grounded: true }]);
+      feet.x += 0.6;
+    }
+    const [a, b] = avatars.group.children.map((root: any) => root.getObjectByProperty('isSkinnedMesh', true));
+    let seen = false;
+    a.onAfterRender = () => { seen = true; };
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const result = { seen, shared: a.geometry === b.geometry, independent: a.skeleton !== b.skeleton, shirts: [a.material.color.getHexString(), b.material.color.getHexString()] };
+    avatars.clear();
+    return result;
+  });
+  expect(bodies).toEqual({ seen: true, shared: true, independent: true, shirts: ['317ba1', 'd98c36'] });
+  expect(errors).toEqual([]);
+});
+
 test('the tender rides the wave heights read back from the GPU', async ({ page }) => {
   const errors: string[] = [];
   page.on('console', (m) => {

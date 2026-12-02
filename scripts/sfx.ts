@@ -10,12 +10,14 @@
 // and gait are packed into a WAV "sprite" with their offsets in footsteps.json. Loops come
 // back as PCM too (an MP3's encoder padding would put a gap in the loop); one-shots are MP3.
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'apps/client/public/sfx');
+const MASTERS = path.join(ROOT, 'assets/sfx');
 const RATE = 32000;
 const API = 'https://api.elevenlabs.io/v1/sound-generation';
 
@@ -224,10 +226,41 @@ function finish(x: Float32Array, c: Cut): Float32Array {
   return s;
 }
 
+// Keep the paid source samples and their sample clocks when re-encoding for delivery.
+function encode(job: Job, master: Buffer) {
+  // Lossless loops retain the original waveform at the wrap point.
+  const loop = job.kind === 'loop';
+  const codec = loop ? ['-c:a', 'flac', '-f', 'flac'] : ['-c:a', 'libopus', '-b:a', '64k', '-f', 'ogg'];
+  const name = `${job.name}.${loop ? 'flac' : 'ogg'}`;
+  const temp = mkdtempSync(path.join(OUT, '.encode-'));
+  try {
+    // A seekable output lets FFmpeg fill in the FLAC sample count required by WebKit.
+    const file = path.join(temp, name);
+    execFileSync(process.env.FFMPEG ?? 'ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-fflags', '+bitexact', ...codec, file], { input: master });
+    renameSync(file, path.join(OUT, name));
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+function saveSample(job: Job, samples: Float32Array) {
+  const master = wav(samples);
+  writeFileSync(path.join(MASTERS, `${job.name}.wav`), master);
+  encode(job, master);
+}
+
 async function main() {
   mkdirSync(OUT, { recursive: true });
-  const wanted = process.argv.slice(2);
+  mkdirSync(MASTERS, { recursive: true });
+  const encodeOnly = process.argv.includes('--encode');
+  const wanted = process.argv.slice(2).filter((arg) => arg !== '--encode');
   const jobs = wanted.length ? JOBS.filter((j) => wanted.some((w) => j.name.startsWith(w))) : JOBS;
+  if (encodeOnly) {
+    for (const job of jobs) {
+      if (job.kind !== 'oneshot') encode(job, readFileSync(path.join(MASTERS, `${job.name}.wav`)));
+    }
+    return;
+  }
   const manifestPath = path.join(OUT, 'footsteps.json');
   let manifest: Record<string, Array<[number, number]>> = {};
   try {
@@ -246,8 +279,8 @@ async function main() {
       }
       if (job.kind === 'loop') {
         const x = monoFrom(pcmToFloat(await generate(job, `pcm_${RATE}`)), job.seconds);
-        writeFileSync(path.join(OUT, `${job.name}.wav`), wav(x));
-        console.log(`${job.name}.wav  ${(x.length / RATE).toFixed(2)} s`);
+        saveSample(job, x);
+        console.log(`${job.name}.flac  ${(x.length / RATE).toFixed(2)} s`);
         continue;
       }
       // Footsteps: up to three takes, keeping the one whose steps stand out best.
@@ -278,7 +311,7 @@ async function main() {
       }
       const key = job.name.replace(/^steps-/, '');
       manifest[key] = offsets;
-      writeFileSync(path.join(OUT, `${job.name}.wav`), wav(sprite));
+      saveSample(job, sprite);
       console.log(`${job.name}: clarity ${clarity.toFixed(1)}, ${found} onsets, kept ${cuts.length}: ${offsets.map(([, d]) => `${Math.round(d * 1000)}ms`).join(' ')}`);
     }
   };

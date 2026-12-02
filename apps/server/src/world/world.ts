@@ -47,9 +47,8 @@ import { MovementValidator, type Track } from './validation.ts';
 
 export interface Connection {
   send(m: ServerMessage): void;
-  /** `droppable`: a message the next one of its kind replaces (a snapshot, the weather), which a
-   * connection that has fallen behind may skip. */
-  sendRaw(json: string, droppable?: boolean): void;
+  /** False if the socket closed or skipped this message under backpressure. */
+  sendRaw(json: string, droppable?: boolean): boolean;
   close(code?: number, reason?: string): void;
 }
 
@@ -64,6 +63,7 @@ interface Player {
   conn: Connection | null;
   /** Server-simulated AI avatar (always present until it leaves). */
   agent: boolean;
+  lastWirePose?: PlayerPose;
   pose: { p: Vec3; /** Server receive time, ms. */ t: number; yaw: number; pitch: number; speed: number; grounded: boolean };
   /** Movement bookkeeping for the validator. It belongs to `pose.p`: once the server puts the
    * person somewhere else, the next pose starts a new one from there. */
@@ -125,6 +125,11 @@ const sanitize = (text: string) => text.replace(/[\u0000-\u001f\u007f]/g, ' ').t
 /** `v` to the nearest 1/`per`. */
 const rounded = (v: number, per: number) => Math.round(v * per) / per;
 
+function samePose(a: PlayerPose, b: PlayerPose) {
+  return a.yaw === b.yaw && a.pitch === b.pitch && a.speed === b.speed && a.grounded === b.grounded
+    && a.p[0] === b.p[0] && a.p[1] === b.p[1] && a.p[2] === b.p[2];
+}
+
 /** Authoritative shared world: players, doors, chat, clock and weather. */
 export class World extends Emitter<WorldEvents> {
   readonly layout: Layout;
@@ -135,6 +140,7 @@ export class World extends Emitter<WorldEvents> {
   private readonly weather: WeatherControl;
   private readonly validator: MovementValidator;
   private readonly players = new Map<string, Player>();
+  private readonly sparseClients = new WeakMap<Connection, { needsBaseline: boolean }>();
   private readonly doors = new Map<string, boolean>();
   private readonly chat: ChatEntry[];
   private readonly opts: WorldOptions;
@@ -269,20 +275,38 @@ export class World extends Emitter<WorldEvents> {
 
   private broadcastSnapshot() {
     const list = this.online();
-    if (list.length === 0) return;
+    if (!list.some((p) => p.conn)) return;
     // Rounded for the wire only (a millimetre, a thousandth of a radian, a centimetre a second):
     // a pose at full precision is nearly twice the bytes, 20 times a second for everyone aboard.
-    const players: PlayerPose[] = list.map((p) => ({
-      id: p.info.id,
-      p: [rounded(p.pose.p[0], 1000), rounded(p.pose.p[1], 1000), rounded(p.pose.p[2], 1000)],
-      yaw: rounded(p.pose.yaw, 1000),
-      pitch: rounded(p.pose.pitch, 1000),
-      speed: rounded(p.pose.speed, 100),
-      grounded: p.pose.grounded,
-    }));
+    const changed: PlayerPose[] = [];
+    const players: PlayerPose[] = list.map((p) => {
+      const wire: PlayerPose = {
+        id: p.info.id,
+        p: [rounded(p.pose.p[0], 1000), rounded(p.pose.p[1], 1000), rounded(p.pose.p[2], 1000)],
+        yaw: rounded(p.pose.yaw, 1000),
+        pitch: rounded(p.pose.pitch, 1000),
+        speed: rounded(p.pose.speed, 100),
+        grounded: p.pose.grounded,
+      };
+      const last = p.lastWirePose;
+      if (!last || !samePose(last, wire)) changed.push(wire);
+      p.lastWirePose = wire;
+      return wire;
+    });
     const live = this.drone.state.phase === 'piloted' ? this.droneLive : null;
     const drone = live ? { p: live.p, v: live.v, yaw: live.yaw, pitch: live.pitch, roll: live.roll, rotor: live.rotor, grounded: live.grounded } : undefined;
-    this.broadcast({ type: 'snapshot', t: Date.now(), players, ...(drone ? { drone } : {}) }, undefined, true);
+    const tick = { type: 'snapshot', t: Date.now(), ...(drone ? { drone } : {}) };
+    let fullJson: string | undefined;
+    let deltaJson: string | undefined;
+    for (const { conn } of list) {
+      if (!conn) continue;
+      const client = this.sparseClients.get(conn);
+      const json = !client || client.needsBaseline
+        ? (fullJson ??= JSON.stringify({ ...tick, players }))
+        : (deltaJson ??= JSON.stringify({ ...tick, players: changed }));
+      const sent = conn.sendRaw(json, true);
+      if (client) client.needsBaseline = !sent;
+    }
   }
 
   /** People who left keep their place for a while, so a reconnect puts them back where they were. */
@@ -300,7 +324,7 @@ export class World extends Emitter<WorldEvents> {
         conn.send({ type: 'error', code: 'not-joined', message: 'Send hello first.' });
         return null;
       }
-      return this.join(conn, who);
+      return this.join(conn, who, m.sparsePoses);
     }
     const now = Date.now();
     current.lastSeen = now;
@@ -348,7 +372,7 @@ export class World extends Emitter<WorldEvents> {
 
   /** Brings someone aboard, or back to where they were. The newest connection wins: an older
    * one for the same person is told why and closed. */
-  join(conn: Connection, who: Identity): Player {
+  join(conn: Connection, who: Identity, sparsePoses = false): Player {
     const name = sanitize(who.name).slice(0, NET.nameMaxLength) || 'Guest';
     const now = Date.now();
     let player = this.players.get(who.userId);
@@ -378,6 +402,9 @@ export class World extends Emitter<WorldEvents> {
       };
       this.players.set(player.info.id, player);
     }
+    // Existing observers need the pose again even if a reconnect happened between ticks.
+    player.lastWirePose = undefined;
+    if (sparsePoses) this.sparseClients.set(conn, { needsBaseline: true });
     conn.send({
       type: 'welcome',
       you: player.info,

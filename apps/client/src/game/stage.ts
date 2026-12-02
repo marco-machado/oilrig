@@ -1,4 +1,3 @@
-import RAPIER from '@dimforge/rapier3d-compat';
 import { NeutralToneMapping, PerspectiveCamera, type PointLight, Scene, Vector3, WebGPURenderer } from 'three/webgpu';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
@@ -51,7 +50,7 @@ export async function buildStage(app: HTMLElement) {
   const prof = new Profiler(gpuTimingWanted());
 
   await setLoading('Starting physics…', 0.12);
-  await RAPIER.init();
+  const { default: RAPIER } = await import('@dimforge/rapier3d');
   await setLoading('Building the platform…', 0.25);
   const layout = getLayout();
   const sw = buildStaticWorld(RAPIER, layout);
@@ -70,7 +69,7 @@ export async function buildStage(app: HTMLElement) {
   renderer.shadowMap.enabled = !off.has('shadows');
   // Never more than 2 device pixels per CSS pixel: Ultra's supersampling on a Retina screen
   // would otherwise render 9× the pixels of the window.
-  const basePixelRatio = Math.min(2, Math.min(window.devicePixelRatio, 2) * q.pixelRatio);
+  const basePixelRatio = Math.min(q.maxPixelRatio, Math.min(window.devicePixelRatio, 2) * q.pixelRatio);
   renderer.setPixelRatio(basePixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
   app.appendChild(renderer.domElement);

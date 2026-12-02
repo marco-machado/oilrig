@@ -13,10 +13,7 @@ const toServer = { target: server, changeOrigin: false };
 
 const brotli = promisify(brotliCompress);
 
-/** Writes a Brotli copy (`.br`) beside each text file of the build. The Node server sends it to
- * a browser that accepts it (`precompressed` in server.ts), which every browser that can run the
- * game does: 1.5 MB of scripts on the wire instead of 5.7 MB, or the 2.0 MB a proxy's own
- * compression makes of them. */
+/** The production server serves these Brotli copies of scripts, text and WASM. */
 function precompress(): Plugin {
   let dir = '';
   return {
@@ -27,7 +24,7 @@ function precompress(): Plugin {
     },
     async closeBundle() {
       if (!dir) return;
-      const names = (await readdir(dir, { recursive: true })).filter((n) => /\.(js|css|html|json|svg)$/.test(n));
+      const names = (await readdir(dir, { recursive: true })).filter((n) => /\.(js|css|html|json|svg|wasm)$/.test(n));
       await Promise.all(
         names.map(async (n) => {
           const data = await readFile(join(dir, n));
@@ -42,6 +39,9 @@ function precompress(): Plugin {
 
 export default defineConfig({
   plugins: [precompress()],
+  // The WASM imports callbacks from the same glue module as the JS API. Prebundling just
+  // the JS creates two copies in dev, only one of which receives the WASM exports.
+  optimizeDeps: { exclude: ['@dimforge/rapier3d'] },
   server: {
     port: Number(process.env.CLIENT_PORT ?? 5173),
     proxy: {
@@ -64,13 +64,6 @@ export default defineConfig({
             main: resolve(import.meta.dirname, 'index.html'),
             viewer: resolve(import.meta.dirname, 'viewer.html'),
             signup: resolve(import.meta.dirname, 'signup.html'),
-          },
-          // Rapier inlines its WASM as ~4 MB of base64: a chunk of its own keeps that cached
-          // across deploys instead of riding along with every change to the game's code.
-          output: {
-            codeSplitting: {
-              groups: [{ name: 'rapier', test: /[\\/]@dimforge[\\/]rapier3d-compat[\\/]/ }],
-            },
           },
         },
       },

@@ -66,4 +66,24 @@ describe('snapshot interpolation', () => {
     expect(buf.sample(90)!.p[0]).toBeGreaterThanOrEqual(shown);
     expect(buf.sample(90)!.p[0]).toBeLessThan(1);
   });
+
+  it('holds a sparse pose through an idle interval and starts moving on the next tick', () => {
+    const buf = new InterpolationBuffer();
+    buf.push(pose(0));
+    buf.push(pose(50));
+    for (let t = 100; t <= 1000; t += 50) buf.hold(t);
+    buf.push({ ...pose(1050), p: [0.2, 0, 0] });
+    expect(buf.sample(980)!.p[0]).toBe(0.1);
+    expect(buf.sample(1025)!.p[0]).toBeCloseTo(0.15);
+  });
+
+  it('recovers a change that arrived too late to interpolate when the next tick is empty', () => {
+    const buf = new InterpolationBuffer();
+    buf.push(pose(0));
+    buf.sample(90);
+    buf.push(pose(50));
+    buf.hold(100);
+    buf.hold(150);
+    expect(buf.sample(160)!.p[0]).toBe(0.1);
+  });
 });

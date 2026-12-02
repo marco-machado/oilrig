@@ -12,7 +12,7 @@ import type { Game } from './game.ts';
  * See docs/startup-shader-compile.md.
  */
 export async function precompile(g: Game, pipeline: ReturnType<typeof createPipeline>) {
-  const { atmosphere, camera, dbg, interior, lights, off, renderer, scene } = g.stage;
+  const { atmosphere, avatars, camera, dbg, interior, lights, off, renderer, scene } = g.stage;
   const now = Date.now();
   const gms = g.gameNow(now, 0);
   const celestial = celestialAt(gms);
@@ -22,6 +22,7 @@ export async function precompile(g: Game, pipeline: ReturnType<typeof createPipe
   lights.update(0);
   // Everything, not only what the boot camera sees: the drone, for one, starts hidden.
   const saved: Array<[Object3D, boolean, boolean]> = [];
+  const avatar = avatars.prepareBody();
   scene.traverse((o) => {
     saved.push([o, o.frustumCulled, o.visible]);
     o.frustumCulled = false;
@@ -40,8 +41,13 @@ export async function precompile(g: Game, pipeline: ReturnType<typeof createPipe
       // scene compiles against the grid the first frame sees.
       interior.update(new Vector3(...celestial.sunDirection), weather.cloudCover);
     }
+    // Compile the crew's skinned material after the environment bake, before the first join.
+    avatar.frustumCulled = false;
+    scene.add(avatar);
     await pipeline.scenePass.compileAsync(renderer);
   } finally {
+    avatar.removeFromParent();
+    avatar.frustumCulled = true;
     for (const [o, culled, visible] of saved) {
       o.frustumCulled = culled;
       o.visible = visible;

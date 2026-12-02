@@ -147,7 +147,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
         bodyQ.setFromEuler(bodyE.set(shown.pitch * 0.6, shown.yaw, shown.roll * 0.8, 'YXZ'));
         viewQ.setFromEuler(viewE.set(controls.pitch, seat.viewYaw(pose) - shown.yaw, 0, 'YXZ'));
         camera.quaternion.copy(bodyQ).multiply(viewQ);
-        player.motor.teleport([eye[0], eye[1] - DIMS.DRONE.seatedEye - 0.45, eye[2]]);
+        player.teleport([eye[0], eye[1] - DIMS.DRONE.seatedEye - 0.45, eye[2]]);
         // A touch of rotor shake, and a wider view at speed.
         const speed = Math.hypot(shown.velocity[0], shown.velocity[2]);
         if (!shown.grounded) {

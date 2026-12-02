@@ -42,7 +42,14 @@ function connection() {
   const got: ServerMessage[] = [];
   return {
     got,
-    conn: { send: (m: ServerMessage) => got.push(m), sendRaw: (j: string) => got.push(JSON.parse(j)), close: () => undefined },
+    conn: {
+      send: (m: ServerMessage) => got.push(m),
+      sendRaw(json: string) {
+        got.push(JSON.parse(json));
+        return true;
+      },
+      close: () => undefined,
+    },
     last<T extends ServerMessage['type']>(type: T) {
       return [...got].reverse().find((m) => m.type === type) as Extract<ServerMessage, { type: T }> | undefined;
     },
@@ -342,7 +349,7 @@ describe('the drone in the shared world', () => {
     const a = connection();
     const b = connection();
     const pa = world.join(a.conn, who('Pilot'));
-    const pb = world.join(b.conn, who('Rider'));
+    const pb = world.join(b.conn, who('Rider'), true);
     // Too far away to board from the terrace.
     world.handle(a.conn, pa, { type: 'board' });
     expect(world.crew.pilot).toBeNull();
@@ -407,7 +414,10 @@ describe('the drone in the shared world', () => {
     }
     expect(world.dronePose().position).toEqual(target);
     // Snapshots carry the live pose to everyone; the passenger's body is in its seat.
-    (world as unknown as { broadcastSnapshot(): void }).broadcastSnapshot();
+    const snapshots = world as unknown as { broadcastSnapshot(): void };
+    snapshots.broadcastSnapshot();
+    snapshots.broadcastSnapshot();
+    expect(b.last('snapshot')?.players).toEqual([]);
     expect(b.last('snapshot')?.drone?.p).toEqual(target);
     world.handle(b.conn, pb, { type: 'pose', seq: 1, p: [0, 0, 0], v: [0, 0, 0], yaw: 0, pitch: 0, grounded: true });
     expect(Math.hypot(pb.pose.p[0] - target[0], pb.pose.p[2] - target[2])).toBeLessThan(1.5);

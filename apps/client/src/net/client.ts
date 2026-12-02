@@ -63,7 +63,7 @@ export class NetClient {
     this.welcomed = false;
     this.ended = null;
     ws.addEventListener('open', () => {
-      this.send({ type: 'hello', version: PROTOCOL_VERSION });
+      this.send({ type: 'hello', version: PROTOCOL_VERSION, sparsePoses: true });
     });
     ws.addEventListener('message', (ev) => {
       let data: unknown;

@@ -5,6 +5,7 @@ export type QualityName = 'low' | 'medium' | 'high' | 'ultra';
 export interface Quality {
   name: QualityName;
   pixelRatio: number;
+  maxPixelRatio: number;
   oceanN: number;
   oceanRings: number;
   oceanSectors: number;
@@ -23,6 +24,7 @@ export const QUALITY: Record<QualityName, Quality> = {
   low: {
     name: 'low',
     pixelRatio: 0.75,
+    maxPixelRatio: 2,
     oceanN: 128,
     oceanRings: 220,
     oceanSectors: 320,
@@ -39,6 +41,7 @@ export const QUALITY: Record<QualityName, Quality> = {
   medium: {
     name: 'medium',
     pixelRatio: 1,
+    maxPixelRatio: 1.5,
     oceanN: 256,
     oceanRings: 320,
     oceanSectors: 480,
@@ -55,6 +58,7 @@ export const QUALITY: Record<QualityName, Quality> = {
   high: {
     name: 'high',
     pixelRatio: 1,
+    maxPixelRatio: 2,
     oceanN: 256,
     oceanRings: 420,
     oceanSectors: 720,
@@ -71,6 +75,7 @@ export const QUALITY: Record<QualityName, Quality> = {
   ultra: {
     name: 'ultra',
     pixelRatio: 1.5,
+    maxPixelRatio: 2,
     oceanN: 512,
     oceanRings: 560,
     oceanSectors: 1024,

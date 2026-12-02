@@ -198,6 +198,7 @@ function glass(opacity: number) {
     opacity,
     depthWrite: false,
     side: DoubleSide,
+    forceSinglePass: true,
   });
 }
 

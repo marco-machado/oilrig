@@ -13,6 +13,8 @@ export const PROTOCOL_VERSION = 3;
 export const HelloMsg = z.object({
   type: z.literal('hello'),
   version: z.literal(PROTOCOL_VERSION),
+  /** This client can hold unchanged players between sparse snapshots. */
+  sparsePoses: z.literal(true).optional(),
 });
 
 export const PoseMsg = z.object({

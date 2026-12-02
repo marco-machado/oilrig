@@ -8,6 +8,14 @@ interface LoopVoice {
   panner: PannerNode;
 }
 
+// AudioParam.value is the current point on the ramp. Compare its scheduled destination.
+const targets = new WeakMap<AudioParam, number>();
+function setTarget(param: AudioParam, value: number, time: number, smoothing: number) {
+  if (targets.get(param) === value) return;
+  param.setTargetAtTime(value, time, smoothing);
+  targets.set(param, value);
+}
+
 const SPEED_OF_SOUND = 343;
 const SFX = '/sfx/';
 
@@ -117,10 +125,10 @@ export class SoundEngine {
       const res = await fetch(`${SFX}footsteps.json`);
       this.steps = await res.json();
       // The loops and the surfaces underfoot most often first; the rest follow.
-      const first = ['drone-loop.wav', 'elevator-loop.wav', 'steps-wood-walk.wav', 'steps-wood-run.wav', 'steps-grating-walk.wav', 'steps-grating-run.wav', 'steps-stone-walk.wav', 'steps-stone-run.wav'];
+      const first = ['drone-loop.flac', 'elevator-loop.flac', 'steps-wood-walk.ogg', 'steps-wood-run.ogg', 'steps-grating-walk.ogg', 'steps-grating-run.ogg', 'steps-stone-walk.ogg', 'steps-stone-run.ogg'];
       await Promise.all(first.map((n) => this.fetchBuffer(n)));
       const rest = Object.keys(this.steps)
-        .map((k) => `steps-${k}.wav`)
+        .map((k) => `steps-${k}.ogg`)
         .filter((n) => !first.includes(n))
         .concat(['elevator-chime.mp3', 'elevator-doors.mp3', 'door-slide.mp3']);
       await Promise.all(rest.map((n) => this.fetchBuffer(n)));
@@ -136,7 +144,7 @@ export class SoundEngine {
 
   setVolume(v: number) {
     this.volume = v;
-    if (this.ctx) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.1);
+    if (this.ctx) setTarget(this.master.gain, v, this.ctx.currentTime, 0.1);
   }
 
   private noise(ctx: AudioContext, kind: 'white' | 'brown') {
@@ -173,23 +181,24 @@ export class SoundEngine {
     this.washPhase += dt * (0.12 + o.waveHeight * 0.05);
     const swell = 0.6 + 0.4 * Math.sin(this.washPhase * Math.PI * 2) * Math.sin(this.washPhase * 1.7 + 1);
     const sea = Math.min(1, 0.25 + o.waveHeight * 0.35);
-    this.surfGain.gain.setTargetAtTime(sea * swell * (0.25 + 0.55 * near), t, 0.3);
-    this.surfFilter.frequency.setTargetAtTime(280 + 900 * near + 300 * sea, t, 0.5);
+    setTarget(this.surfGain.gain, sea * swell * (0.25 + 0.55 * near), t, 0.3);
+    setTarget(this.surfFilter.frequency, 280 + 900 * near + 300 * sea, t, 0.5);
     const slap = Math.max(0, Math.sin(this.washPhase * Math.PI * 2 * 1.3)) ** 6;
-    this.washGain.gain.setTargetAtTime(near * sea * slap * 0.35, t, 0.08);
+    setTarget(this.washGain.gain, near * sea * slap * 0.35, t, 0.08);
 
     this.windWander += (Math.random() - 0.5) * dt * 3;
     this.windWander *= 0.995;
     // Aboard the drone the slipstream adds to the wind, deeper and steadier than a gust.
     const ws = o.windSpeed + this.slipstream * 0.7;
     const exposure = 0.55 + 0.45 * (1 - near);
-    this.windGain.gain.setTargetAtTime(Math.min(0.5, (ws / 18) ** 2 * 0.6) * exposure, t, 0.4);
-    this.windFilter.frequency.setTargetAtTime(380 + ws * 25 + this.windWander * 120 - this.slipstream * 6, t, 0.6);
+    setTarget(this.windGain.gain, Math.min(0.5, (ws / 18) ** 2 * 0.6) * exposure, t, 0.4);
+    setTarget(this.windFilter.frequency, 380 + ws * 25 + this.windWander * 120 - this.slipstream * 6, t, 0.6);
 
-    this.rainGain.gain.setTargetAtTime(o.rain * (o.indoors ? 0.35 : 0.22), t, 0.5);
-    this.rainFilter.type = o.indoors ? 'lowpass' : 'highpass';
-    this.rainFilter.frequency.setTargetAtTime(o.indoors ? 900 : 2200, t, 0.3);
-    this.ambience.frequency.setTargetAtTime(o.indoors ? 700 : 18000, t, 0.25);
+    setTarget(this.rainGain.gain, o.rain * (o.indoors ? 0.35 : 0.22), t, 0.5);
+    const rainType = o.indoors ? 'lowpass' : 'highpass';
+    if (this.rainFilter.type !== rainType) this.rainFilter.type = rainType;
+    setTarget(this.rainFilter.frequency, o.indoors ? 900 : 2200, t, 0.3);
+    setTarget(this.ambience.frequency, o.indoors ? 700 : 18000, t, 0.25);
   }
 
   /** Places the listener at the camera. */
@@ -202,15 +211,15 @@ export class SoundEngine {
     const l = ctx.listener;
     const t = ctx.currentTime;
     if (l.positionX) {
-      l.positionX.setTargetAtTime(p.x, t, 0.02);
-      l.positionY.setTargetAtTime(p.y, t, 0.02);
-      l.positionZ.setTargetAtTime(p.z, t, 0.02);
-      l.forwardX.setTargetAtTime(forward.x, t, 0.02);
-      l.forwardY.setTargetAtTime(forward.y, t, 0.02);
-      l.forwardZ.setTargetAtTime(forward.z, t, 0.02);
-      l.upX.setTargetAtTime(up.x, t, 0.02);
-      l.upY.setTargetAtTime(up.y, t, 0.02);
-      l.upZ.setTargetAtTime(up.z, t, 0.02);
+      setTarget(l.positionX, p.x, t, 0.02);
+      setTarget(l.positionY, p.y, t, 0.02);
+      setTarget(l.positionZ, p.z, t, 0.02);
+      setTarget(l.forwardX, forward.x, t, 0.02);
+      setTarget(l.forwardY, forward.y, t, 0.02);
+      setTarget(l.forwardZ, forward.z, t, 0.02);
+      setTarget(l.upX, up.x, t, 0.02);
+      setTarget(l.upY, up.y, t, 0.02);
+      setTarget(l.upZ, up.z, t, 0.02);
     } else {
       l.setPosition(p.x, p.y, p.z);
       l.setOrientation(forward.x, forward.y, forward.z, up.x, up.y, up.z);
@@ -230,9 +239,9 @@ export class SoundEngine {
   private place(p: PannerNode, x: number, y: number, z: number, smooth = 0.03) {
     const t = this.ctx!.currentTime;
     if (p.positionX) {
-      p.positionX.setTargetAtTime(x, t, smooth);
-      p.positionY.setTargetAtTime(y, t, smooth);
-      p.positionZ.setTargetAtTime(z, t, smooth);
+      setTarget(p.positionX, x, t, smooth);
+      setTarget(p.positionY, y, t, smooth);
+      setTarget(p.positionZ, z, t, smooth);
     } else {
       p.setPosition(x, y, z);
     }
@@ -271,10 +280,10 @@ export class SoundEngine {
     const t = ctx.currentTime;
     this.slipstream = airspeed;
     if (!pose || !pose.visible || pose.rotor < 0.01) {
-      this.drone?.gain.gain.setTargetAtTime(0, t, 0.4);
+      if (this.drone) setTarget(this.drone.gain.gain, 0, t, 0.4);
       return;
     }
-    this.drone ??= this.loopVoice('drone-loop.wav', 14, this.master);
+    this.drone ??= this.loopVoice('drone-loop.flac', 14, this.master);
     const v = this.drone;
     if (!v) return;
     const [x, y, z] = pose.position;
@@ -286,10 +295,10 @@ export class SoundEngine {
     const vr = this.seated ? 0 : (pose.velocity[0] * lx + pose.velocity[1] * ly + pose.velocity[2] * lz) / dist;
     const doppler = SPEED_OF_SOUND / (SPEED_OF_SOUND + Math.max(-150, Math.min(150, vr)));
     const rpm = Math.max(0, pose.rotor);
-    v.src.playbackRate.setTargetAtTime(Math.max(0.3, (0.55 + 0.5 * rpm) * doppler), t, 0.08);
-    v.gain.gain.setTargetAtTime(Math.min(1.2, rpm * rpm * 1.1) * (this.seated ? 0.55 : 1), t, 0.15);
+    setTarget(v.src.playbackRate, Math.max(0.3, (0.55 + 0.5 * rpm) * doppler), t, 0.08);
+    setTarget(v.gain.gain, Math.min(1.2, rpm * rpm * 1.1) * (this.seated ? 0.55 : 1), t, 0.15);
     // Air absorbs the highs over distance; the cabin muffles them for whoever sits inside.
-    v.filter.frequency.setTargetAtTime(this.seated ? 1800 : Math.max(500, 15000 * Math.exp(-dist / 380)), t, 0.1);
+    setTarget(v.filter.frequency, this.seated ? 1800 : Math.max(500, 15000 * Math.exp(-dist / 380)), t, 0.1);
     this.place(v.panner, x, y + 1.5, z);
   }
 
@@ -297,10 +306,10 @@ export class SoundEngine {
   setElevator(carCenter: Vec3, moving: boolean) {
     const ctx = this.ctx;
     if (!ctx) return;
-    this.lift ??= this.loopVoice('elevator-loop.wav', 3, this.master);
+    this.lift ??= this.loopVoice('elevator-loop.flac', 3, this.master);
     const v = this.lift;
     if (!v) return;
-    v.gain.gain.setTargetAtTime(moving ? 0.55 : 0, ctx.currentTime, moving ? 0.4 : 0.25);
+    setTarget(v.gain.gain, moving ? 0.55 : 0, ctx.currentTime, moving ? 0.4 : 0.25);
     this.place(v.panner, carCenter[0], carCenter[1], carCenter[2]);
   }
 
@@ -347,7 +356,7 @@ export class SoundEngine {
     if (!ctx) return;
     const key = `${surface ?? 'stone'}-${run ? 'run' : 'walk'}`;
     const slices = this.steps[key];
-    const buf = this.buffers.get(`steps-${key}.wav`);
+    const buf = this.buffers.get(`steps-${key}.ogg`);
     if (!slices?.length || !buf) return;
     let i = Math.floor(Math.random() * slices.length);
     if (slices.length > 1 && i === this.lastStep.get(key)) i = (i + 1 + Math.floor(Math.random() * (slices.length - 1))) % slices.length;

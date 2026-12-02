@@ -1,23 +1,11 @@
-import {
-  CapsuleGeometry,
-  Color,
-  CylinderGeometry,
-  Group,
-  Mesh,
-  MeshStandardNodeMaterial,
-  SphereGeometry,
-} from 'three/webgpu';
+import { Group } from 'three/webgpu';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { InterpolationBuffer, NET, type PlayerInfo, type PlayerPose, type Vec3 } from '@oilrig/shared';
+import { createAvatarBody } from './avatarBody.ts';
 
-interface Avatar {
+interface Avatar extends ReturnType<typeof createAvatarBody> {
   info: PlayerInfo;
   root: Group;
-  head: Mesh;
-  legs: [Group, Group];
-  knees: [Group, Group];
-  arms: [Group, Group];
-  elbows: [Group, Group];
   buffer: InterpolationBuffer;
   phase: number;
   label: CSS2DObject;
@@ -25,29 +13,6 @@ interface Avatar {
   bubble: HTMLElement;
   bubbleUntil: number;
 }
-
-/**
- * A limb hung from its joint: the capsule's top cap is centred on the pivot and the next joint
- * sits at the bottom cap's centre, `length` below, so a bent joint stays closed.
- */
-function limb(geo: CapsuleGeometry, mat: MeshStandardNodeMaterial, child?: Group) {
-  const length = geo.parameters.height;
-  const pivot = new Group();
-  const m = new Mesh(geo, mat);
-  m.position.y = -length / 2;
-  m.castShadow = true;
-  pivot.add(m);
-  if (child) {
-    child.position.y = -length;
-    pivot.add(child);
-  }
-  return pivot;
-}
-
-// Proportions of a 1.80 m person (the player collider): hips 0.93, shoulders 1.47, eyes 1.65.
-const HIP_Y = 0.93;
-const HIP_X = 0.09;
-const SHOULDER_Y = 1.42;
 
 /** A speech bubble that has had its time plays its exit animation, then hides. */
 function expireBubble(a: Avatar, now: number) {
@@ -64,46 +29,22 @@ function expireBubble(a: Avatar, now: number) {
 export class Avatars {
   readonly group = new Group();
   private readonly avatars = new Map<string, Avatar>();
-  private readonly skin = new MeshStandardNodeMaterial({ color: new Color(0xd9b49a), roughness: 0.7 });
-  private readonly pants = new MeshStandardNodeMaterial({ color: new Color(0x2a2f36), roughness: 0.85 });
-  // Torso 0.30 wide and 0.25 deep, from the hips (0.84) to the shoulders (1.47).
-  private readonly torsoGeo = new CapsuleGeometry(0.125, 0.38, 6, 14).scale(1.2, 1, 1);
-  private readonly neckGeo = new CylinderGeometry(0.05, 0.055, 0.14, 12);
-  // Hip to knee 0.44, knee to sole 0.49: standing, the soles are at y = 0.
-  private readonly thighGeo = new CapsuleGeometry(0.07, 0.44, 4, 10);
-  private readonly shinGeo = new CapsuleGeometry(0.055, 0.435, 4, 10);
-  // Shoulder to elbow 0.31, elbow to fingertips 0.41: hanging, the hands end at 0.70.
-  private readonly upperArmGeo = new CapsuleGeometry(0.05, 0.31, 4, 10);
-  private readonly forearmGeo = new CapsuleGeometry(0.042, 0.368, 4, 10);
-  // 0.24 tall from the chin (1.54) to the crown (1.78).
-  private readonly headGeo = new SphereGeometry(0.12, 18, 14).scale(0.82, 1, 0.92);
+  private preparedBody?: ReturnType<typeof createAvatarBody>;
   selfId: string | null = null;
+
+  /** The first crew member reuses the body whose skinning pipelines were compiled during loading. */
+  prepareBody() {
+    this.preparedBody ??= createAvatarBody('#ffffff');
+    return this.preparedBody.mesh;
+  }
 
   add(info: PlayerInfo) {
     if (info.id === this.selfId || this.avatars.has(info.id)) return;
-    const shirt = new MeshStandardNodeMaterial({ color: new Color(info.color), roughness: 0.75 });
     const root = new Group();
-    const torso = new Mesh(this.torsoGeo, shirt);
-    torso.position.y = 1.155;
-    torso.castShadow = true;
-    const neck = new Mesh(this.neckGeo, this.skin);
-    neck.position.y = 1.515;
-    neck.castShadow = true;
-    const head = new Mesh(this.headGeo, this.skin);
-    head.position.y = 1.66;
-    head.castShadow = true;
-    const knees: [Group, Group] = [limb(this.shinGeo, this.pants), limb(this.shinGeo, this.pants)];
-    const legL = limb(this.thighGeo, this.pants, knees[0]);
-    const legR = limb(this.thighGeo, this.pants, knees[1]);
-    legL.position.set(-HIP_X, HIP_Y, 0);
-    legR.position.set(HIP_X, HIP_Y, 0);
-    const elbows: [Group, Group] = [limb(this.forearmGeo, shirt), limb(this.forearmGeo, shirt)];
-    const armL = limb(this.upperArmGeo, shirt, elbows[0]);
-    const armR = limb(this.upperArmGeo, shirt, elbows[1]);
-    // Shoulders 0.49 across the arms, inside the 0.60 collider.
-    armL.position.set(-0.195, SHOULDER_Y, 0);
-    armR.position.set(0.195, SHOULDER_Y, 0);
-    root.add(torso, neck, head, legL, legR, armL, armR);
+    const body = this.preparedBody ?? createAvatarBody(info.color);
+    this.preparedBody = undefined;
+    body.mesh.material.color.set(info.color);
+    root.add(body.mesh);
 
     const tagEl = document.createElement('div');
     tagEl.className = 'tag';
@@ -134,11 +75,7 @@ export class Avatars {
     this.avatars.set(info.id, {
       info,
       root,
-      head,
-      legs: [legL, legR],
-      knees,
-      arms: [armL, armR],
-      elbows,
+      ...body,
       buffer: new InterpolationBuffer(),
       phase: 0,
       label,
@@ -161,6 +98,9 @@ export class Avatars {
     if (!a) return;
     a.label.element.remove();
     this.group.remove(a.root);
+    a.mesh.dispose();
+    a.mesh.skeleton.dispose();
+    a.mesh.material.dispose();
     this.avatars.delete(id);
   }
 
@@ -174,6 +114,7 @@ export class Avatars {
       if (!a) continue;
       a.buffer.push({ t, p: p.p, yaw: p.yaw, pitch: p.pitch, speed: p.speed });
     }
+    for (const a of this.avatars.values()) a.buffer.hold(t);
   }
 
   say(id: string, text: string) {
@@ -201,8 +142,6 @@ export class Avatars {
         a.root.visible = true;
         a.root.position.set(seat.position[0], seat.position[1], seat.position[2]);
         a.root.rotation.set(seat.pitch ?? 0, seat.yaw, seat.roll ?? 0, 'YXZ');
-        a.legs[0].position.x = -HIP_X;
-        a.legs[1].position.x = HIP_X;
         a.legs[0].rotation.x = a.legs[1].rotation.x = 1.5;
         a.knees[0].rotation.x = a.knees[1].rotation.x = -1.45;
         a.arms[0].rotation.x = a.arms[1].rotation.x = 0.35;
@@ -218,8 +157,6 @@ export class Avatars {
       a.head.rotation.x = s.pitch * 0.6;
       a.phase += dt * Math.min(s.speed, 7) * 2.6;
       const swing = Math.sin(a.phase) * Math.min(1, s.speed / 3) * 0.55;
-      a.legs[0].position.x = -HIP_X;
-      a.legs[1].position.x = HIP_X;
       a.legs[0].rotation.x = swing;
       a.legs[1].rotation.x = -swing;
       a.knees[0].rotation.x = a.knees[1].rotation.x = 0;

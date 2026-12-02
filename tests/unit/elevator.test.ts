@@ -125,7 +125,14 @@ describe('the elevator in the shared world', () => {
   it('a person at the landing calls it down; everyone hears about it; someone far away cannot', async () => {
     const world = await makeWorld();
     const got: ServerMessage[] = [];
-    const conn = { send: (m: ServerMessage) => got.push(m), sendRaw: (j: string) => got.push(JSON.parse(j)), close: () => undefined };
+    const conn = {
+      send: (m: ServerMessage) => got.push(m),
+      sendRaw(json: string) {
+        got.push(JSON.parse(json));
+        return true;
+      },
+      close: () => undefined,
+    };
     const p = world.join(conn, who('Caller'));
     world.handle(conn, p, { type: 'elevator', stop: 0 }); // from the terrace: too far
     expect(got.at(-1)).toMatchObject({ type: 'error', code: 'too-far' });

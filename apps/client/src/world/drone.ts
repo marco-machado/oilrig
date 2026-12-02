@@ -779,6 +779,7 @@ export class Drone {
         prop.add(discMesh);
         prop.userData.dir = dir;
         prop.userData.blades = bladeMesh;
+        prop.userData.disc = discMesh;
         this.props.push(prop);
         this.body.add(prop);
       }
@@ -959,7 +960,8 @@ export class Drone {
     this.body.traverse((o) => {
       const mesh = o as Mesh;
       if (mesh.isMesh && mesh !== glass && mesh.renderOrder < 16) {
-        mesh.castShadow = true;
+        // The screens and small light lenses sit on opaque housings that cast their shadows.
+        mesh.castShadow = !(mesh.material as MeshStandardNodeMaterial).emissiveNode;
         mesh.receiveShadow = true;
       }
     });
@@ -1003,6 +1005,7 @@ export class Drone {
     for (const p of this.props) {
       p.rotation.y = this.angle * p.userData.dir;
       (p.userData.blades as Mesh).visible = blur < 0.97;
+      (p.userData.disc as Mesh).visible = blur > 0;
     }
     const powered = rpm > 0.02 || occupied;
     this.screens.value += ((powered ? 1 : 0) - this.screens.value) * Math.min(1, dt * 3);

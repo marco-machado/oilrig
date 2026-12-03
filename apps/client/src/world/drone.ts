@@ -667,24 +667,34 @@ export function flightDisplay(faceAspect: number) {
     ctx.fillText('RPM', 310, 134);
     const labels = ['ALT', 'AGL', 'SPD', 'V/S', 'HDG'];
     const units = ['m', 'm', 'km/h', 'm/s', '°'];
+    // Each column is as wide as its longest reading, and they share what is left over.
+    const widest = ['600', '600.0', '108', '+7.0', '360'];
+    const valueFont = '400 56px ' + MONO;
+    const unitFont = '400 28px ' + MONO;
+    const widths = labels.map((_, i) => {
+      ctx.font = valueFont;
+      const value = ctx.measureText(widest[i]).width;
+      ctx.font = unitFont;
+      return value + ctx.measureText(units[i]).width;
+    });
     const first = 410;
-    const step = (canvas.width - first - 34) / labels.length;
-    for (let i = 0; i < labels.length; i++) {
-      const start = first + i * step;
+    const spare = (canvas.width - first - 34 - widths.reduce((sum, width) => sum + width, 0)) / labels.length;
+    let start = first;
+    for (let i = 0; i < labels.length; start += widths[i] + spare, i++) {
       ctx.fillStyle = '#33464c';
-      ctx.fillRect(start - 28, 43, 2, 118);
+      ctx.fillRect(start - 18, 43, 2, 118);
       ctx.fillStyle = '#7de3ed';
       ctx.font = '500 32px ' + MONO;
       ctx.letterSpacing = '4px';
       ctx.fillText(labels[i], start + 18, 76);
       ctx.letterSpacing = '0px';
       ctx.fillStyle = '#f2f3e9';
-      ctx.font = '400 68px ' + MONO;
+      ctx.font = valueFont;
       const value = values[i];
       ctx.fillText(value, start + 16, 145);
       const width = ctx.measureText(value).width;
       ctx.fillStyle = '#c5d2d2';
-      ctx.font = '400 28px ' + MONO;
+      ctx.font = unitFont;
       ctx.fillText(units[i], start + 24 + width, i === 4 ? 114 : 143);
     }
     map.needsUpdate = true;
@@ -993,9 +1003,10 @@ function glazingTrim(parts: Fittings, overhead: Fittings, m: CabinFinishes) {
 }
 
 function cabinInstruments(parts: Fittings, m: CabinFinishes) {
-  // A central instrument insert leaves a pearl shoulder between each end and the door.
-  const halfAngle = 0.43;
-  const path = new CatmullRomCurve3(Array.from({ length: 49 }, (_, i) => band(halfAngle * (i / 24 - 1), 0.5, 0.0079)));
+  // The insert starts a pearl shoulder in from the pilot's door and ends where the pilot's
+  // view does at the narrowest field of view (55 degrees on a 16:9 screen).
+  const from = -0.43, to = 0.25;
+  const path = new CatmullRomCurve3(Array.from({ length: 49 }, (_, i) => band(blend(from, to, i / 48), 0.5, 0.0079)));
   const length = path.getLength();
   const heightAt = (lo: number, hi: number) => band(0, lo).distanceTo(band(0, hi));
   const lens = (inset: number, lo: number, hi: number, lift: number) => {

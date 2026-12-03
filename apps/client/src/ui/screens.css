@@ -154,6 +154,22 @@
   border-bottom: 0;
 }
 
+.oh-compass-deg {
+  position: absolute;
+  top: 60px;
+  left: 50%;
+  width: 52px;
+  height: 22px;
+  margin-left: -26px;
+  border-radius: 999px;
+  text-align: center;
+  font: 500 11.5px/20px var(--font-mono);
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--oh-ink);
+  animation: oh-drop-in var(--dur-4) var(--ease-out) 60ms both;
+}
+
 .oh-presence {
   position: absolute;
   top: 16px;
@@ -1366,7 +1382,7 @@
 
 .oh-toast {
   position: absolute;
-  top: 64px;
+  top: 92px;
   left: 50%;
   display: inline-flex;
   align-items: center;
@@ -1512,8 +1528,12 @@
     top: 62px;
   }
 
+  .oh-compass-deg {
+    top: 106px;
+  }
+
   .oh-toast {
-    top: 110px;
+    top: 138px;
   }
 
   .oh-gauge {

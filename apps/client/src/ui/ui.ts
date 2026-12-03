@@ -192,6 +192,7 @@ export class UI {
   private readonly shutter = el('div', { class: 'oh-shutter', 'aria-hidden': 'true' });
   private readonly compassStrip = el('div', { class: 'oh-compass__strip' });
   private readonly compass = el('div', { class: 'oh-compass oh-glass oh-joined-only', 'aria-hidden': 'true' }, el('div', { class: 'oh-compass__tape' }, this.compassStrip), el('i', { class: 'oh-compass__mark' }));
+  private readonly compassDeg = el('div', { class: 'oh-compass-deg oh-glass oh-joined-only', 'aria-hidden': 'true' }, '000°');
   private headingShown = Number.NaN;
   private readonly toast = el('div', { class: 'oh-toast oh-glass', role: 'status' });
   private toastTimer = 0;
@@ -595,9 +596,10 @@ export class UI {
       this.shutter,
       this.toast,
       this.status,
+      this.compass,
+      this.compassDeg,
       this.presence,
       el('div', { class: 'oh-crosshair oh-joined-only' }),
-      this.compass,
       this.prompt,
       this.chat,
       el('div', { class: 'oh-hud-right' }, this.aboard, this.perfHud),
@@ -614,6 +616,7 @@ export class UI {
     if (h === this.headingShown) return;
     this.headingShown = h;
     this.compassStrip.style.transform = `translateX(${-(h + COMPASS_LEAD) * COMPASS_PX}px)`;
+    setText(this.compassDeg, `${String(Math.round(h) % 360).padStart(3, '0')}°`);
   }
 
     this.promptText = text;

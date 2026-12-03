@@ -1,26 +1,19 @@
 import { Euler, Quaternion, type Scene, Timer, Vector3 } from 'three/webgpu';
-import { type AutopilotStage, DIMS, PLAYER, type Vec3, type WeatherState, carPanel, celestialAt, elevatorPanels, elevatorPose, gateOpen, inCar, seatPosition } from '@oilrig/shared';
+import { DIMS, PLAYER, type Vec3, type WeatherState, carPanel, celestialAt, elevatorPanels, elevatorPose, gateOpen, inCar, seatPosition } from '@oilrig/shared';
 import { hideLoading } from '../loading.ts';
 import type { Interactable } from '../player/player.ts';
 import { lampLightAt } from '../render/localLight.ts';
 import type { createPipeline } from '../render/pipeline.ts';
 import { saveScreenshot } from '../screenshot.ts';
 import { U } from '../state.ts';
-import { swayPose } from '../world/drone.ts';
+import { flightMode, flightReadout, swayPose } from '../world/drone.ts';
 import type { Game } from './game.ts';
 import { promptFor } from './interact.ts';
 import { RING } from './stage.ts';
 
-const AUTOPILOT_STAGE: Partial<Record<AutopilotStage, string>> = {
-  climb: 'Climbing clear',
-  cruise: 'Flying home',
-  hold: 'Holding: helipad occupied',
-  descend: 'Landing on the helipad',
-};
-
 /** The frame loop: one call advances the shared simulations, the player and the scene, and renders. */
 export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>) {
-  const { atmosphere, avatars, camera, controls, dbg, doors, drone, dynRes, furniture, interior, labels, lamps, lampsAround, layout, lift, lights, ocean, off, prof, props, rain, renderer, sound, sw, tender } =
+  const { atmosphere, avatars, camera, controls, dbg, doors, drone, droneSound, dynRes, furniture, interior, labels, lamps, lampsAround, layout, lift, lights, ocean, off, prof, props, rain, renderer, sound, sw, tender } =
     g.stage;
   const seat = g.seat;
   const chase = g.chase;
@@ -220,27 +213,9 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
       for (const [dx, dz] of RING) e += lampLightAt(lamps, lampProbe.set(dpose.position[0] + dx * 2, (under ?? 0) + 0.8, dpose.position[2] + dz * 2));
       drone.sprayLamplight = e / RING.length;
     }
-    drone.update(shownPose, dt, under, g.crew.some((c) => c !== null));
-    ui.setFlight(
-      player.seated && seat.mine !== null
-        ? {
-            pilot: seat.mine === 0,
-            altitude: dpose.position[1],
-            ground: under === null ? null : dpose.position[1] - under,
-            speed: Math.hypot(dpose.velocity[0], dpose.velocity[2]),
-            climb: dpose.velocity[1],
-            heading: (-dpose.yaw * 180) / Math.PI,
-            pitch: dpose.pitch,
-            roll: dpose.roll,
-            rotor: dpose.rotor,
-            grounded: dpose.grounded,
-            spooling: !!seat.flight?.spooling,
-            seats: `Pilot: ${g.nameOf(g.crew[0]) ?? 'nobody'} · ${g.crew.filter(Boolean).length} aboard`,
-            autopilot: seat.autopilot ? { stage: AUTOPILOT_STAGE[seat.autopilot.stage] ?? 'Autopilot', distance: seat.autopilot.distanceHome(dpose.position) } : null,
-            atPad: dpose.grounded && Math.hypot(dpose.position[0] - DIMS.DRONE.pad[0], dpose.position[2] - DIMS.DRONE.pad[2]) < 2.5,
-          }
-        : null,
-    );
+    const mode = flightMode(dpose, dpose.grounded, !!seat.flight?.spooling, !!seat.autopilot);
+    drone.update(shownPose, dt, under, g.crew.some((c) => c !== null), mode);
+    seat.overlay.set(chase.on && player.seated && seat.mine !== null ? flightReadout(g, dpose, under, mode) : null);
     prof.end('drone');
 
     prof.begin('net');
@@ -257,11 +232,11 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
 
     prof.begin('audio');
     camera.getWorldDirection(listenerFwd);
+    ui.setHeading((Math.atan2(listenerFwd.x, -listenerFwd.z) * 180) / Math.PI); // -z is north
     listenerUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
     sound.setListener(camera.position, listenerFwd, listenerUp);
     const inCabin = player.seated && !chase.on;
-    sound.setDrone(dpose, player.seated, inCabin);
-    ui.setHeading((Math.atan2(listenerFwd.x, -listenerFwd.z) * 180) / Math.PI); // -z is north
+    droneSound.set(dpose, player.seated, inCabin);
     sound.update(dt, {
       heightAboveSea: camera.position.y - PLAYER.eyeHeight,
       windSpeed: weather.windSpeed,

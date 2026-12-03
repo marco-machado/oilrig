@@ -18,7 +18,7 @@ import { QUALITY, loadQualityName } from '../render/quality.ts';
 import { StableClusteredLighting } from '../render/stableClusteredLighting.ts';
 import { loadSettings } from '../ui/ui.ts';
 import { Doors } from '../world/doors.ts';
-import { Drone } from '../world/drone.ts';
+import { Drone, DroneSound } from '../world/drone.ts';
 import { ElevatorView } from '../world/elevator.ts';
 import { buildFurniture } from '../world/furniture.ts';
 import { InteriorLight } from '../world/interiorLight.ts';
@@ -148,6 +148,7 @@ export async function buildStage(app: HTMLElement) {
   ]);
   const sound = new SoundEngine();
   sound.setVolume(settings.volume);
+  const droneSound = new DroneSound(sound);
   atmosphere.onLightning = (d) => sound.thunder(d);
   doors.onMove = (def) => sound.playAt('door-slide.mp3', def.center, 0.7, 3);
 
@@ -185,6 +186,7 @@ export async function buildStage(app: HTMLElement) {
     lampsAround,
     interior,
     sound,
+    droneSound,
     controls,
   };
 }

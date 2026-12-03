@@ -21,11 +21,10 @@ import {
   padOccupied,
 } from '@oilrig/shared';
 import type { NetClient } from '../net/client.ts';
-import { DronePoses } from '../net/dronePoses.ts';
 import type { Player } from '../player/player.ts';
 import type { UI } from '../ui/ui.ts';
+import { DronePoses, type DroneSeat } from '../world/drone.ts';
 import { ChaseCamera } from './chaseCamera.ts';
-import type { DroneSeat } from './droneSeat.ts';
 import type { Session } from './session.ts';
 import type { Stage } from './stage.ts';
 

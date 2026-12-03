@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="theme-color" content="#f5f4ef">
+    <title>OR-04 · Oilrig Aircraft Review</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/src/drone-review/viewer.css">
+  </head>
+  <body>
+    <header>
+      <div class="identity"><span id="mark"></span><strong>OILRIG</strong><span class="divider"></span><span class="section-name">Aircraft review</span></div>
+      <div class="comparison">
+        <button type="button" id="reference-open" aria-haspopup="dialog">Reference</button>
+        <div class="variants" role="group" aria-label="Cabin design">
+          <button type="button" data-design="original">Original</button>
+          <button type="button" data-design="pearl" aria-pressed="true">In game</button>
+        </div>
+      </div>
+    </header>
+    <main id="stage" aria-label="Interactive drone model">
+      <div class="loading" role="status">Preparing aircraft…</div>
+    </main>
+    <footer>
+      <div class="flightline"><span class="registration">OR–04</span><h1>Passenger drone</h1></div>
+      <nav aria-label="Camera views">
+        <button data-view="aircraft" type="button" aria-pressed="true">Aircraft</button>
+        <button data-view="cabin" type="button">Cabin</button>
+        <button data-view="pilot" type="button">Pilot</button>
+        <button data-view="seating" type="button">Seating</button>
+        <button data-view="cutaway" type="button">Cutaway</button>
+      </nav>
+      <div class="tools">
+        <label class="setting"><span class="sr-only">Review environment</span>
+          <select id="environment"><option value="helipad">Helipad</option><option value="studio">Studio</option></select>
+        </label>
+        <button class="tool-button" id="rotors" type="button" aria-label="Run rotors" aria-pressed="false" title="Run rotors"></button>
+        <button class="tool-button" id="reset" type="button" aria-label="Reset camera" title="Reset camera (R)"></button>
+      </div>
+    </footer>
+    <dialog id="reference" aria-labelledby="reference-title">
+      <div class="reference-head"><h2 id="reference-title">Cabin reference</h2><form method="dialog"><button type="submit" aria-label="Close reference">Close</button></form></div>
+      <img id="reference-image" alt="Pearl-white cabin reference with blue fabric seats, a continuous cyan light strip and a curved flight display.">
+    </dialog>
+    <script type="module" src="/src/drone-review/viewer.ts"></script>
+  </body>
+</html>

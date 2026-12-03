@@ -1,7 +1,7 @@
-import type { DronePose, Surface, Vec3 } from '@oilrig/shared';
+import type { Surface, Vec3 } from '@oilrig/shared';
 
 /** Where a looping sample plays from: its source, level, filter and 3D panner. */
-interface LoopVoice {
+export interface LoopVoice {
   src: AudioBufferSourceNode;
   gain: GainNode;
   filter: BiquadFilterNode;
@@ -10,23 +10,24 @@ interface LoopVoice {
 
 // AudioParam.value is the current point on the ramp. Compare its scheduled destination.
 const targets = new WeakMap<AudioParam, number>();
-function setTarget(param: AudioParam, value: number, time: number, smoothing: number) {
+export function setTarget(param: AudioParam, value: number, time: number, smoothing: number) {
   if (targets.get(param) === value) return;
   param.setTargetAtTime(value, time, smoothing);
   targets.set(param, value);
 }
 
-const SPEED_OF_SOUND = 343;
+export const SPEED_OF_SOUND = 343;
 const SFX = '/sfx/';
 /**
  * Under a roof: the sea, the wind and anything else outdoors come through at about a third of
  * their level (-10 dB) with only their low end left, and the rain is a murmur on the roof.
  */
-const INDOORS = { level: 0.32, cutoff: 520, rain: 0.1 } as const;
+export const INDOORS = { level: 0.32, cutoff: 520, rain: 0.1 } as const;
 
 /**
- * Ambience (sea, wind, rain, thunder) is synthesized with WebAudio. Footsteps, the drone,
- * the elevator and the doors are sound effects generated with ElevenLabs (scripts/sfx.ts):
+ * Ambience (sea, wind, rain, thunder) is synthesized with WebAudio. Footsteps, the drone
+ * (its voice is `DroneSound` in world/drone.ts), the elevator and the doors are sound effects
+ * generated with ElevenLabs (scripts/sfx.ts):
  * footsteps come as one sprite per surface and gait, cut into single steps that are played
  * in a shuffled order with small pitch and level changes so no two in a row sound alike.
  */
@@ -36,8 +37,8 @@ export class SoundEngine {
   private ambience!: BiquadFilterNode;
   /** The level of everything that comes from outdoors: down under a roof. */
   private outdoors!: GainNode;
-  /** Whether the listener is under a roof (a room, the drone's cabin). */
-  private indoors = false;
+  /** Whether the listener is under a roof (a room, the drone's cabin), as of the last `update`. */
+  indoors = false;
   private white!: AudioBuffer;
   private brown!: AudioBuffer;
   private surfGain!: GainNode;
@@ -50,17 +51,18 @@ export class SoundEngine {
   private volume = 0.8;
   private windWander = 0;
   private washPhase = 0;
-  private readonly listenerPos = [0, 0, 0];
+  /** Where the listener is (`setListener`). */
+  readonly listenerPos = [0, 0, 0];
   private readonly buffers = new Map<string, AudioBuffer>();
   private steps: Record<string, Array<[number, number]>> = {};
   private readonly lastStep = new Map<string, number>();
   private leftFoot = false;
-  private drone: LoopVoice | null = null;
   private lift: LoopVoice | null = null;
-  /** Speed through the air aboard the drone: wind rush in the cabin. */
-  private slipstream = 0;
-  /** Inside the drone cabin: its own hum is close and muffled, the outside is quieter. */
-  private inCabin = false;
+  /**
+   * Riding in a vehicle's cabin (the drone sets it): `inside`, its own hum is close and muffled
+   * and the outside is quieter; `slipstream`, the speed through the air, is wind rush.
+   */
+  readonly cabin = { inside: false, slipstream: 0 };
   private loaded: Promise<void> | null = null;
 
   /** Must be called from a user gesture. */
@@ -197,10 +199,10 @@ export class SoundEngine {
     this.windWander += (Math.random() - 0.5) * dt * 3;
     this.windWander *= 0.995;
     // Aboard the drone the slipstream adds to the wind, deeper and steadier than a gust.
-    const ws = o.windSpeed + this.slipstream * 0.7;
+    const ws = o.windSpeed + this.cabin.slipstream * 0.7;
     const exposure = 0.55 + 0.45 * (1 - near);
     setTarget(this.windGain.gain, Math.min(0.5, (ws / 18) ** 2 * 0.6) * exposure, t, 0.4);
-    setTarget(this.windFilter.frequency, 380 + ws * 25 + this.windWander * 120 - this.slipstream * 6, t, 0.6);
+    setTarget(this.windFilter.frequency, 380 + ws * 25 + this.windWander * 120 - this.cabin.slipstream * 6, t, 0.6);
 
     // Indoors the rain is a soft drumming on the roof, quieter than the hiss of it outside.
     setTarget(this.rainGain.gain, o.rain * (o.indoors ? INDOORS.rain : 0.22), t, 0.5);
@@ -209,7 +211,7 @@ export class SoundEngine {
     setTarget(this.rainFilter.frequency, o.indoors ? 700 : 2200, t, 0.3);
     setTarget(this.ambience.frequency, o.indoors ? INDOORS.cutoff : 18000, t, 0.25);
     // (The drone's cabin lets more through than a room: the slipstream is part of flying it.)
-    setTarget(this.outdoors.gain, o.indoors ? (this.inCabin ? 0.6 : INDOORS.level) : 1, t, 0.25);
+    setTarget(this.outdoors.gain, o.indoors ? (this.cabin.inside ? 0.6 : INDOORS.level) : 1, t, 0.25);
     this.indoors = o.indoors;
   }
 
@@ -248,7 +250,13 @@ export class SoundEngine {
     return p;
   }
 
-  private place(p: PannerNode, x: number, y: number, z: number, smooth = 0.03) {
+  /** The audio clock, or null before `start`. */
+  get now(): number | null {
+    return this.ctx ? this.ctx.currentTime : null;
+  }
+
+  /** Moves a voice's panner to a point in the world. */
+  place(p: PannerNode, x: number, y: number, z: number, smooth = 0.03) {
     const t = this.ctx!.currentTime;
     if (p.positionX) {
       setTarget(p.positionX, x, t, smooth);
@@ -259,7 +267,8 @@ export class SoundEngine {
     }
   }
 
-  private loopVoice(name: string, refDistance: number, bus: AudioNode): LoopVoice | null {
+  /** A looping sample at a point in the world, silent until its gain is raised; null until the sample has loaded. */
+  loopVoice(name: string, refDistance: number, bus: AudioNode = this.master): LoopVoice | null {
     const buf = this.buffers.get(name);
     if (!buf) return null;
     const ctx = this.ctx!;
@@ -275,41 +284,6 @@ export class SoundEngine {
     src.connect(filter).connect(gain).connect(panner).connect(bus);
     src.start(0, Math.random() * buf.duration);
     return { src, gain, filter, panner };
-  }
-
-  /**
-   * Both views aboard the drone travel with its rotors. Only the cabin muffles them.
-   */
-  setDrone(pose: DronePose | null, aboard: boolean, inCabin: boolean) {
-    this.inCabin = inCabin;
-    const ctx = this.ctx;
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    this.slipstream = aboard && pose ? Math.hypot(...pose.velocity) : 0;
-    if (!pose || !pose.visible || pose.rotor < 0.01) {
-      if (this.drone) setTarget(this.drone.gain.gain, 0, t, 0.4);
-      return;
-    }
-    this.drone ??= this.loopVoice('drone-loop.flac', 14, this.master);
-    const v = this.drone;
-    if (!v) return;
-    const [x, y, z] = pose.position;
-    const lx = x - this.listenerPos[0];
-    const ly = y + 1.5 - this.listenerPos[1];
-    const lz = z - this.listenerPos[2];
-    const dist = Math.max(1, Math.hypot(lx, ly, lz));
-    // Doppler from the speed along the line of sight (positive = receding).
-    const vr = aboard ? 0 : (pose.velocity[0] * lx + pose.velocity[1] * ly + pose.velocity[2] * lz) / dist;
-    const doppler = SPEED_OF_SOUND / (SPEED_OF_SOUND + Math.max(-150, Math.min(150, vr)));
-    const rpm = Math.max(0, pose.rotor);
-    setTarget(v.src.playbackRate, Math.max(0.3, (0.55 + 0.5 * rpm) * doppler), t, 0.08);
-    // Heard from a room it is outside the walls: down, and without its highs.
-    const walls = this.indoors && !aboard;
-    setTarget(v.gain.gain, Math.min(1.2, rpm * rpm * 1.1) * (inCabin ? 0.55 : walls ? INDOORS.level : 1), t, 0.15);
-    // Air absorbs the highs over distance; the cabin muffles them for whoever sits inside.
-    const air = Math.max(500, 15000 * Math.exp(-dist / 380));
-    setTarget(v.filter.frequency, inCabin ? 1800 : walls ? Math.min(air, 900) : air, t, 0.1);
-    this.place(v.panner, x, y + 1.5, z);
   }
 
   /** The elevator car: motor hum while it travels. */

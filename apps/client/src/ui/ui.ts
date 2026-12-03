@@ -38,10 +38,10 @@ import './screens.css';
 import { readStored } from '../storage.ts';
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-const compass = (deg: number) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
 /** The HUD compass: pixels per degree, and how far its tape runs past a full turn at each end. */
 const COMPASS_PX = 2;
 const COMPASS_LEAD = 90;
+const compass = (deg: number) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 
@@ -106,28 +106,6 @@ export interface UIHandlers {
   sunElevationAt(hour: number): number;
 }
 
-export interface FlightHud {
-  pilot: boolean;
-  altitude: number;
-  ground: number | null;
-  speed: number;
-  climb: number;
-  heading: number;
-  /** Body attitude (radians) for the horizon. */
-  pitch: number;
-  roll: number;
-  /** Rotor speed as a fraction of hover rpm. */
-  rotor: number;
-  grounded: boolean;
-  /** Rotors coming up to speed for a lift-off. */
-  spooling: boolean;
-  seats: string;
-  /** Flying itself home: what it is doing and how far it has to go (m). */
-  autopilot: { stage: string; distance: number } | null;
-  /** Standing on the helipad (nowhere to fly home to). */
-  atPad: boolean;
-}
-
 type Section = 'account' | 'env' | 'settings' | 'perf' | 'controls';
 
 const NAV: Array<[Section, IconName, string]> = [
@@ -163,7 +141,7 @@ function healthOf(r: PerfReport): ['good' | 'warn' | 'bad', string] {
 }
 
 /**
- * The DOM overlay: sign in, the HUD, chat, who's aboard, the drone instruments, and the menu
+ * The DOM overlay: sign in, the HUD, chat, who's aboard, and the menu
  * (Esc frees the cursor) with its section sheets and the log out dialog. Built from the
  * components in ./components; styles in base.css, components.css and screens.css.
  */
@@ -188,12 +166,12 @@ export class UI {
   private readonly presenceDot = el('span', { class: 'oh-dot' });
   private readonly presenceText = el('span', {}, 'Offline');
   private readonly presence = el('div', { class: 'oh-presence oh-glass oh-joined-only is-offline' }, this.presenceDot, this.presenceText);
-  private readonly prompt = el('div', { class: 'oh-prompt oh-glass oh-joined-only' });
-  private readonly shutter = el('div', { class: 'oh-shutter', 'aria-hidden': 'true' });
   private readonly compassStrip = el('div', { class: 'oh-compass__strip' });
   private readonly compass = el('div', { class: 'oh-compass oh-glass oh-joined-only', 'aria-hidden': 'true' }, el('div', { class: 'oh-compass__tape' }, this.compassStrip), el('i', { class: 'oh-compass__mark' }));
   private readonly compassDeg = el('div', { class: 'oh-compass-deg oh-glass oh-joined-only', 'aria-hidden': 'true' }, '000°');
   private headingShown = Number.NaN;
+  private readonly prompt = el('div', { class: 'oh-prompt oh-glass oh-joined-only' });
+  private readonly shutter = el('div', { class: 'oh-shutter', 'aria-hidden': 'true' });
   private readonly toast = el('div', { class: 'oh-toast oh-glass', role: 'status' });
   private toastTimer = 0;
   private promptText: string | null = null;
@@ -203,21 +181,6 @@ export class UI {
   private readonly chatInput = input({ type: 'text', maxlength: '280', placeholder: 'Say something…', 'aria-label': 'Chat message' });
   private readonly chatBox = el('div', { class: 'oh-chatbox' }, this.chatInput, el('div', { class: 'oh-chatbox__hint', 'aria-hidden': 'true' }, el('span', {}, kbd('Enter'), 'send'), el('span', {}, kbd('Esc'), 'cancel')));
   private readonly aboard = el('div', { class: 'oh-aboard oh-glass oh-glass--strong' });
-  private readonly flight = el('div', { class: 'oh-flight' });
-  private flightBuilt: {
-    values: HTMLElement[];
-    hint: HTMLElement;
-    mode: string;
-    ap: HTMLElement;
-    apStage: HTMLElement;
-    apDistance: HTMLElement;
-    horizon: HTMLElement;
-    state: HTMLElement;
-    rotorBar: HTMLElement;
-    attitude: string;
-    rotor: number;
-    flightState: string;
-  } | null = null;
   private players: PlayerInfo[] = [];
   private connected = false;
   private self: PlayerInfo | null = null;
@@ -555,7 +518,6 @@ export class UI {
     this.chat.classList.remove('is-open');
     this.chatBox.remove();
     this.chatLog.replaceChildren();
-    this.setFlight(null);
     this.setPrompt(null);
     reveal(this.aboard, false);
     this.self = null;
@@ -577,8 +539,6 @@ export class UI {
 
   private buildHud() {
     this.status.append(this.clockEl, el('span', { class: 'oh-status__seg' }, this.wxIcon, this.wxText), this.windEl, el('span', { class: 'oh-status__seg', title: 'Wave height' }, icon('waves'), this.seasText));
-    this.prompt.hidden = true;
-    this.chat.append(this.chatLog);
     // The tape runs past a full turn at both ends, so the window never shows where it stops.
     for (let deg = -COMPASS_LEAD; deg <= 360 + COMPASS_LEAD; deg += 15) {
       const d = ((deg % 360) + 360) % 360;
@@ -587,10 +547,11 @@ export class UI {
       pt.style.left = `${(deg + COMPASS_LEAD) * COMPASS_PX}px`;
       this.compassStrip.append(pt);
     }
+    this.prompt.hidden = true;
+    this.chat.append(this.chatLog);
     this.aboard.hidden = true;
     this.perfHud.append(el('div', { class: 'oh-perf-top' }, el('div', { class: 'oh-fps' }, this.hudFps, el('span', { class: 'oh-fps__u' }, 'FPS')), this.hudHealth.el), this.hudGraph, this.hudCaption);
     this.perfHud.hidden = true;
-    this.flight.hidden = true;
     this.toast.hidden = true;
     this.hud.append(
       this.shutter,
@@ -603,12 +564,14 @@ export class UI {
       this.prompt,
       this.chat,
       el('div', { class: 'oh-hud-right' }, this.aboard, this.perfHud),
-      this.flight,
     );
   }
 
-  setPrompt(text: string | null) {
-    if (text === this.promptText) return;
+  /** Adds an overlay that something else keeps (the drone's flight overlay) on top of the HUD. */
+  mount(overlay: HTMLElement) {
+    this.hud.append(overlay);
+  }
+
   /** Turns the compass to where the camera looks (degrees clockwise from north). */
   setHeading(deg: number) {
     if (!this.isJoined) return;
@@ -619,6 +582,8 @@ export class UI {
     setText(this.compassDeg, `${String(Math.round(h) % 360).padStart(3, '0')}°`);
   }
 
+  setPrompt(text: string | null) {
+    if (text === this.promptText) return;
     this.promptText = text;
     if (!text) {
       this.prompt.hidden = true;
@@ -769,96 +734,6 @@ export class UI {
     reveal(this.toast, true);
     clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => reveal(this.toast, false, 260), 2600);
-  }
-
-  /** Instruments while flying or riding in the drone, or null to hide them. Runs every frame. */
-  setFlight(f: FlightHud | null) {
-    if (!f) {
-      if (!this.flight.hidden) reveal(this.flight, false);
-      return;
-    }
-    if (!this.flightBuilt) {
-      const gauges = el('div', { class: 'oh-gauges oh-glass' });
-      // Attitude indicator: a round window on the horizon, which banks and slides with the cabin.
-      const horizon = el('div', { class: 'oh-horizon__disc' }, el('div', { class: 'oh-horizon__sky' }), el('div', { class: 'oh-horizon__line' }), el('div', { class: 'oh-horizon__ticks' }));
-      const state = el('span', { class: 'oh-horizon__state' }, '');
-      const rotorBar = el('i', {});
-      const horizonBox = el(
-        'div',
-        { class: 'oh-gauge oh-gauge--horizon' },
-        el('div', { class: 'oh-horizon' }, horizon, el('div', { class: 'oh-horizon__wings', 'aria-hidden': 'true' })),
-        el('div', { class: 'oh-horizon__side' }, state, el('span', { class: 'oh-rotor' }, el('span', { class: 'oh-rotor__track' }, rotorBar), el('span', { class: 'oh-rotor__label' }, 'RPM'))),
-      );
-      gauges.append(horizonBox);
-      const values: HTMLElement[] = [];
-      for (const [label, unit] of [
-        ['ALT', 'm'],
-        ['AGL', 'm'],
-        ['SPD', 'km/h'],
-        ['V/S', 'm/s'],
-        ['HDG', '°'],
-      ]) {
-        const v = el('span', {});
-        values.push(v);
-        gauges.append(el('div', { class: 'oh-gauge' }, el('span', { class: 'oh-gauge__label' }, label), el('span', { class: 'oh-gauge__value' }, v, el('span', { class: 'oh-gauge__unit' }, unit))));
-      }
-      const hint = el('div', { class: 'oh-flight__hint oh-glass' });
-      const apStage = el('span', {});
-      const apDistance = el('span', { class: 'oh-autopilot__dist' });
-      const ap = el('div', { class: 'oh-autopilot oh-glass', role: 'status' }, el('span', { class: 'oh-autopilot__dot', 'aria-hidden': 'true' }), el('b', {}, 'Autopilot'), apStage, apDistance);
-      ap.hidden = true;
-      this.flight.append(ap, gauges, hint);
-      this.flightBuilt = { values, hint, mode: '', ap, apStage, apDistance, horizon, state, rotorBar, attitude: '', rotor: -1, flightState: '' };
-    }
-    reveal(this.flight, true);
-    const b = this.flightBuilt;
-    const [alt, agl, spd, vs, hdg] = b.values;
-    setText(alt, String(Math.round(f.altitude)));
-    setText(agl, f.ground === null ? '—' : Math.max(0, f.ground).toFixed(1));
-    setText(spd, String(Math.round(f.speed * 3.6)));
-    setText(vs, `${f.climb >= 0 ? '+' : ''}${f.climb.toFixed(1)}`);
-    setText(hdg, String(Math.round(((f.heading % 360) + 360) % 360)).padStart(3, '0'));
-    // Horizon: nose up slides the line down; a right bank (roll < 0) tilts it anticlockwise.
-    const rollDeg = (f.roll * 180) / Math.PI;
-    const pitchPx = Math.max(-26, Math.min(26, (f.pitch * 180) / Math.PI * 1.6));
-    const attitude = `${rollDeg.toFixed(1)}|${pitchPx.toFixed(1)}`;
-    if (attitude !== b.attitude) {
-      b.attitude = attitude;
-      b.horizon.style.transform = `rotate(${rollDeg.toFixed(1)}deg) translateY(${pitchPx.toFixed(1)}px)`;
-    }
-    const rotor = Math.round(Math.min(1, Math.max(0, f.rotor)) * 100);
-    if (rotor !== b.rotor) {
-      b.rotor = rotor;
-      b.rotorBar.style.width = `${rotor}%`;
-    }
-    const flightState = f.autopilot ? 'AUTO' : f.spooling ? 'SPOOL' : f.grounded ? 'PARKED' : f.speed > 3 ? (Math.abs(f.climb) > 1.2 ? (f.climb > 0 ? 'CLIMB' : 'DESCENT') : 'CRUISE') : Math.abs(f.climb) > 0.8 ? (f.climb > 0 ? 'CLIMB' : 'DESCENT') : 'HOVER';
-    if (flightState !== b.flightState) {
-      b.flightState = flightState;
-      setText(b.state, flightState);
-      b.state.dataset.state = flightState.toLowerCase();
-    }
-    if (f.autopilot) {
-      setText(b.apStage, f.autopilot.stage);
-      const d = f.autopilot.distance;
-      setText(b.apDistance, d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d)} m`);
-    }
-    reveal(b.ap, !!f.autopilot);
-    const mode = `${f.pilot}|${f.grounded}|${f.spooling}|${f.seats}|${!!f.autopilot}|${f.atPad}`;
-    if (mode !== b.mode) {
-      b.mode = mode;
-      const home: Array<[string | null, string]> = f.atPad ? [] : [['H', 'fly home']];
-      const view: [string | null, string] = ['V', 'view'];
-      const items: Array<[string | null, string]> = f.pilot
-        ? f.autopilot
-          ? [['H', 'take over'], [null, 'or move the stick'], [null, 'Mouse looks around'], view]
-          : f.grounded
-            ? [['Space', f.spooling ? 'hold to lift off' : 'lift off'], ...home, ['E', 'climb out'], view]
-            : [['W A S D', 'fly'], [null, 'Mouse steers'], ['Right\u00a0mouse', 'look around'], ['Space', 'climb'], ['Shift / C', 'descend'], ...home, view]
-        : f.grounded
-          ? [['E', 'climb out'], view]
-          : [[null, 'Riding along · look around with the mouse'], view];
-      b.hint.replaceChildren(el('span', { class: 'oh-flight__seat' }, f.seats), ...items.map(([k, label]) => el('span', {}, k ? keys(k) : null, label)));
-    }
   }
 
   // ---------------------------------------------------------------- menu

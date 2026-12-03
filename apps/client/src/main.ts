@@ -4,7 +4,6 @@ import { UI } from './ui/ui.ts';
 import { Player } from './player/player.ts';
 import { createPipeline } from './render/pipeline.ts';
 import { hideLoading, setLoading } from './loading.ts';
-import { DroneSeat } from './game/droneSeat.ts';
 import { createFrame } from './game/frame.ts';
 import { Game } from './game/game.ts';
 import { interact } from './game/interact.ts';
@@ -12,6 +11,7 @@ import { createNet } from './game/messages.ts';
 import { precompile } from './game/precompile.ts';
 import { Session } from './game/session.ts';
 import { buildStage } from './game/stage.ts';
+import { DroneSeat } from './world/drone.ts';
 
 /**
  * Starts the game: builds the stage, wires the parts of the game together (they find each other
@@ -32,6 +32,7 @@ async function boot() {
   g.seat = new DroneSeat(g);
   g.session = new Session(g);
   const ui = (g.ui = new UI(g.session.uiHandlers(), stage.settings, dbg.name));
+  ui.mount(g.seat.overlay.root);
   const player = (g.player = new Player(sw, layout, camera, controls, {
     onFootstep: (surface, run) => sound.footstep(surface, run),
     onLand: (surface, speed) => sound.footstep(surface, true, Math.min(2, speed / 4)),

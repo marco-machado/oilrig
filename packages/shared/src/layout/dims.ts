@@ -108,6 +108,8 @@ export const DRONE = {
   ] as ReadonlyArray<readonly [number, number, number]>,
   /** Eye height above the seat cushion. */
   seatedEye: 0.78,
+  /** Resting view pitch when boarding, in radians below the horizon. */
+  boardingPitch: -0.08,
   /** Hips above the feet of a seated avatar (its root sits this far below the cushion). */
   seatedHips: 0.87,
   /** Flight envelope (pilot input). */

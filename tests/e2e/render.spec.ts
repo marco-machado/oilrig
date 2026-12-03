@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { DIMS } from '@oilrig/shared';
 
 // Loads the world offline from a fixed camera at each quality preset and checks that it
 // actually renders: WebGPU initialises, frames advance, nothing errors, and frame time
@@ -110,6 +111,82 @@ test('a landing drone spins its rotors and kicks up spray on the deck', async ({
     return { visible: o.drone.group.visible, spray: o.drone.spray.strength.value, drawn: o.drone.spray.mesh.visible };
   });
   expect(parked).toEqual({ visible: true, spray: 0, drawn: false });
+  expect(errors).toEqual([]);
+});
+
+test('boarding powers the pearl cabin instruments and flying updates the panel', async ({ page }, testInfo) => {
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.addInitScript(() => {
+    Element.prototype.requestPointerLock = () => Promise.reject(new Error('Keyboard-only playtest'));
+  });
+  await page.goto('/?offline&q=high&hour=14&weather=fair&name=Pilot');
+  await page.getByRole('button', { name: 'Come aboard' }).click();
+  await page.evaluate(([x, y, z]) => {
+    (window as any).__oilrig.player.teleport([x, y + 0.05, z + 5.5], 0);
+  }, DIMS.DRONE.pad);
+  await page.waitForFunction(() => (window as any).__oilrig.player.focus === 'drone');
+
+  const panel = () => page.evaluate(() => {
+    const group = (window as any).__oilrig.drone.group;
+    const screen = group.getObjectByName('Panoramic flight display');
+    let powered = false, highRpm = false;
+    screen.material.emissiveNode.traverse((node: any) => {
+      if (node.isTextureNode) {
+        const ctx = node.value.image.getContext('2d') as CanvasRenderingContext2D;
+        const start = ctx.getImageData(206, 125, 1, 1).data;
+        const middle = ctx.getImageData(260, 125, 1, 1).data;
+        powered = start[3] > 0;
+        highRpm = powered && start.every((value, i) => value === middle[i]);
+      }
+    });
+    return { powered, highRpm, seats: group.getObjectByName('Glacier blue bouclé').count };
+  });
+  expect(await panel()).toEqual({ seats: 4, powered: false, highRpm: false });
+  await page.keyboard.press('KeyE');
+  await page.waitForFunction(() => (window as any).__oilrig.player.seated);
+  await expect.poll(panel).toEqual({ seats: 4, powered: true, highRpm: false });
+  const overlay = page.locator('.oh-flight');
+  await expect(overlay).toBeHidden();
+  const seatedEye = () => page.evaluate(() => {
+    const { camera, drone } = (window as any).__oilrig;
+    return drone.group.worldToLocal(camera.position.clone()).toArray().map((v: number) => Number(v.toFixed(4)));
+  });
+  const [x, y, z] = DIMS.DRONE.seats[0];
+  await expect.poll(seatedEye).toEqual([x, Number((y + DIMS.DRONE.seatedEye).toFixed(4)), z]);
+  await page.screenshot({ path: testInfo.outputPath('pilot.png') });
+
+  await page.keyboard.press('KeyV');
+  await expect(overlay).toBeVisible();
+  await expect(overlay.locator('.oh-horizon__state')).toHaveText('PARKED');
+  await expect(overlay.locator('.oh-flight__hint')).toBeVisible();
+  await page.keyboard.press('KeyV');
+  await expect(overlay).toBeHidden();
+  await page.evaluate(() => { (window as any).__oilrig.controls.pitch = 0.9; });
+  await page.waitForFunction(() => {
+    const { camera } = (window as any).__oilrig;
+    return camera.getWorldDirection(camera.position.clone()).y > 0.6;
+  });
+  await expect(overlay).toBeHidden();
+  await page.evaluate(pitch => { (window as any).__oilrig.controls.pitch = pitch; }, DIMS.DRONE.boardingPitch);
+  await page.keyboard.down('Space');
+  await page.waitForFunction(() => {
+    const { flight, drone } = (window as any).__oilrig;
+    return !flight().grounded && drone.pose.altitude > 1;
+  });
+  await page.keyboard.up('Space');
+  await expect.poll(panel).toEqual({ seats: 4, powered: true, highRpm: true });
+  await expect(overlay).toBeHidden();
+  await page.keyboard.press('KeyV');
+  await page.waitForFunction(() => {
+    const { camera, drone } = (window as any).__oilrig;
+    return camera.position.distanceTo(drone.group.position) > 8;
+  });
+  await expect(overlay).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('chase.png') });
+  await page.keyboard.press('KeyV');
+  await expect(overlay).toBeHidden();
   expect(errors).toEqual([]);
 });
 

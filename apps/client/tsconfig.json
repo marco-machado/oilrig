@@ -7,5 +7,6 @@
     // Shared physics uses the same bindings in the Node compat and browser WASM packages.
     "paths": { "@dimforge/rapier3d-compat": ["./node_modules/@dimforge/rapier3d/rapier.d.ts"] }
   },
-  "include": ["src", "../../packages/shared/src"]
+  // audio.test.ts runs in Node with the unit tests, but what it imports needs the settings above.
+  "include": ["src", "../../packages/shared/src", "../../tests/unit/audio.test.ts"]
 }

@@ -83,6 +83,7 @@ export class Session {
         g.player.frozen = false;
       }
       g.ui.setPlayers([], false);
+      g.seat.overlay.set(null);
       g.ui.left(message, error);
       this.startServerCheck();
       window.setTimeout(() => g.ui.setFade(false), 150);

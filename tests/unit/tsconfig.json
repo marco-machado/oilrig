@@ -5,5 +5,7 @@
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "types": ["node"]
   },
-  "include": ["."]
+  "include": ["."],
+  // Imports the browser game (world/drone.ts): checked with the client, which has its types.
+  "exclude": ["audio.test.ts"]
 }

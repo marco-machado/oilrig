@@ -118,7 +118,7 @@ const drone: Entry = {
   name: 'Passenger drone',
   category: 'Vehicles',
   about:
-    'Four-seat electric air taxi: a lofted pearl-white fuselage with a graphite belly, a wrap-around canopy from the nose over the front seats, four swept carbon arms with airfoil ducts and three-blade rotors, skids, bucket seats, a glass dashboard and side stick, navigation lights, a beacon, a strobe and a landing light.',
+    'Four-seat electric air taxi with a pearl-white cabin, blue upholstered seats and a curved flight display. Four swept carbon arms carry ducted three-blade rotors. The airframe has landing skids, navigation lights, a beacon, a strobe and a landing light.',
   source: 'apps/client/src/world/drone.ts',
   inWorld: 'One, based on the helipad. Anyone can fly it; now and then it flies off on its own.',
   view: { dir: [-1, 0.55, -1.25] },

@@ -19,7 +19,7 @@ export type SignIn =
   | { ok: false; code: 'bad-credentials'; message: string }
   | { ok: false; code: 'locked'; message: string; retryAfterSeconds: number };
 
-export type SessionCheck = { account: Account; token: string; expires: number; renewed: boolean } | null;
+export type SessionCheck = { account: Account; token: string; hash: string; expires: number; renewed: boolean } | null;
 
 type UserRow = {
   user_id: string;
@@ -166,10 +166,18 @@ export class Accounts {
     const s = this.db.get<{ renewed: number; expires: number }>('SELECT renewed, expires FROM sessions WHERE hash = ? AND user_id = ?', hash, userId);
     const now = Date.now();
     if (!s || s.expires <= now) return null;
-    if (now - s.renewed < DAY_MS) return { account: account(r), token, expires: s.expires, renewed: false };
+    if (now - s.renewed < DAY_MS) return { account: account(r), token, hash, expires: s.expires, renewed: false };
     const expires = now + SESSION_MS;
     this.db.run('UPDATE sessions SET renewed = ?, expires = ? WHERE hash = ? AND user_id = ?', now, expires, hash, userId);
-    return { account: account(r), token, expires, renewed: true };
+    return { account: account(r), token, hash, expires, renewed: true };
+  }
+
+  /** Whether a session that was checked earlier in a request is still there. A request that
+   * awaited since `checkSession` (its body, a hash) asks this, without awaiting, just before it
+   * writes: the session may have been ended meanwhile by a password change or a sign-out. */
+  sessionOpen(s: NonNullable<SessionCheck>): boolean {
+    const row = this.db.get<{ expires: number }>('SELECT expires FROM sessions WHERE hash = ? AND user_id = ?', s.hash, s.account.id);
+    return row !== null && row.expires > Date.now();
   }
 
   async signOut(userId: string, token: string) {

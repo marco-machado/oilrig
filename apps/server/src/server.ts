@@ -127,9 +127,10 @@ export async function startServer(cfg: ServerConfig): Promise<RunningServer> {
       signupsOpen: cfg.signupsOpen,
       keys: {
         list: listKeys,
-        async create(userId, name) {
+        async create(userId, name, allowed) {
           try {
-            const k = await createApiKey(store, userId, name);
+            const k = await createApiKey(store, userId, name, allowed);
+            if (!k) return { ok: false, code: 'signed-out', message: 'Sign in first.' };
             return { ok: true, key: k.key, info: listKeys(userId).find((i) => i.id === k.id)! };
           } catch (err) {
             if (err instanceof AgentError) return { ok: false, code: err.code, message: err.message };

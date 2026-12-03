@@ -17,7 +17,8 @@ export interface AuthDeps {
   signupsOpen: boolean;
   keys: {
     list(userId: string): ApiKeyInfo[];
-    create(userId: string, name: string): Promise<{ ok: true; key: string; info: ApiKeyInfo } | { ok: false; code: string; message: string }>;
+    /** `allowed` is asked just before the key is added; when it says no, the code is `signed-out`. */
+    create(userId: string, name: string, allowed: () => boolean): Promise<{ ok: true; key: string; info: ApiKeyInfo } | { ok: false; code: string; message: string }>;
     /** Revokes a key; its avatars leave at once. */
     revoke(userId: string, keyId: string): boolean;
   };
@@ -77,6 +78,14 @@ export function authRoutes(deps: AuthDeps) {
     return s;
   }
 
+  function signedOut(c: Context) {
+    clearCookie(c);
+    return fail(c, 401, 'signed-out', 'Sign in first.');
+  }
+
+  // The session is checked before the handler reads its body. A handler that awaits and then
+  // writes asks `accounts.sessionOpen` again, without awaiting, just before the write: a
+  // password change or a sign-out may have ended the session meanwhile.
   const requireUser: MiddlewareHandler<AuthEnv> = async (c, next) => {
     const s = await currentSession(c);
     if (!s) return fail(c, 401, 'signed-out', 'Sign in first.');
@@ -130,7 +139,9 @@ export function authRoutes(deps: AuthDeps) {
   app.patch('/me', requireUser, async (c) => {
     const b = await body(c, RenameRequest);
     if (!b.ok) return b.res;
-    const { account } = c.get('session');
+    const session = c.get('session');
+    if (!accounts.sessionOpen(session)) return signedOut(c);
+    const { account } = session;
     const r = accounts.rename(account.id, b.data.displayName);
     if (!r.ok) return fail(c, r.code === 'name-taken' ? 409 : 404, r.code, r.message);
     deps.renamed(account.id, r.account.displayName);
@@ -151,8 +162,9 @@ export function authRoutes(deps: AuthDeps) {
   app.post('/keys', requireUser, async (c) => {
     const b = await body(c, KeyCreateRequest);
     if (!b.ok) return b.res;
-    const r = await keys.create(c.get('session').account.id, b.data.name);
-    if (!r.ok) return fail(c, 409, r.code, r.message);
+    const session = c.get('session');
+    const r = await keys.create(session.account.id, b.data.name, () => accounts.sessionOpen(session));
+    if (!r.ok) return r.code === 'signed-out' ? signedOut(c) : fail(c, 409, r.code, r.message);
     return c.json({ key: r.key, info: r.info }, 201);
   });
 

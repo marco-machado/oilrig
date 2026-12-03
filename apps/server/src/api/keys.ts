@@ -43,13 +43,16 @@ export async function sha256Hex(text: string) {
 
 export const hashKey = sha256Hex;
 
-/** Creates a key for a user, up to MAX_KEYS_PER_USER active at a time. */
-export async function createApiKey(store: KeyStore, ownerId: string, name: string) {
+/** Creates a key for a user, up to MAX_KEYS_PER_USER active at a time. `allowed` is asked after
+ * the hashing, just before the key is added: null when it says no (the session behind the
+ * request ended meanwhile). */
+export async function createApiKey(store: KeyStore, ownerId: string, name: string, allowed: () => boolean = () => true) {
   const id = hex(randomBytes(4));
   const key = `ork_${id}_${base64url(randomBytes(24))}`;
   const hash = await hashKey(key);
   const ratePerMinute = DEFAULT_RATE_PER_MINUTE;
-  // Counted and added without awaiting in between, so requests made at once cannot pass the limit.
+  // Checked, counted and added without awaiting in between, so requests made at once cannot pass the limit.
+  if (!allowed()) return null;
   if (store.activeKeys(ownerId).length >= MAX_KEYS_PER_USER) {
     throw new AgentError('too-many-keys', `You already have ${MAX_KEYS_PER_USER} keys. Revoke one first.`, 409);
   }

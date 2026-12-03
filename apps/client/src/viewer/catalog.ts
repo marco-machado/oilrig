@@ -252,7 +252,6 @@ const avatar: Entry = {
 const FURNITURE: Record<FurnitureKind, { name: string; about: string }> = {
   'outdoor-sofa': { name: 'Outdoor sofa', about: 'Teak frame with slatted arms and a backboard, and loose seat and back cushions (one pair per 85 cm or so of width).' },
   firepit: { name: 'Firepit', about: 'Travertine drum with a steel rim, glowing embers and flames. It lights the lounge at night.' },
-  'hammock-net': { name: 'Hammock net', about: 'Knotted rope net slung between steel posts and spreader bars, sagging towards the middle.' },
 };
 
 function furnitureEntry(kind: FurnitureKind): Entry {

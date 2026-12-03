@@ -92,7 +92,6 @@ describe('agent navigation', () => {
       ['living-room', 'bedroom'],
       ['firepit', 'east-terrace'],
       ['bedroom', 'east-terrace'],
-      ['walkway-west', 'hammocks'],
     ];
     for (const [from, to] of routes) {
       const path = nav.path(place(from), place(to));

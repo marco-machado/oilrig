@@ -25,7 +25,6 @@ const CAMERAS: Record<string, { position: Vec3; target: Vec3 }> = {
   kitchen: { position: [0.5, 21.7, -4.2], target: [5.5, 20.6, -9.6] },
   bedroom: { position: [-16.6, 21.6, -4.6], target: [-12.6, 20.4, -10.8] },
   lounge: { position: [-3.6, 22.2, 16.5], target: [-9, 20.3, 11.6] },
-  hammocks: { position: [-9.5, 17.7, -15.2], target: [-16.5, 16.4, -18] },
   tender: { position: [-7.5, 6.5, 34], target: [-15.5, 0.6, 25] },
   pad: { position: [27.5, 23.5, 17], target: [42, 21, 0] },
   drone: { position: [31.5, 22.4, 10.5], target: [42, 21.6, 0] },

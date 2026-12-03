@@ -140,19 +140,6 @@ describe('movement validation: honest movement', () => {
     expect(replay(pts, bursts(4)).rejected).toEqual([]);
   });
 
-  it('accepts a jump onto a hammock net and standing on it', () => {
-    const m = motor(sw, findPlace('hammocks').position);
-    const out: Vec3[] = [m.state.position];
-    // Face the net (north) and jump on, as the walkability test does.
-    for (let i = 0; i < 160; i++) {
-      m.step({ forward: i < 40 ? 1 : i < 100 ? 0.4 : 0, right: 0, run: false, jump: i === 5, yaw: 0 }, DT);
-      if (i % 3 === 2) out.push(m.state.position);
-    }
-    m.dispose();
-    expect(out.at(-1)![1]).toBeGreaterThan(16.3); // up on the net
-    expect(replay(out).rejected).toEqual([]);
-  });
-
   it('accepts a ride in the elevator, down and back up, seen 150 ms late', async () => {
     const E = DIMS.ELEVATOR;
     const lift = await world({});

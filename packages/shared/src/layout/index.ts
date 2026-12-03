@@ -35,7 +35,6 @@ export function getLayout(): Layout {
   b.place('boat-landing', 'Boat landing', [-16, LANDING.top, 21.8]);
   b.place('swim-platform', 'Swim platform', [-5, SWIM.top, 21]);
   b.place('firepit', 'Firepit lounge', [-9, TERRACE.top, 9.4]);
-  b.place('hammocks', 'Hammock nets', [-16.5, LOWER.top, -16.3]);
   const ex = (ELEVATOR.door.x0 + ELEVATOR.door.x1) / 2;
   b.place('elevator-deck', 'Elevator (main deck)', [ex, ELEVATOR.stops[1], 19.1]);
   b.place('elevator-landing', 'Elevator (boat landing)', [ex, ELEVATOR.stops[0], 19.3]);

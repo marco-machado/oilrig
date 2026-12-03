@@ -25,7 +25,6 @@ const SHOTS: Array<[string, string]> = [
   ['elevator', `cam=elevator&${SUMMER}&hour=16&weather=fair`],
   ['elevator-from-landing', `cam=lift&${SUMMER}&hour=15&weather=fair`],
   ['firepit-lounge', `cam=lounge&${SUMMER}&hour=19.4&weather=clear`],
-  ['hammock-nets', `cam=hammocks&${SUMMER}&hour=10&weather=fair`],
   ['tender', `cam=tender&${SUMMER}&hour=10&weather=fair`],
   ['drone-landing', `cam=pad&${SUMMER}&hour=16&weather=fair&drone=descend&droneT=14`],
   ['drone-parked', `cam=drone3q&${SUMMER}&hour=17.5&weather=fair&drone=landed&droneT=60`],

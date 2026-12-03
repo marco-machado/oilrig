@@ -155,7 +155,7 @@ export interface PropDef {
   rotationY?: number;
 }
 
-export type FurnitureKind = 'outdoor-sofa' | 'firepit' | 'hammock-net';
+export type FurnitureKind = 'outdoor-sofa' | 'firepit';
 
 /**
  * A piece of furniture. `position` is the centre of the footprint at floor level; `size` is

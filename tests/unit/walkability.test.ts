@@ -115,16 +115,6 @@ describe('walkability', () => {
     expectArrive(place('terrace'), [[-7.5, 8.8], [-9, 9.4]], 'firepit', { minY: 19.9 });
   });
 
-  it('lower walkway → hammock nets, and up onto one with a jump', () => {
-    expectArrive(place('walkway-west'), [[-24.5, -16.3], [-16.5, -16.3]], 'hammocks', { minY: 15.8 });
-    const m = motor(sw, place('hammocks'));
-    // Face the net (north) and jump on.
-    for (let i = 0; i < 40; i++) m.step({ forward: 1, right: 0, run: false, jump: i === 5, yaw: 0 }, 1 / 60);
-    for (let i = 0; i < 60; i++) m.step({ forward: 0.4, right: 0, run: false, jump: false, yaw: 0 }, 1 / 60);
-    expect(m.state.position[1]).toBeGreaterThan(16.3);
-    expect(m.state.position[2]).toBeLessThan(-17.3);
-  });
-
   it('jumps just as high at the browser’s 120 Hz physics step as at 60 Hz', () => {
     for (const dt of [1 / 60, 1 / 120]) {
       const m = motor(sw, place('terrace'));

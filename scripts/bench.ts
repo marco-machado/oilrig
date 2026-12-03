@@ -100,7 +100,6 @@ const SHOTS: Array<[string, string, [number[], number[]]?]> = [
   ['living', 'cam=living&hour=10&weather=fair&q=high'],
   ['doors-dusk', 'cam=doors&hour=18.6&weather=clear&q=high'],
   ['lounge-dusk', 'cam=lounge&hour=19.4&weather=clear&q=high'],
-  ['hammocks', 'cam=hammocks&hour=10&weather=fair&q=high'],
   ['tender', 'cam=tender&hour=10&weather=fair&q=high'],
   ['tender-windscreen', 'cam=tender&hour=10&weather=fair&q=high', [[-18.6, 4.6, 24.3], [-15.55, 1.5, 24.9]]],
   ['underwater', 'cam=tender&hour=10&weather=fair&q=high', [[-13.6, 2.1, 28.6], [-15.5, 1.3, 25]]],

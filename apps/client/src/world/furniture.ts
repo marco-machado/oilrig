@@ -23,15 +23,14 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { FurnitureDef, Layout } from '@oilrig/shared';
 import { U } from '../state.ts';
 import type { MaterialSet } from './materials/index.ts';
-import { tubeGeometry } from './structure.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 // Procedural furniture. Every piece is built in its own frame (front = +z, floor = 0) from
-// boxes, rounded boxes and tubes, then placed by its layout definition. The colliders come
+// boxes, rounded boxes and cylinders, then placed by its layout definition. The colliders come
 // from the shared layout, so what you see is what you bump into.
 
-type Bin = 'fabric' | 'stone' | 'teak' | 'frame' | 'steel' | 'net' | 'rope' | 'ember';
+type Bin = 'fabric' | 'stone' | 'teak' | 'frame' | 'ember';
 
 class Pieces {
   readonly geos = new Map<Bin, BufferGeometry[]>();
@@ -46,7 +45,7 @@ class Pieces {
   add(bin: Bin, geo: BufferGeometry, tint?: number) {
     // Rounded boxes come unindexed; make everything unindexed so pieces merge.
     const g = geo.index ? geo.toNonIndexed() : geo;
-    if (bin === 'fabric' || bin === 'rope') {
+    if (bin === 'fabric') {
       const n = g.getAttribute('position').count;
       const c = new Float32Array(n * 3);
       const col = [((tint ?? 0xffffff) >> 16) & 255, ((tint ?? 0xffffff) >> 8) & 255, (tint ?? 0xffffff) & 255].map((v) => (v / 255) ** 2.2);
@@ -75,10 +74,6 @@ class Pieces {
     if (tiltX) g.rotateX(tiltX);
     g.translate((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
     this.add(bin, g, tint);
-  }
-
-  tube(bin: Bin, a: [number, number, number], b: [number, number, number], r: number, segments = 10) {
-    this.add(bin, tubeGeometry(a, b, r, segments));
   }
 
   cyl(bin: Bin, x: number, z: number, y0: number, y1: number, r0: number, r1 = r0, segments = 24, tint?: number) {
@@ -117,52 +112,6 @@ function firepit(p: Pieces, f: FurnitureDef) {
   p.cyl('stone', 0, 0, 0, h - 0.06, r - 0.04, r, 40);
   p.cyl('frame', 0, 0, h - 0.06, h, r, r, 40);
   p.cyl('ember', 0, 0, h - 0.06, h + 0.004, r - 0.14, r - 0.14, 32);
-}
-
-function hammockNet(p: Pieces, f: FurnitureDef) {
-  const [w, h, d] = f.size;
-  const hw = w / 2;
-  const hd = d / 2;
-  // Posts and spreader bars at both ends.
-  for (const s of [-1, 1]) {
-    const x = s * (hw + 0.05);
-    for (const z of [-hd, hd]) p.tube('steel', [x, 0, z], [x, h + 0.5, z], 0.035);
-    p.tube('steel', [x, h + 0.02, -hd], [x, h + 0.02, hd], 0.03);
-  }
-  // Sagging net: a grid lowered towards the middle.
-  const g = new PlaneGeometry(w, d, 32, 8);
-  g.rotateX(-Math.PI / 2);
-  const pos = g.getAttribute('position');
-  for (let i = 0; i < pos.count; i++) {
-    const u = pos.getX(i) / hw;
-    const v = pos.getZ(i) / hd;
-    pos.setY(i, h + 0.02 - 0.13 * (1 - u * u) * (1 - 0.6 * v * v));
-  }
-  g.computeVertexNormals();
-  p.add('net', g);
-  // Edge ropes along the long sides.
-  const N = 16;
-  for (const z of [-hd, hd]) {
-    for (let i = 0; i < N; i++) {
-      const u0 = -1 + (2 * i) / N;
-      const u1 = -1 + (2 * (i + 1)) / N;
-      const y = (u: number) => h + 0.02 - 0.13 * (1 - u * u) * 0.4;
-      p.add('rope', tubeGeometry([u0 * hw, y(u0), z], [u1 * hw, y(u1), z], 0.018, 6), 0xe9e3d6);
-    }
-  }
-}
-
-/** Knotted rope net: square mesh cut out with alpha testing. */
-function netMaterial() {
-  const m = new MeshStandardNodeMaterial({ side: DoubleSide });
-  const t = uv().mul(vec2(90, 14));
-  const cell = abs(fract(t).sub(0.5));
-  const rope = smoothstep(0.38, 0.46, max(cell.x, cell.y));
-  m.opacityNode = rope;
-  m.alphaTest = 0.5;
-  m.colorNode = color(0xe6dfd0);
-  m.roughnessNode = float(0.95);
-  return m;
 }
 
 function emberMaterial() {
@@ -220,9 +169,6 @@ export function buildFurniture(layout: Layout, materials: MaterialSet): Furnitur
         firepit(p, f);
         fires.push([f.position[0], f.position[1] + f.size[1], f.position[2]]);
         break;
-      case 'hammock-net':
-        hammockNet(p, f);
-        break;
     }
     for (const [bin, list] of p.geos) all.set(bin, [...(all.get(bin) ?? []), ...list]);
   }
@@ -232,9 +178,6 @@ export function buildFurniture(layout: Layout, materials: MaterialSet): Furnitur
     stone: materials.stone,
     teak: materials.teak,
     frame: materials.mullion,
-    steel: materials.steelGrey,
-    net: netMaterial(),
-    rope: materials.fabric,
     ember: emberMaterial(),
   };
   for (const [bin, list] of all) {
@@ -245,7 +188,7 @@ export function buildFurniture(layout: Layout, materials: MaterialSet): Furnitur
     }
     const mesh = new Mesh(merged, mats[bin]);
     mesh.name = `furniture-${bin}`;
-    mesh.castShadow = bin !== 'net';
+    mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
   }

@@ -261,6 +261,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
     sound.setListener(camera.position, listenerFwd, listenerUp);
     const inCabin = player.seated && !chase.on;
     sound.setDrone(dpose, player.seated, inCabin);
+    ui.setHeading((Math.atan2(listenerFwd.x, -listenerFwd.z) * 180) / Math.PI); // -z is north
     sound.update(dt, {
       heightAboveSea: camera.position.y - PLAYER.eyeHeight,
       windSpeed: weather.windSpeed,

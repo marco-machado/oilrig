@@ -39,6 +39,9 @@ import { readStored } from '../storage.ts';
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const compass = (deg: number) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+/** The HUD compass: pixels per degree, and how far its tape runs past a full turn at each end. */
+const COMPASS_PX = 2;
+const COMPASS_LEAD = 90;
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 
@@ -187,6 +190,9 @@ export class UI {
   private readonly presence = el('div', { class: 'oh-presence oh-glass oh-joined-only is-offline' }, this.presenceDot, this.presenceText);
   private readonly prompt = el('div', { class: 'oh-prompt oh-glass oh-joined-only' });
   private readonly shutter = el('div', { class: 'oh-shutter', 'aria-hidden': 'true' });
+  private readonly compassStrip = el('div', { class: 'oh-compass__strip' });
+  private readonly compass = el('div', { class: 'oh-compass oh-glass oh-joined-only', 'aria-hidden': 'true' }, el('div', { class: 'oh-compass__tape' }, this.compassStrip), el('i', { class: 'oh-compass__mark' }));
+  private headingShown = Number.NaN;
   private readonly toast = el('div', { class: 'oh-toast oh-glass', role: 'status' });
   private toastTimer = 0;
   private promptText: string | null = null;
@@ -572,6 +578,14 @@ export class UI {
     this.status.append(this.clockEl, el('span', { class: 'oh-status__seg' }, this.wxIcon, this.wxText), this.windEl, el('span', { class: 'oh-status__seg', title: 'Wave height' }, icon('waves'), this.seasText));
     this.prompt.hidden = true;
     this.chat.append(this.chatLog);
+    // The tape runs past a full turn at both ends, so the window never shows where it stops.
+    for (let deg = -COMPASS_LEAD; deg <= 360 + COMPASS_LEAD; deg += 15) {
+      const d = ((deg % 360) + 360) % 360;
+      const kind = d % 90 === 0 ? 'is-cardinal' : d % 45 === 0 ? 'is-inter' : 'is-minor';
+      const pt = el('span', { class: `oh-compass__pt ${kind}${d === 0 ? ' is-north' : ''}` }, d % 45 === 0 ? COMPASS[d / 45] : d % 30 === 0 ? String(d) : '');
+      pt.style.left = `${(deg + COMPASS_LEAD) * COMPASS_PX}px`;
+      this.compassStrip.append(pt);
+    }
     this.aboard.hidden = true;
     this.perfHud.append(el('div', { class: 'oh-perf-top' }, el('div', { class: 'oh-fps' }, this.hudFps, el('span', { class: 'oh-fps__u' }, 'FPS')), this.hudHealth.el), this.hudGraph, this.hudCaption);
     this.perfHud.hidden = true;
@@ -583,6 +597,7 @@ export class UI {
       this.status,
       this.presence,
       el('div', { class: 'oh-crosshair oh-joined-only' }),
+      this.compass,
       this.prompt,
       this.chat,
       el('div', { class: 'oh-hud-right' }, this.aboard, this.perfHud),
@@ -592,6 +607,15 @@ export class UI {
 
   setPrompt(text: string | null) {
     if (text === this.promptText) return;
+  /** Turns the compass to where the camera looks (degrees clockwise from north). */
+  setHeading(deg: number) {
+    if (!this.isJoined) return;
+    const h = Math.round((((deg % 360) + 360) % 360) * 10) / 10;
+    if (h === this.headingShown) return;
+    this.headingShown = h;
+    this.compassStrip.style.transform = `translateX(${-(h + COMPASS_LEAD) * COMPASS_PX}px)`;
+  }
+
     this.promptText = text;
     if (!text) {
       this.prompt.hidden = true;

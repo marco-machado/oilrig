@@ -70,6 +70,90 @@
   transition: transform 1s var(--ease-std);
 }
 
+/* Compass: a tape of bearings that slides under a fixed mark. */
+
+.oh-compass {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  width: 260px;
+  height: 38px;
+  margin-left: -130px;
+  border-radius: 999px;
+  overflow: hidden;
+  animation: oh-drop-in var(--dur-4) var(--ease-out) 30ms both;
+}
+
+.oh-compass__tape {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent 4%, #000 30%, #000 70%, transparent 96%);
+  mask-image: linear-gradient(90deg, transparent 4%, #000 30%, #000 70%, transparent 96%);
+}
+
+.oh-compass__strip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  will-change: transform;
+}
+
+.oh-compass__pt {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40px;
+  margin-left: -20px;
+  padding-top: 17px;
+  text-align: center;
+  font: 500 10px/1 var(--font-mono);
+  letter-spacing: 0.04em;
+  color: var(--oh-ink-3);
+}
+
+.oh-compass__pt::before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  width: 1px;
+  height: 5px;
+  margin-left: -0.5px;
+  background: var(--oh-ink-3);
+}
+
+.oh-compass__pt.is-inter {
+  color: var(--oh-ink-2);
+}
+
+.oh-compass__pt.is-cardinal {
+  padding-top: 16px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--oh-ink);
+}
+
+.oh-compass__pt.is-cardinal::before {
+  height: 7px;
+  top: 5px;
+  background: var(--oh-ink-2);
+}
+
+.oh-compass__pt.is-north {
+  color: var(--oh-rig);
+}
+
+.oh-compass__mark {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  margin-left: -4px;
+  border: 4px solid transparent;
+  border-top: 5px solid var(--oh-rig);
+  border-bottom: 0;
+}
+
 .oh-presence {
   position: absolute;
   top: 16px;
@@ -1282,7 +1366,7 @@
 
 .oh-toast {
   position: absolute;
-  top: 16px;
+  top: 64px;
   left: 50%;
   display: inline-flex;
   align-items: center;
@@ -1422,6 +1506,14 @@
 
   .oh-status__seg:nth-child(n + 3) {
     display: none;
+  }
+
+  .oh-compass {
+    top: 62px;
+  }
+
+  .oh-toast {
+    top: 110px;
   }
 
   .oh-gauge {

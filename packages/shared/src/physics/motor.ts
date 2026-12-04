@@ -111,7 +111,9 @@ export class CharacterMotor {
     const targetX = wx * speed;
     const targetZ = wz * speed;
     // Exponential approach to the target velocity: snappy on the ground, sluggish in the air.
-    const k = Math.min(1, (this.onGround ? 14 : 2) * dt);
+    // Releasing movement eases out a little longer than changing direction.
+    const response = wl === 0 ? 11 : 14;
+    const k = Math.min(1, (this.onGround ? response : 2) * dt);
     this.vel.x += (targetX - this.vel.x) * k;
     this.vel.z += (targetZ - this.vel.z) * k;
 

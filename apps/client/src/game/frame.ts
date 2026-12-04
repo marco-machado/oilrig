@@ -19,7 +19,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
   const chase = g.chase;
   const chaseAt = new Vector3();
   /** Where this player's own figure stands, for the view from behind. */
-  const selfWalk = { p: [0, 0, 0] as Vec3, yaw: 0, pitch: 0, speed: 0 };
+  const selfWalk = { p: [0, 0, 0] as Vec3, yaw: 0, pitch: 0, gait: g.player.gait };
   const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
   const timer = new Timer();
   timer.connect(document);
@@ -176,11 +176,9 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
       player.update(dt);
       if (chase.on) {
         // From behind: the player's own figure where they stand, the camera over its shoulder.
-        const v = player.motor.state.velocity;
-        selfWalk.p = [camera.position.x, camera.position.y - PLAYER.eyeHeight, camera.position.z];
+        player.feet.toArray(selfWalk.p);
         selfWalk.yaw = controls.yaw;
         selfWalk.pitch = controls.pitch;
-        selfWalk.speed = Math.hypot(v[0], v[2]);
         chase.place(camera, chaseAt.set(camera.position.x, camera.position.y + 0.3, camera.position.z), controls.yaw, clamp(controls.pitch, -1.35, 1.2), 3.4, dt, false);
       }
       if (g.respawnTimer > 0) {
@@ -222,7 +220,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
     if (g.joined && g.online && realNow - g.lastPose >= net.poseIntervalMs) {
       g.lastPose = realNow;
       const s = player.motor.state;
-      net.send({ type: 'pose', seq: g.poseSeq++, p: [...s.position], v: [...s.velocity], yaw: controls.yaw, pitch: controls.pitch, grounded: s.grounded });
+      net.send({ type: 'pose', seq: g.poseSeq++, p: [...s.position], v: [player.velocity.x, s.velocity[1], player.velocity.z], yaw: controls.yaw, pitch: controls.pitch, grounded: s.grounded });
       if (seat.flight) {
         const fp = seat.flight.pose;
         net.send({ type: 'drone', p: fp.position, v: fp.velocity, yaw: fp.yaw, pitch: fp.pitch, roll: fp.roll, rotor: fp.rotor, grounded: seat.flight.grounded });

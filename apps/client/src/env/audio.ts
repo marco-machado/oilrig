@@ -18,6 +18,30 @@ export function setTarget(param: AudioParam, value: number, time: number, smooth
 
 export const SPEED_OF_SOUND = 343;
 const SFX = '/sfx/';
+
+/** Match the impact of each mono step to its own surface and pace. Measure the
+ * decoded attack once, since the tails vary in length and the files are lossy. */
+export function prepareSteps(samples: Float32Array, rate: number, cuts: Array<[number, number]>) {
+  const steps = cuts.map(([offset, duration]) => {
+    const start = Math.round(offset * rate);
+    const end = Math.min(samples.length, start + Math.round(Math.min(0.08, duration) * rate));
+    let energy = 0;
+    for (let i = start; i < end; i++) energy += samples[i] ** 2;
+    const rms = Math.sqrt(energy / Math.max(1, end - start));
+    // Remove up to 12 ms of quiet pre-roll, retaining 1 ms before the attack.
+    // Trigger on actual contact, independent of capture or device latency.
+    let attack = start;
+    while (attack < end && Math.abs(samples[attack]) < rms * 0.1) attack++;
+    const trim = Math.max(0, Math.min(0.012, (attack - start) / rate - 0.001));
+    return { offset: offset + trim, duration: duration - trim, rms };
+  });
+  const levels = steps.map(s => s.rms).sort((a, b) => a - b);
+  const median = levels[levels.length >> 1];
+  return steps.map(({ offset, duration, rms }) => ({
+    offset, duration, gain: rms && median ? Math.max(0.6, Math.min(1.6, median / rms)) : 1,
+  }));
+}
+
 /**
  * Under a roof: the sea, the wind and anything else outdoors come through at about a third of
  * their level (-10 dB) with only their low end left, and the rain is a murmur on the roof.
@@ -54,9 +78,8 @@ export class SoundEngine {
   /** Where the listener is (`setListener`). */
   readonly listenerPos = [0, 0, 0];
   private readonly buffers = new Map<string, AudioBuffer>();
-  private steps: Record<string, Array<[number, number]>> = {};
+  private readonly steps = new Map<string, ReturnType<typeof prepareSteps>>();
   private readonly lastStep = new Map<string, number>();
-  private leftFoot = false;
   private lift: LoopVoice | null = null;
   /**
    * Riding in a vehicle's cabin (the drone sets it): `inside`, its own hum is close and muffled
@@ -71,7 +94,7 @@ export class SoundEngine {
       void this.ctx.resume();
       return;
     }
-    const ctx = new AudioContext();
+    const ctx = new AudioContext({ latencyHint: 'interactive' });
     this.ctx = ctx;
     this.master = ctx.createGain();
     this.master.gain.value = this.volume;
@@ -133,15 +156,20 @@ export class SoundEngine {
   private async loadSamples() {
     try {
       const res = await fetch(`${SFX}footsteps.json`);
-      this.steps = await res.json();
+      const cuts: Record<string, Array<[number, number]>> = await res.json();
+      const load = async (name: string) => {
+        const buffer = await this.fetchBuffer(name);
+        const key = /^steps-(.+)\.ogg$/.exec(name)?.[1];
+        if (key && cuts[key]) this.steps.set(key, prepareSteps(buffer.getChannelData(0), buffer.sampleRate, cuts[key]));
+      };
       // The loops and the surfaces underfoot most often first; the rest follow.
       const first = ['drone-loop.flac', 'elevator-loop.flac', 'steps-wood-walk.ogg', 'steps-wood-run.ogg', 'steps-grating-walk.ogg', 'steps-grating-run.ogg', 'steps-stone-walk.ogg', 'steps-stone-run.ogg'];
-      await Promise.all(first.map((n) => this.fetchBuffer(n)));
-      const rest = Object.keys(this.steps)
+      await Promise.all(first.map(load));
+      const rest = Object.keys(cuts)
         .map((k) => `steps-${k}.ogg`)
         .filter((n) => !first.includes(n))
         .concat(['elevator-chime.mp3', 'elevator-doors.mp3', 'door-slide.mp3']);
-      await Promise.all(rest.map((n) => this.fetchBuffer(n)));
+      await Promise.all(rest.map(load));
     } catch (e) {
       console.warn('Sound effects did not load:', e);
     }
@@ -337,26 +365,26 @@ export class SoundEngine {
 
   /** One footstep of the local player: a random step from the surface's set, never the same one
    * twice running, a little to the left and to the right in turn. */
-  footstep(surface: Surface | undefined, run: boolean, strength = 1) {
+  footstep(surface: Surface | undefined, run: boolean, strength = 1, left?: boolean) {
     const ctx = this.ctx;
     if (!ctx) return;
     const key = `${surface ?? 'stone'}-${run ? 'run' : 'walk'}`;
-    const slices = this.steps[key];
+    const slices = this.steps.get(key);
     const buf = this.buffers.get(`steps-${key}.ogg`);
     if (!slices?.length || !buf) return;
     let i = Math.floor(Math.random() * slices.length);
     if (slices.length > 1 && i === this.lastStep.get(key)) i = (i + 1 + Math.floor(Math.random() * (slices.length - 1))) % slices.length;
     this.lastStep.set(key, i);
-    const [offset, duration] = slices[i];
+    const { offset, duration, gain } = slices[i];
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.playbackRate.value = 0.94 + Math.random() * 0.12;
     const g = ctx.createGain();
-    const level = (run ? 0.62 : 0.5) * strength * (0.82 + Math.random() * 0.3);
+    // Leave room for wind and surf under the close, dry footstep recordings.
+    const level = (run ? 0.24 : 0.19) * strength * gain * (0.96 + Math.random() * 0.08);
     g.gain.value = Math.min(1.4, level);
-    this.leftFoot = !this.leftFoot;
     const pan = ctx.createStereoPanner();
-    pan.pan.value = this.leftFoot ? -0.14 : 0.14;
+    pan.pan.value = left === undefined ? 0 : left ? -0.14 : 0.14;
     src.connect(g).connect(pan).connect(this.master);
     src.start(ctx.currentTime, offset, duration);
   }

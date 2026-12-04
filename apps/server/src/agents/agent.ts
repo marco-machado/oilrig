@@ -305,7 +305,7 @@ export class Agent {
     this.motor.step(input, dt);
     const after = this.position;
     const moved = Math.hypot(after[0] - before[0], after[2] - before[2]);
-    this.sync();
+    this.sync(moved / dt);
     // Run the sensors before completing a walk: its final step can open a door.
     this.world.updateDoors();
     if (t && this.task === t) {
@@ -391,9 +391,9 @@ export class Agent {
     return Math.hypot(p[0] - x, p[1] - y, p[2] - z);
   }
 
-  private sync() {
+  private sync(speed = 0) {
     const s = this.motor.state;
-    this.world.setAgentPose(this.player, s.position, this.yaw, this.pitch, Math.hypot(s.velocity[0], s.velocity[2]), s.grounded);
+    this.world.setAgentPose(this.player, s.position, this.yaw, this.pitch, speed, s.grounded);
   }
 
   dispose() {

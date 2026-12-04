@@ -1,6 +1,7 @@
 import { Group } from 'three/webgpu';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { InterpolationBuffer, NET, type PlayerInfo, type PlayerPose, type Vec3 } from '@oilrig/shared';
+import { Gait } from '../player/gait.ts';
 import { type AvatarModel, createAvatarBody, loadAvatarModel } from './avatarBody.ts';
 
 /** A body and the frame of its feet. */
@@ -9,6 +10,7 @@ type Figure = ReturnType<typeof createAvatarBody>;
 interface Avatar extends Figure {
   info: PlayerInfo;
   buffer: InterpolationBuffer;
+  gait: Gait;
   label: CSS2DObject;
   tag: HTMLElement;
   bubble: HTMLElement;
@@ -42,15 +44,15 @@ function sit(a: Figure, seat: SeatedPose) {
   a.root.visible = true;
   a.root.position.set(seat.position[0], seat.position[1], seat.position[2]);
   a.root.rotation.set(seat.pitch ?? 0, seat.yaw, seat.roll ?? 0, 'YXZ');
-  a.pose(0, 0, 0, true);
+  a.pose(null, 0, 0);
 }
 
 /** Place the figure at the player's feet as the movement clips blend. */
-function stride(a: Figure, s: { p: Vec3; yaw: number; pitch: number; speed: number }, dt: number) {
+function stride(a: Figure, s: { p: Vec3; yaw: number; pitch: number }, gait: Gait, dt: number) {
   a.root.visible = true;
   a.root.position.set(s.p[0], s.p[1], s.p[2]);
   a.root.rotation.set(0, s.yaw, 0, 'YXZ');
-  a.pose(s.speed, s.pitch, dt);
+  a.pose(gait, s.pitch, dt);
 }
 
 /** Animated figures for the other people on board, with name tags and chat bubbles. */
@@ -119,6 +121,7 @@ export class Avatars {
       info,
       ...body,
       buffer: new InterpolationBuffer(),
+      gait: new Gait(),
       label,
       tag: tagEl,
       bubble,
@@ -151,7 +154,7 @@ export class Avatars {
     for (const p of poses) {
       const a = this.avatars.get(p.id);
       if (!a) continue;
-      a.buffer.push({ t, p: p.p, yaw: p.yaw, pitch: p.pitch, speed: p.speed });
+      a.buffer.push({ t, p: p.p, yaw: p.yaw, pitch: p.pitch, speed: p.grounded ? p.speed : 0 });
     }
     for (const a of this.avatars.values()) a.buffer.hold(t);
   }
@@ -174,11 +177,14 @@ export class Avatars {
     const now = performance.now();
     for (const [id, a] of this.avatars) {
       const seat = seated?.get(id);
-      if (seat) sit(a, seat);
-      else {
+      if (seat) {
+        a.gait.reset();
+        sit(a, seat);
+      } else {
         const s = a.buffer.sample(renderT);
         if (!s) continue;
-        stride(a, s, dt);
+        a.gait.advance(s.speed, dt);
+        stride(a, s, a.gait, dt);
       }
       expireBubble(a, now);
     }
@@ -188,7 +194,7 @@ export class Avatars {
    * This browser's own player as the view from behind shows them: seated in the drone, or on
    * foot where they stand. `null` hides the figure (the view from the eyes has no body).
    */
-  showSelf(color: string, pose: { seat: SeatedPose } | { p: Vec3; yaw: number; pitch: number; speed: number } | null, dt = 0) {
+  showSelf(color: string, pose: { seat: SeatedPose } | { p: Vec3; yaw: number; pitch: number; gait: Gait } | null, dt = 0) {
     if (!pose) {
       if (this.self) this.self.root.visible = false;
       return;
@@ -202,7 +208,7 @@ export class Avatars {
       this.self.material.color.set(color);
     }
     if ('seat' in pose) sit(this.self, pose.seat);
-    else stride(this.self, pose, dt);
+    else stride(this.self, pose, pose.gait, dt);
   }
 
   get count() {

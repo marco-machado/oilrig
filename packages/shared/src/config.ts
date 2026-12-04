@@ -13,7 +13,7 @@ export const PLAYER = {
   radius: 0.3,
   height: 1.8,
   eyeHeight: 1.65,
-  walkSpeed: 3.2,
+  walkSpeed: 1.7,
   runSpeed: 6.0,
   jumpSpeed: 4.6,
   gravity: 14.0,

@@ -9,9 +9,10 @@ import {
   inCar,
 } from '@oilrig/shared';
 import type { Controls } from './controls.ts';
+import { Gait } from './gait.ts';
 
 export interface PlayerEvents {
-  onFootstep?: (surface: Surface | undefined, run: boolean) => void;
+  onFootstep?: (surface: Surface | undefined, run: boolean, left: boolean) => void;
   onLand?: (surface: Surface | undefined, speed: number) => void;
   onFellInSea?: () => void;
   onInteract?: (id: string) => void;
@@ -39,8 +40,10 @@ export class Player {
   private readonly layout: Layout;
   private acc = 0;
   private readonly previousFeet = new Vector3();
-  private stride = 0;
-  private bob = 0;
+  readonly gait = new Gait();
+  /** Interpolated feet, before the first-person camera adds its head bob. */
+  readonly feet = new Vector3();
+  readonly velocity = new Vector3();
   private wasGrounded = true;
   private fallSpeed = 0;
   private respawning = false;
@@ -63,12 +66,16 @@ export class Player {
     this.layout = layout;
     this.motor = new CharacterMotor(sw, layout.spawn.position, layout.zones);
     this.previousFeet.fromArray(layout.spawn.position);
+    this.feet.copy(this.previousFeet);
     controls.yaw = layout.spawn.yaw;
   }
 
   teleport(p: Vec3, yaw?: number) {
     this.motor.teleport(p);
     this.previousFeet.fromArray(p);
+    this.feet.copy(this.previousFeet);
+    this.velocity.set(0, 0, 0);
+    this.gait.reset();
     this.acc = 0;
     this.jumpHeld = false;
     if (yaw !== undefined) this.controls.yaw = yaw;
@@ -119,23 +126,16 @@ export class Player {
       this.trackLanding(s);
     }
 
-    // Footsteps and head bob.
-    const hs = Math.hypot(s.velocity[0], s.velocity[2]);
-    if (s.grounded && hs > 0.5) {
-      this.stride += hs * dt;
-      this.bob += hs * dt * 2.2;
-      const len = input.run ? 1.05 : 0.78;
-      if (this.stride >= len) {
-        this.stride -= len;
-        this.events.onFootstep?.(this.motor.groundSurface(), input.run);
-      }
-    } else {
-      this.bob *= 0.9;
-    }
-    const bobY = s.grounded ? Math.sin(this.bob * Math.PI) * 0.035 * Math.min(1, hs / 3) : 0;
-
+    // Use achieved movement. The motor keeps pushing at full speed against a wall.
     this.camera.position.fromArray(s.position).lerp(this.previousFeet, 1 - this.acc / FIXED_DT);
-    this.camera.position.y += PLAYER.eyeHeight + bobY;
+    this.velocity.subVectors(this.camera.position, this.feet).multiplyScalar(dt > 0 ? 1 / dt : 0);
+    this.feet.copy(this.camera.position);
+    const speed = s.grounded ? Math.hypot(this.velocity.x, this.velocity.z) : 0;
+    if (this.gait.advance(speed, dt)) {
+      this.events.onFootstep?.(this.motor.groundSurface(), this.gait.motion === 'run', Math.floor(this.gait.phase) % 2 === 1);
+    }
+    const bob = -Math.cos(this.gait.phase * 2 * Math.PI) * 0.035 * Math.min(1, speed / 3);
+    this.camera.position.y += PLAYER.eyeHeight + bob;
     this.camera.rotation.set(this.controls.pitch, this.controls.yaw, 0, 'YXZ');
 
     // Interaction ray.

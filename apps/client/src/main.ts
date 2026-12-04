@@ -34,7 +34,7 @@ async function boot() {
   const ui = (g.ui = new UI(g.session.uiHandlers(), stage.settings, dbg.name));
   ui.mount(g.seat.overlay.root);
   const player = (g.player = new Player(sw, layout, camera, controls, {
-    onFootstep: (surface, run) => sound.footstep(surface, run),
+    onFootstep: (surface, run, left) => sound.footstep(surface, run, 1, left),
     onLand: (surface, speed) => sound.footstep(surface, true, Math.min(2, speed / 4)),
     onInteract: (id) => interact(g, id),
     onFellInSea: () => {

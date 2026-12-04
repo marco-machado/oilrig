@@ -6,11 +6,62 @@ import { materialColor, mix, smoothstep, texture } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { DIMS, PLAYER } from '@oilrig/shared';
+import type { Gait } from '../player/gait.ts';
 
 // The GLB is one unit tall, faces +Z and has its soles just below the origin in the idle clip.
 const SCALE = PLAYER.height;
 const SOLE = 0.005;
 const HIPS = 'mixamorigHips';
+
+/** Bake the corrections into the shared run once, before optimizing its 24 fps tracks.
+ * In the source rig +Y points along each limb and +Z is the direction of travel. */
+function runningPose(scene: Group, clip: AnimationClip) {
+  const mixer = new AnimationMixer(scene);
+  const source = mixer.clipAction(clip.clone()).play();
+  const tracks = new Map(clip.tracks.map(t => [t.name, t]));
+  const bone = (name: string) => scene.getObjectByName('mixamorig' + name) as Bone;
+  const left = bone('LeftToeBase');
+  const right = bone('RightToeBase');
+  const rotation = new Quaternion();
+  const direction = new Vector3();
+  const up = new Vector3(0, 1, 0);
+  const times = tracks.get(HIPS + '.position')!.times;
+
+  // Aim in model space while retaining the twist from the original performance.
+  function aim(joint: Bone, angle: number, lateral: number) {
+    direction.set(lateral, -Math.cos(angle), Math.sin(angle)).normalize();
+    direction.applyQuaternion(joint.getWorldQuaternion(rotation).invert());
+    joint.quaternion.multiply(rotation.setFromUnitVectors(up, direction));
+  }
+
+  for (const [i, time] of times.entries()) {
+    source.time = time;
+    mixer.update(0);
+    const l = left.getWorldPosition(new Vector3());
+    const r = right.getWorldPosition(new Vector3());
+    // Open the stride only while both shoes are clear of the deck.
+    const flight = Math.min(1, Math.max(0, (Math.min(l.y, r.y) * SCALE - 0.055) / 0.075));
+    for (const side of ['Left', 'Right']) {
+      const sign = side === 'Left' ? 1 : -1;
+      const thigh = bone(side + 'UpLeg');
+      const axis = new Vector3(1, 0, 0).applyQuaternion(thigh.getWorldQuaternion(rotation).invert());
+      thigh.rotateOnAxis(axis, sign * Math.sign(r.z - l.z) * flight * 0.1);
+
+      const arm = bone(side + 'Arm');
+      const forearm = bone(side + 'ForeArm');
+      direction.copy(up).applyQuaternion(arm.getWorldQuaternion(rotation));
+      const swing = Math.atan2(direction.z, -direction.y) * 0.78;
+      // Let the elbows clear the ribs, then bring the hands in on the forward swing.
+      aim(arm, swing, sign * 0.24);
+      const forward = Math.sin(swing);
+      aim(forearm, swing + 1.58 + 0.32 * forward, -sign * (0.17 + 0.18 * forward));
+      for (const joint of [thigh, arm, forearm]) {
+        joint.quaternion.toArray(tracks.get(joint.name + '.quaternion')!.values, i * 4);
+      }
+    }
+  }
+  mixer.stopAllAction();
+}
 
 /** Pose the idle skeleton once in model space, before it is turned to face the game's -Z. */
 function seatedClip(scene: Group, idle: AnimationClip) {
@@ -51,6 +102,16 @@ export async function loadAvatarModel() {
     clip.tracks = clip.tracks.filter(t => t.name.endsWith('.quaternion') || t.name === HIPS + '.position');
     const hips = clip.tracks.find(t => t.name === HIPS + '.position')!;
     for (let i = 0; i < hips.values.length; i += 3) hips.values[i] = hips.values[i + 2] = 0;
+    // The run's keys start at 1/24 s. Interpolate from the final pose across the
+    // seam instead of holding the first key for a frame and snapping on every loop.
+    if (clip.name.startsWith('run')) {
+      for (const track of clip.tracks) {
+        const last = track.values.slice(-track.getValueSize());
+        track.times = new Float32Array([0, ...track.times]);
+        track.values = new Float32Array([...last, ...track.values]);
+      }
+      runningPose(scene, clip);
+    }
     clip.optimize();
   }
   const idle = animations.find(c => c.name.startsWith('Standing'))!;
@@ -90,31 +151,36 @@ export function createAvatarBody(model: AvatarModel, shirt: string) {
   const run = mixer.clipAction(model.run);
   const seated = mixer.clipAction(model.seated);
   const actions = [idle, walk, run, seated];
+  const moving = { idle, walk, run };
   const head = mesh.skeleton.getBoneByName('mixamorigHead')!;
-  let current = idle.play();
+  idle.play();
   mixer.update(0);
   const animatedHead = head.quaternion.clone();
 
-  function pose(speed: number, pitch: number, dt: number, sitting = false) {
-    if (sitting && current === seated) return;
-    const next = sitting ? seated : speed < 0.1 ? idle : speed > (PLAYER.walkSpeed + PLAYER.runSpeed) / 2 ? run : walk;
+  /** A null gait is the fixed seated pose. */
+  function pose(gait: Gait | null, pitch: number, dt: number) {
+    if (!gait && seated.isScheduled() && seated.weight === 1) return;
+    const next = gait ? moving[gait.motion] : seated;
     // Restore the clip's head rotation before the mixer samples it, even on a held keyframe.
     head.quaternion.copy(animatedHead);
-    if (current !== next) {
-      if (!next.isRunning()) next.reset().setEffectiveWeight(0).play();
-      current = next;
-    }
     // Blend even interrupted strides without ever exposing the underlying T-pose.
-    const step = sitting || dt === 0 ? 1 : Math.min(1, dt * 20);
+    const weight = gait ? gait.movingWeight : 1;
+    const step = !gait || dt === 0 ? 1 : 1 - Math.exp(-dt * (weight < 1 ? 14 : 26));
     for (const action of actions) {
-      if (!action.isRunning()) continue;
-      action.weight += ((action === current ? 1 : 0) - action.weight) * step;
-      if (action !== current && action.weight < 0.001) action.stop();
+      const target = action === idle ? 1 - weight : action === next ? weight : 0;
+      if (!action.isScheduled()) {
+        if (!target) continue;
+        action.reset().setEffectiveWeight(0).play();
+      }
+      action.weight += (target - action.weight) * step;
+      if (!target && action.weight < 0.001) action.stop();
     }
-    // Approximate planted-foot speeds in the source clips (m/s). Limit the walk cadence
-    // because the game walks considerably faster than the recorded stroll.
-    if (current === walk) walk.timeScale = Math.min(1.8, speed / 1.15);
-    if (current === run) run.timeScale = speed / 3.8;
+    if (gait) {
+      // The mixer handles the weights. Only the gait clock advances the legs.
+      walk.paused = run.paused = true;
+      walk.time = gait.time('walk');
+      run.time = gait.time('run');
+    }
     mixer.update(dt);
     animatedHead.copy(head.quaternion);
     head.rotateZ(pitch * 0.6);

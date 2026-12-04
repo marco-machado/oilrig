@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DIMS } from '@oilrig/shared';
+import { DIMS, PLAYER } from '@oilrig/shared';
 
 // Loads the world offline from a fixed camera at each quality preset and checks that it
 // actually renders: WebGPU initialises, frames advance, nothing errors, and frame time
@@ -64,6 +64,52 @@ test('remote crew render with independent poses and shirt colors on shared geome
   });
   expect(bodies).toEqual({ seen: true, shared: true, independent: true, centered: true, shirts: ['317ba1', 'd98c36'] });
   expect(errors).toEqual([]);
+});
+
+test('the stepping foot reaches the deck at each sound cue in the player model', async ({ page }) => {
+  await page.goto('/?offline&cam=deck&hour=11&weather=fair&q=low');
+  await page.waitForFunction(() => (window as any).__oilrig?.stats.frames > 5);
+  const result = await page.evaluate(({ walkSpeed, runSpeed }) => {
+    const { avatars, player } = (window as any).__oilrig;
+    const { gait } = player;
+    const pose = { p: [0, 0, 0], yaw: 0, pitch: 0, gait };
+    const hits: number[] = [];
+    let reach = 0, split = 0, drift = 0;
+    let plant: { frame: number; side: string; z: number } | null = null;
+    // Sample the real rig synchronously so a slow GPU cannot skip a contact.
+    for (const speed of [walkSpeed, runSpeed]) {
+      for (let i = 0; i < 240; i++) {
+        const hit = gait.advance(speed, 1 / 120);
+        avatars.showSelf('#317ba1', pose, 1 / 120);
+        const root = avatars.group.children[0];
+        const joint = (name: string) => root.getObjectByName('mixamorig' + name).getWorldPosition(root.position.clone());
+        if (hit) {
+          const side = hits.length % 2 === 0 ? 'Left' : 'Right';
+          const foot = joint(side + 'Foot');
+          hits.push(foot.y);
+          if (speed === runSpeed && i > 30) plant = { frame: i, side, z: foot.z };
+        }
+        if (speed !== runSpeed || i <= 30) continue;
+        reach = Math.max(reach, Math.abs(joint('LeftHand').x), Math.abs(joint('RightHand').x));
+        split = Math.max(split, Math.abs(joint('LeftFoot').z - joint('RightFoot').z));
+        // During the first 58 ms of stance the ankle should cancel forward travel.
+        if (plant && i - plant.frame <= 7) {
+          const travel = (i - plant.frame) * speed / 120;
+          drift = Math.max(drift, Math.abs(joint(plant.side + 'Foot').z - plant.z - travel));
+        }
+      }
+    }
+    return { hits, reach, split, drift };
+  }, PLAYER);
+  expect(result.hits).toHaveLength(12); // Five walking and seven running contacts.
+  expect(result.reach).toBeLessThan(0.3);
+  expect(result.split).toBeGreaterThan(0.86);
+  expect(result.drift).toBeLessThan(0.02);
+  // The ankle joint is about 12 cm above the sole on this rig.
+  for (const height of result.hits) {
+    expect(height).toBeGreaterThan(0.09);
+    expect(height).toBeLessThan(0.14);
+  }
 });
 
 test('the tender rides the wave heights read back from the GPU', async ({ page }) => {

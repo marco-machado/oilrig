@@ -42,18 +42,27 @@ test('remote crew render with independent poses and shirt colors on shared geome
     feet.y -= 1;
     for (const [id, color] of [['first', '#317ba1'], ['second', '#d98c36']]) {
       avatars.add({ id, name: id, color, kind: 'human' });
-      avatars.snapshot(Date.now(), [{ id, p: feet.toArray(), yaw: 0, pitch: 0.5, speed: 3, grounded: true }]);
+      avatars.snapshot(Date.now(), [{ id, p: feet.toArray(), yaw: 0, pitch: 0.5, speed: id === 'first' ? 0 : 6, grounded: true }]);
       feet.x += 0.6;
     }
     const [a, b] = avatars.group.children.map((root: any) => root.getObjectByProperty('isSkinnedMesh', true));
     let seen = false;
     a.onAfterRender = () => { seen = true; };
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    const result = { seen, shared: a.geometry === b.geometry, independent: a.skeleton !== b.skeleton, shirts: [a.material.color.getHexString(), b.material.color.getHexString()] };
+    // Advance through the blend. The run clip originally placed the hips a metre ahead.
+    avatars.update(Date.now(), 0.1);
+    const hips = (mesh: any) => mesh.skeleton.getBoneByName('mixamorigHips').position;
+    const result = {
+      seen,
+      shared: a.geometry === b.geometry,
+      independent: a.skeleton !== b.skeleton && hips(a).y > hips(b).y,
+      centered: Math.hypot(hips(b).x, hips(b).z) < 0.001,
+      shirts: [a.material.color.getHexString(), b.material.color.getHexString()],
+    };
     avatars.clear();
     return result;
   });
-  expect(bodies).toEqual({ seen: true, shared: true, independent: true, shirts: ['317ba1', 'd98c36'] });
+  expect(bodies).toEqual({ seen: true, shared: true, independent: true, centered: true, shirts: ['317ba1', 'd98c36'] });
   expect(errors).toEqual([]);
 });
 
@@ -161,8 +170,23 @@ test('boarding powers the pearl cabin instruments and flying updates the panel',
   await expect(overlay).toBeVisible();
   await expect(overlay.locator('.oh-horizon__state')).toHaveText('PARKED');
   await expect(overlay.locator('.oh-flight__hint')).toBeVisible();
+  const pilot = await page.evaluate(() => {
+    const { avatars, drone } = (window as any).__oilrig;
+    const root = avatars.group.children[0];
+    const joint = (name: string) => drone.group.worldToLocal(root.getObjectByName('mixamorig' + name).getWorldPosition(root.position.clone()));
+    const hip = joint('Hips');
+    const knee = joint('LeftLeg');
+    return { visible: root.visible, hip: hip.toArray(), forward: hip.z - knee.z, level: Math.abs(hip.y - knee.y) };
+  });
+  expect(pilot.visible).toBe(true);
+  expect(pilot.hip[0]).toBeCloseTo(x, 2);
+  expect(pilot.hip[1]).toBeCloseTo(y + 0.1, 2);
+  expect(pilot.hip[2]).toBeCloseTo(z, 2);
+  expect(pilot.forward).toBeGreaterThan(0.35);
+  expect(pilot.level).toBeLessThan(0.05);
   await page.keyboard.press('KeyV');
   await expect(overlay).toBeHidden();
+  expect(await page.evaluate(() => (window as any).__oilrig.avatars.group.children[0].visible)).toBe(false);
   await page.evaluate(() => { (window as any).__oilrig.controls.pitch = 0.9; });
   await page.waitForFunction(() => {
     const { camera } = (window as any).__oilrig;

@@ -42,12 +42,12 @@ export async function precompile(g: Game, pipeline: ReturnType<typeof createPipe
       interior.update(new Vector3(...celestial.sunDirection), weather.cloudCover);
     }
     // Compile the crew's skinned material after the environment bake, before the first join.
-    avatar.frustumCulled = false;
-    scene.add(avatar);
+    avatar.mesh.frustumCulled = false;
+    scene.add(avatar.root);
     await pipeline.scenePass.compileAsync(renderer);
   } finally {
-    avatar.removeFromParent();
-    avatar.frustumCulled = true;
+    avatar.root.removeFromParent();
+    avatar.mesh.frustumCulled = true;
     for (const [o, culled, visible] of saved) {
       o.frustumCulled = culled;
       o.visible = visible;

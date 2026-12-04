@@ -1,80 +1,132 @@
 import {
-  Bone, BufferAttribute, type BufferGeometry, CapsuleGeometry, CylinderGeometry, MeshStandardNodeMaterial,
-  Skeleton, SkinnedMesh, Sphere, SphereGeometry, Vector3,
+  AnimationClip, AnimationMixer, type Bone, Group, type MeshStandardMaterial, MeshStandardNodeMaterial,
+  Quaternion, QuaternionKeyframeTrack, type SkinnedMesh, Sphere, Vector3, VectorKeyframeTrack,
 } from 'three/webgpu';
-import { attribute, color, float, materialColor, select } from 'three/tsl';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { materialColor, mix, smoothstep, texture } from 'three/tsl';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { DIMS, PLAYER } from '@oilrig/shared';
 
-const HIP_X = 0.09;
+// The GLB is one unit tall, faces +Z and has its soles just below the origin in the idle clip.
+const SCALE = PLAYER.height;
+const SOLE = 0.005;
+const HIPS = 'mixamorigHips';
 
-function joint(parent: Bone, x: number, y: number) {
-  const bone = new Bone();
-  bone.position.set(x, y, 0);
-  parent.add(bone);
-  return bone;
+/** Pose the idle skeleton once in model space, before it is turned to face the game's -Z. */
+function seatedClip(scene: Group, idle: AnimationClip) {
+  const mixer = new AnimationMixer(scene);
+  mixer.clipAction(idle).play();
+  mixer.update(0);
+  const mesh = scene.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh;
+  const bone = (name: string) => mesh.skeleton.getBoneByName('mixamorig' + name)!;
+  // The limbs have different local axes. Bend them about the model's horizontal axis.
+  function bend(joint: Bone, radians: number, axis = new Vector3(1, 0, 0)) {
+    axis.applyQuaternion(joint.getWorldQuaternion(new Quaternion()).invert());
+    joint.rotateOnAxis(axis, radians);
+  }
+  for (const side of ['Left', 'Right']) {
+    const thigh = side === 'Left' ? 1.655 : 1.61;
+    bend(bone(side + 'UpLeg'), -thigh);
+    bend(bone(side + 'Leg'), thigh);
+    bend(bone(side + 'Arm'), -0.27);
+    const forearm = bone(side + 'ForeArm');
+    bend(forearm, -0.8);
+    bend(forearm, side === 'Left' ? -0.3 : 0.3, new Vector3(0, 1, 0));
+  }
+  // The hip joint sits about 10 cm above the cushion, with the feet on the cabin floor.
+  const height = (DIMS.DRONE.seatedHips + 0.1) / SCALE - SOLE;
+  const clip = new AnimationClip('seated', 1, [
+    new VectorKeyframeTrack(HIPS + '.position', [0], [0, height, 0]),
+    ...mesh.skeleton.bones.map(b => new QuaternionKeyframeTrack(b.name + '.quaternion', [0], b.quaternion.toArray())),
+  ]);
+  mixer.stopAllAction();
+  return clip;
 }
 
-function rig() {
-  const pelvis = new Bone();
-  const head = joint(pelvis, 0, 1.66);
-  const legs = [joint(pelvis, -HIP_X, 0.93), joint(pelvis, HIP_X, 0.93)] as const;
-  const knees = legs.map(leg => joint(leg, 0, -0.44));
-  const arms = [joint(pelvis, -0.195, 1.42), joint(pelvis, 0.195, 1.42)] as const;
-  const elbows = arms.map(arm => joint(arm, 0, -0.31));
-  return { pelvis, head, legs, knees, arms, elbows, bones: [pelvis, head, ...legs, ...knees, ...arms, ...elbows] };
+export async function loadAvatarModel() {
+  const { scene, animations } = await new GLTFLoader().loadAsync('/models/avatars/male-avatar-01.glb');
+  for (const clip of animations) {
+    // Only the hips translate. Drop redundant bind-pose tracks, and keep the vertical bob
+    // but remove the different horizontal origins (the run starts 0.55 units forward).
+    clip.tracks = clip.tracks.filter(t => t.name.endsWith('.quaternion') || t.name === HIPS + '.position');
+    const hips = clip.tracks.find(t => t.name === HIPS + '.position')!;
+    for (let i = 0; i < hips.values.length; i += 3) hips.values[i] = hips.values[i + 2] = 0;
+    clip.optimize();
+  }
+  const idle = animations.find(c => c.name.startsWith('Standing'))!;
+  const walk = animations.find(c => c.name.startsWith('walk'))!;
+  const run = animations.find(c => c.name.startsWith('run'))!;
+  const seated = seatedClip(scene, idle);
+  const mesh = scene.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh;
+  const source = mesh.material as MeshStandardMaterial;
+  // The shirt is the only blue part of the atlas. Preserve its fabric shading and leave
+  // skin, hair, shorts and shoes in the original texture, shared by the whole crew.
+  const albedo = texture(source.map!).rgb;
+  const shirt = smoothstep(0.012, 0.065, albedo.b.sub(albedo.r));
+  const colorNode = mix(albedo, materialColor.rgb.mul(albedo.b.div(0.22)), shirt);
+  return { scene, idle, walk, run, seated, colorNode, roughness: source.roughness };
 }
 
-// Each part is rigidly attached to one joint. Its palette index preserves both color and roughness.
-const SHIRT = 0, SKIN = 1, PANTS = 2;
-function buildGeometry(r: ReturnType<typeof rig>) {
-  const pieces: BufferGeometry[] = [];
-  function part(geo: BufferGeometry, joint: Bone, localY: number, palette: number) {
-    const pivot = joint.getWorldPosition(new Vector3());
-    geo.translate(pivot.x, pivot.y + localY, pivot.z);
-    const count = geo.getAttribute('position').count;
-    const indices = new Uint16Array(count * 4);
-    const weights = new Float32Array(count * 4);
-    const index = r.bones.indexOf(joint);
-    for (let i = 0; i < count; i++) {
-      indices[4 * i] = index;
-      weights[4 * i] = 1;
+export type AvatarModel = Awaited<ReturnType<typeof loadAvatarModel>>;
+
+export function createAvatarBody(model: AvatarModel, shirt: string) {
+  const root = new Group();
+  const figure = clone(model.scene);
+  figure.rotation.y = Math.PI;
+  figure.scale.setScalar(SCALE);
+  figure.position.y = SOLE * SCALE;
+  root.add(figure);
+  const mesh = figure.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh;
+  const material = new MeshStandardNodeMaterial({ color: shirt, roughness: model.roughness });
+  material.colorNode = model.colorNode;
+  mesh.material = material;
+  mesh.castShadow = mesh.receiveShadow = true;
+  // Covers all poses without scanning the skinned vertices each frame.
+  mesh.boundingSphere = new Sphere(new Vector3(0, 0.5, 0), 0.7);
+
+  const mixer = new AnimationMixer(figure);
+  const idle = mixer.clipAction(model.idle);
+  const walk = mixer.clipAction(model.walk);
+  const run = mixer.clipAction(model.run);
+  const seated = mixer.clipAction(model.seated);
+  const actions = [idle, walk, run, seated];
+  const head = mesh.skeleton.getBoneByName('mixamorigHead')!;
+  let current = idle.play();
+  mixer.update(0);
+  const animatedHead = head.quaternion.clone();
+
+  function pose(speed: number, pitch: number, dt: number, sitting = false) {
+    if (sitting && current === seated) return;
+    const next = sitting ? seated : speed < 0.1 ? idle : speed > (PLAYER.walkSpeed + PLAYER.runSpeed) / 2 ? run : walk;
+    // Restore the clip's head rotation before the mixer samples it, even on a held keyframe.
+    head.quaternion.copy(animatedHead);
+    if (current !== next) {
+      if (!next.isRunning()) next.reset().setEffectiveWeight(0).play();
+      current = next;
     }
-    geo.setAttribute('skinIndex', new BufferAttribute(indices, 4));
-    geo.setAttribute('skinWeight', new BufferAttribute(weights, 4));
-    geo.setAttribute('outfitPart', new BufferAttribute(new Float32Array(count).fill(palette), 1));
-    pieces.push(geo);
+    // Blend even interrupted strides without ever exposing the underlying T-pose.
+    const step = sitting || dt === 0 ? 1 : Math.min(1, dt * 20);
+    for (const action of actions) {
+      if (!action.isRunning()) continue;
+      action.weight += ((action === current ? 1 : 0) - action.weight) * step;
+      if (action !== current && action.weight < 0.001) action.stop();
+    }
+    // Approximate planted-foot speeds in the source clips (m/s). Limit the walk cadence
+    // because the game walks considerably faster than the recorded stroll.
+    if (current === walk) walk.timeScale = Math.min(1.8, speed / 1.15);
+    if (current === run) run.timeScale = speed / 3.8;
+    mixer.update(dt);
+    animatedHead.copy(head.quaternion);
+    head.rotateZ(pitch * 0.6);
   }
 
-  part(new CapsuleGeometry(0.125, 0.38, 6, 14).scale(1.2, 1, 1), r.pelvis, 1.155, SHIRT);
-  part(new CylinderGeometry(0.05, 0.055, 0.14, 12), r.pelvis, 1.515, SKIN);
-  part(new SphereGeometry(0.12, 18, 14).scale(0.82, 1, 0.92), r.head, 0, SKIN);
-  for (let side = 0; side < 2; side++) {
-    part(new CapsuleGeometry(0.07, 0.44, 4, 10), r.legs[side], -0.44 / 2, PANTS);
-    part(new CapsuleGeometry(0.055, 0.435, 4, 10), r.knees[side], -0.435 / 2, PANTS);
-    part(new CapsuleGeometry(0.05, 0.31, 4, 10), r.arms[side], -0.31 / 2, SHIRT);
-    part(new CapsuleGeometry(0.042, 0.368, 4, 10), r.elbows[side], -0.368 / 2, SHIRT);
+  function dispose() {
+    mixer.stopAllAction();
+    mixer.uncacheRoot(figure);
+    mesh.dispose();
+    mesh.skeleton.dispose();
+    material.dispose();
   }
-  return mergeGeometries(pieces, false)!;
-}
 
-let geometry: BufferGeometry | undefined;
-const outfit = attribute('outfitPart', 'float');
-const skin = outfit.equal(SKIN);
-const pants = outfit.equal(PANTS);
-const bodyColor = select(skin, color(0xd9b49a).rgb, select(pants, color(0x2a2f36).rgb, materialColor.rgb));
-const bodyRoughness = select(skin, float(0.7), select(pants, float(0.85), float(0.75)));
-
-export function createAvatarBody(shirt: string) {
-  const r = rig();
-  geometry ??= buildGeometry(r);
-  const material = new MeshStandardNodeMaterial({ color: shirt });
-  material.colorNode = bodyColor;
-  material.roughnessNode = bodyRoughness;
-  const mesh = new SkinnedMesh(geometry, material);
-  mesh.add(r.pelvis);
-  mesh.bind(new Skeleton(r.bones));
-  mesh.castShadow = true;
-  // Encloses standing, walking and seated poses without recomputing skinned bounds each frame.
-  mesh.boundingSphere = new Sphere(new Vector3(0, 0.93, 0), 1.15);
-  return { mesh, head: r.head, legs: r.legs, knees: r.knees, arms: r.arms, elbows: r.elbows };
+  return { root, mesh, material, pose, dispose };
 }

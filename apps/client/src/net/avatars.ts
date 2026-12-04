@@ -1,13 +1,10 @@
 import { Group } from 'three/webgpu';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { InterpolationBuffer, NET, type PlayerInfo, type PlayerPose, type Vec3 } from '@oilrig/shared';
-import { createAvatarBody } from './avatarBody.ts';
+import { type AvatarModel, createAvatarBody, loadAvatarModel } from './avatarBody.ts';
 
 /** A body and the frame of its feet. */
-interface Figure extends ReturnType<typeof createAvatarBody> {
-  root: Group;
-  phase: number;
-}
+type Figure = ReturnType<typeof createAvatarBody>;
 
 interface Avatar extends Figure {
   info: PlayerInfo;
@@ -45,51 +42,52 @@ function sit(a: Figure, seat: SeatedPose) {
   a.root.visible = true;
   a.root.position.set(seat.position[0], seat.position[1], seat.position[2]);
   a.root.rotation.set(seat.pitch ?? 0, seat.yaw, seat.roll ?? 0, 'YXZ');
-  a.head.rotation.x = 0;
-  a.legs[0].rotation.x = a.legs[1].rotation.x = 1.5;
-  a.knees[0].rotation.x = a.knees[1].rotation.x = -1.45;
-  a.arms[0].rotation.x = a.arms[1].rotation.x = 0.35;
-  a.elbows[0].rotation.x = a.elbows[1].rotation.x = 1.1;
+  a.pose(0, 0, 0, true);
 }
 
-/** Standing or walking: limbs swing with the distance covered. */
+/** Place the figure at the player's feet as the movement clips blend. */
 function stride(a: Figure, s: { p: Vec3; yaw: number; pitch: number; speed: number }, dt: number) {
   a.root.visible = true;
   a.root.position.set(s.p[0], s.p[1], s.p[2]);
   a.root.rotation.set(0, s.yaw, 0, 'YXZ');
-  a.head.rotation.x = s.pitch * 0.6;
-  a.phase += dt * Math.min(s.speed, 7) * 2.6;
-  const swing = Math.sin(a.phase) * Math.min(1, s.speed / 3) * 0.55;
-  a.legs[0].rotation.x = swing;
-  a.legs[1].rotation.x = -swing;
-  a.knees[0].rotation.x = a.knees[1].rotation.x = 0;
-  a.arms[0].rotation.x = -swing * 0.8;
-  a.arms[1].rotation.x = swing * 0.8;
-  a.elbows[0].rotation.x = a.elbows[1].rotation.x = 0.1;
+  a.pose(s.speed, s.pitch, dt);
 }
 
-/** Procedural figures for the other people on board, with name tags and chat bubbles. */
+/** Animated figures for the other people on board, with name tags and chat bubbles. */
 export class Avatars {
   readonly group = new Group();
   private readonly avatars = new Map<string, Avatar>();
   /** This browser's own player, drawn only for the view from behind. */
   private self: (Figure & { color: string }) | null = null;
-  private preparedBody?: ReturnType<typeof createAvatarBody>;
+  private preparedBody?: Figure;
+  private readonly model: AvatarModel;
   selfId: string | null = null;
 
-  /** The first crew member reuses the body whose skinning pipelines were compiled during loading. */
+  private constructor(model: AvatarModel) {
+    this.model = model;
+  }
+
+  static async create() {
+    return new Avatars(await loadAvatarModel());
+  }
+
+  /** The first visible player reuses the body compiled during loading. */
   prepareBody() {
-    this.preparedBody ??= createAvatarBody('#ffffff');
-    return this.preparedBody.mesh;
+    this.preparedBody ??= createAvatarBody(this.model, '#ffffff');
+    return this.preparedBody;
+  }
+
+  private body(color: string) {
+    const body = this.preparedBody ?? createAvatarBody(this.model, color);
+    this.preparedBody = undefined;
+    body.material.color.set(color);
+    return body;
   }
 
   add(info: PlayerInfo) {
     if (info.id === this.selfId || this.avatars.has(info.id)) return;
-    const root = new Group();
-    const body = this.preparedBody ?? createAvatarBody(info.color);
-    this.preparedBody = undefined;
-    body.mesh.material.color.set(info.color);
-    root.add(body.mesh);
+    const body = this.body(info.color);
+    const { root } = body;
 
     const tagEl = document.createElement('div');
     tagEl.className = 'tag';
@@ -119,10 +117,8 @@ export class Avatars {
     this.group.add(root);
     this.avatars.set(info.id, {
       info,
-      root,
       ...body,
       buffer: new InterpolationBuffer(),
-      phase: 0,
       label,
       tag: tagEl,
       bubble,
@@ -143,9 +139,7 @@ export class Avatars {
     if (!a) return;
     a.label.element.remove();
     this.group.remove(a.root);
-    a.mesh.dispose();
-    a.mesh.skeleton.dispose();
-    a.mesh.material.dispose();
+    a.dispose();
     this.avatars.delete(id);
   }
 
@@ -200,15 +194,12 @@ export class Avatars {
       return;
     }
     if (!this.self) {
-      const root = new Group();
-      const body = createAvatarBody(color);
-      root.add(body.mesh);
-      this.group.add(root);
-      this.self = { ...body, root, phase: 0, color };
+      this.self = { ...this.body(color), color };
+      this.group.add(this.self.root);
     }
     if (this.self.color !== color) {
       this.self.color = color;
-      this.self.mesh.material.color.set(color);
+      this.self.material.color.set(color);
     }
     if ('seat' in pose) sit(this.self, pose.seat);
     else stride(this.self, pose, dt);

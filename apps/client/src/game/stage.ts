@@ -57,7 +57,7 @@ export async function buildStage(app: HTMLElement) {
 
   await setLoading('Starting WebGPU…', 0.35);
   const renderer = new WebGPURenderer({ antialias: false, powerPreference: 'high-performance', trackTimestamp: prof.gpuEnabled });
-  await renderer.init();
+  const [avatars] = await Promise.all([Avatars.create(), renderer.init()]);
   if (!(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend) {
     hideLoading();
     app.innerHTML = `<div class="fatal">WebGPU could not be initialised on this device.</div>`;
@@ -108,7 +108,6 @@ export async function buildStage(app: HTMLElement) {
   if (!off.has('ocean')) scene.add(ocean.mesh);
   const rain = createRain(q.rainDrops);
   if (!off.has('rain')) scene.add(rain.group);
-  const avatars = new Avatars();
   scene.add(avatars.group);
   const drone = new Drone();
   scene.add(drone.group, drone.spray.mesh);

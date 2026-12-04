@@ -65,7 +65,7 @@ export interface Entry {
   inWorld: string[] | string;
   /** Camera framing: a point to look at, a minimum radius, and the side to look from. */
   view?: { target?: Vec3; radius?: number; dir?: Vec3 };
-  build(materials: MaterialSet): Built;
+  build(materials: MaterialSet): Built | Promise<Built>;
 }
 
 const layout = getLayout();
@@ -184,13 +184,13 @@ const avatar: Entry = {
   name: 'Avatar',
   category: 'People',
   about:
-    'The figure everyone else sees you as: capsule body and limbs with a walk cycle, a name tag and a chat bubble. AI agents look the same, with an AI badge on the tag. Seated is the pose aboard the drone.',
+    'The same animated character appears in third person and for other players. Each player has a shirt color, a name tag and a chat bubble. AI agents have a badge on the tag. Choose Seated to see the drone pose.',
   source: 'apps/client/src/net/avatars.ts',
-  inWorld: 'One for each other person or AI agent aboard.',
+  inWorld: 'Your character in third person and every other person or AI agent aboard.',
   view: { dir: [-0.9, 0.35, -1.4], radius: 1.3 },
-  build() {
+  async build() {
     const root = new Group();
-    const avatars = new Avatars();
+    const avatars = await Avatars.create();
     root.add(avatars.group);
     let info: PlayerInfo = { id: 'viewer', name: 'Robin', color: '#3a8fb7', kind: 'human' };
     avatars.add(info);

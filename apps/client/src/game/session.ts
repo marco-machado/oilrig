@@ -4,6 +4,7 @@ import { probeServer } from '../net/client.ts';
 import { setGpuTimingWanted } from '../perf.ts';
 import { saveQualityName } from '../render/quality.ts';
 import type { UIHandlers } from '../ui/ui.ts';
+import { parseChat } from './chatCommand.ts';
 import { type Game, LOCAL_ID } from './game.ts';
 
 /** Coming aboard and leaving, the start screen's view of the server, and what the UI asks for. */
@@ -149,8 +150,13 @@ export class Session {
         controls.lock();
       },
       onChat: (text) => {
-        if (g.online) g.net.send({ type: 'chat', text });
-        else g.ui.addChat({ id: 'local', from: 'local', name: 'You', text, t: Date.now() });
+        if (!g.online) {
+          g.ui.addChat({ id: 'local', from: 'local', name: 'You', text, t: Date.now() });
+          return;
+        }
+        const c = parseChat(text, [...g.playerList.values()], g.selfId);
+        if (c.type === 'invalid') g.ui.addChat({ system: c.message });
+        else g.net.send({ type: 'chat', text: c.text, ...(c.type === 'whisper' ? { to: c.to.id } : {}) });
       },
       onSettings: (s, qualityChanged) => {
         g.baseFov = s.fov;

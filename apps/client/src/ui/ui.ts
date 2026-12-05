@@ -179,7 +179,12 @@ export class UI {
   private chatBurst = 0;
   private readonly chatLog = el('div', { class: 'oh-chat__log', role: 'log', 'aria-live': 'polite' });
   private readonly chatInput = input({ type: 'text', maxlength: '280', placeholder: 'Say something…', 'aria-label': 'Chat message' });
-  private readonly chatBox = el('div', { class: 'oh-chatbox' }, this.chatInput, el('div', { class: 'oh-chatbox__hint', 'aria-hidden': 'true' }, el('span', {}, kbd('Enter'), 'send'), el('span', {}, kbd('Esc'), 'cancel')));
+  private readonly chatBox = el(
+    'div',
+    { class: 'oh-chatbox' },
+    this.chatInput,
+    el('div', { class: 'oh-chatbox__hint', 'aria-hidden': 'true' }, el('span', { class: 'oh-chatbox__whisper' }, kbd('/w Name'), 'whisper'), el('span', {}, kbd('Enter'), 'send'), el('span', {}, kbd('Esc'), 'cancel')),
+  );
   private readonly aboard = el('div', { class: 'oh-aboard oh-glass oh-glass--strong' });
   private players: PlayerInfo[] = [];
   private connected = false;
@@ -662,6 +667,14 @@ export class UI {
     if ('system' in entry) {
       line.classList.add('oh-chat__line--sys');
       line.textContent = entry.system;
+    } else if (entry.to) {
+      // Private: "To Name" on a line this browser's player sent, the sender's name and a mark on one they got.
+      const sent = entry.from === this.self?.id;
+      const color = this.colors.get(sent ? entry.to.id : entry.from);
+      if (color) line.style.setProperty('--c', color);
+      line.classList.add('oh-chat__line--private');
+      if (sent) line.append(el('b', {}, `To ${entry.to.name}`), entry.text);
+      else line.append(el('b', {}, entry.name), el('span', { class: 'oh-chat__private' }, 'private'), entry.text);
     } else {
       const color = this.colors.get(entry.from);
       if (color) line.style.setProperty('--c', color);

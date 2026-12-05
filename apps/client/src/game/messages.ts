@@ -85,7 +85,8 @@ export function createNet(g: Game): NetClient {
         }
         case 'chat':
           g.ui.addChat(m.entry);
-          if (m.entry.from !== g.selfId) avatars.say(m.entry.from, m.entry.text);
+          // Only the two a private line is between are sent it: its bubble shows on the recipient's screen alone.
+          if (m.entry.from !== g.selfId) avatars.say(m.entry.from, m.entry.text, m.entry.to !== undefined);
           break;
         case 'door':
           g.doorsSaid.set(m.id, m.open);

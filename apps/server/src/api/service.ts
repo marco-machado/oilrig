@@ -154,12 +154,13 @@ export class ApiService {
    * call left off, or when it joined), which then moves on past what is returned. Waits up to
    * `timeoutSeconds` for something if nothing has happened yet, unless private lines to the
    * avatar wait unread: then it answers at once, and as soon as one comes, whatever `types`
-   * asks for, so they cannot go unnoticed.
+   * asks for, so they cannot go unnoticed. `signal`: the caller's request, whose end ends the
+   * wait and moves nothing, since nobody gets the answer.
    */
   async waitEvents(
     keyId: string,
     id: string | undefined,
-    o: { since?: number; types?: readonly WorldEventType[]; timeoutSeconds?: number },
+    o: { since?: number; types?: readonly WorldEventType[]; timeoutSeconds?: number; signal?: AbortSignal },
   ): Promise<{ events: Array<Omit<LoggedEvent, 'audience'>>; cursor: number; unread: Unread }> {
     const a = this.agents.get(keyId, id);
     const after = o.since ?? a.eventCursor;
@@ -169,11 +170,13 @@ export class ApiService {
     const accept = (e: LoggedEvent) => visibleTo(e, [a.id]) && (!types || types.has(e.type));
     // Judged by the event, not by `a.unread`: the agent may not have heard the line yet when the log has it.
     const privateLine = (e: LoggedEvent) => e.type === 'chat' && (e.data as ChatEntry).to?.id === a.id;
-    const events = await this.events.wait(after, accept, timeoutMs, a.gone, (e) => accept(e) || privateLine(e));
+    const until = o.signal ? AbortSignal.any([a.gone, o.signal]) : a.gone;
+    const events = await this.events.wait(after, accept, timeoutMs, until, (e) => accept(e) || privateLine(e));
     a.touch();
     const cursor = events.at(-1)?.id ?? after;
     // Two waits at once for the same avatar: the one that ends with nothing must not move it back.
-    if (o.since === undefined) a.eventCursor = Math.max(a.eventCursor, cursor);
+    // One whose caller went away hands nothing over: the next wait gets what came meanwhile.
+    if (o.since === undefined && !o.signal?.aborted) a.eventCursor = Math.max(a.eventCursor, cursor);
     return { events: events.map(({ audience: _, ...e }) => e), cursor, unread: a.unread };
   }
 

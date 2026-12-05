@@ -244,7 +244,8 @@ export function buildMcpServer(service: ApiService, keyId: string) {
         'A chat event of a private message appears only to the two it is between. ' +
         `Returns at once if there is something, else waits for the next event, up to timeout_seconds (default ${WAIT_SECONDS.default}), and returns none if nothing comes; ` +
         'it also returns at once while a private message to you is unread (unread counts what read_messages has not handed over), and as soon as one comes, even when types leaves out chat (then with no events). ' +
-        'Each event has an id; the returned cursor is the last one, and since reads after a given id instead of where you left off.',
+        'Each event has an id; the returned cursor is the last one, and since reads after a given id instead of where you left off. ' +
+        'A call whose HTTP request is dropped before it answers moves nothing: the next call returns what came meanwhile.',
       inputSchema: z.object({
         since: z.number().optional().describe('Read events after this id (default: where your last call left off)'),
         types: z.array(z.enum(WORLD_EVENT_TYPES)).optional().describe('Only these kinds of event (default: all)'),
@@ -252,9 +253,9 @@ export function buildMcpServer(service: ApiService, keyId: string) {
         ...avatarId,
       }),
     },
-    ({ avatar_id, since, types, timeout_seconds }) =>
+    ({ avatar_id, since, types, timeout_seconds }, ctx) =>
       forAvatar(avatar_id, async (id) => {
-        const r = await service.waitEvents(keyId, id, { since, types, timeoutSeconds: timeout_seconds });
+        const r = await service.waitEvents(keyId, id, { since, types, timeoutSeconds: timeout_seconds, signal: ctx.mcpReq.signal });
         return ok(r.events.length ? `${r.events.length} event(s):` : 'Nothing happened.', r);
       }),
   );

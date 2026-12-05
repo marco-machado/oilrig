@@ -181,6 +181,29 @@ describe('MCP server', () => {
     await client.close();
   });
 
+  it('a wait_for_events whose client goes away moves nothing: the avatar’s next wait returns what was said after', async () => {
+    const { p: person } = await watcher('Nadia');
+    const k = (await createKey(await member('Dropper'), 'dropped-wait')).key;
+    const gone = await connect(k);
+    const { id } = data(await gone.callTool({ name: 'join_world', arguments: { name: 'Dropper' } }));
+    const dropped = gone.callTool({ name: 'wait_for_events', arguments: { types: ['chat'], timeout_seconds: 10, avatar_id: id } });
+    dropped.catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 300));
+    // The client goes away mid-wait (the HTTP request it waited on is dropped): the line said
+    // next is for the avatar's next wait, not for the abandoned one.
+    await gone.close();
+    await expect(dropped).rejects.toThrow();
+    await new Promise((r) => setTimeout(r, 100));
+    person.send({ type: 'chat', text: 'Still there?' });
+    await new Promise((r) => setTimeout(r, 300));
+    const back = await connect(k);
+    const next = data(await back.callTool({ name: 'wait_for_events', arguments: { types: ['chat'], timeout_seconds: 1, avatar_id: id } }));
+    expect(next.events.map((e: { data: { text: string } }) => e.data.text)).toEqual(['Still there?']);
+    await back.callTool({ name: 'leave_world', arguments: { avatar_id: id } });
+    person.close();
+    await back.close();
+  });
+
   it('ends an answer with the unread chat of the avatar the tool acted on, though the key joins another meanwhile', async () => {
     const k = (await createKey(await member('Juggler'), 'two-avatars')).key;
     const client = await connect(k);

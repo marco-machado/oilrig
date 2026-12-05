@@ -23,7 +23,7 @@ const EAST = -Math.PI / 2;
 const SOUTH = Math.PI;
 
 function look(position: Vec3, yaw: number) {
-  return perceive(ctx, { id: 'viewer', position, yaw }, { name: 'Viewer', task: null, surface: null });
+  return perceive(ctx, { id: 'viewer', position, yaw }, { name: 'Viewer', task: null, surface: null, body: { kind: 'walking' } });
 }
 const ids = (p: ReturnType<typeof look>) => p.visible.map((o) => o.id);
 

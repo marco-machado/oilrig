@@ -1,4 +1,5 @@
 import { z } from '@hono/zod-openapi';
+import { INTERACT_ACTIONS } from './interactables.ts';
 
 // Request/response schemas shared by the REST API (OpenAPI) and the MCP tools.
 
@@ -28,6 +29,11 @@ export const Unread = z
   })
   .openapi('Unread');
 
+export const Body = z
+  .discriminatedUnion('kind', [z.object({ kind: z.literal('walking') }), z.object({ kind: z.literal('seated'), seat: z.number().int() })])
+  .describe('walking: on foot (riding the elevator too); seated: in passenger seat 1, 2 or 3 of the drone, where move_to, walk and turn are refused until it climbs out')
+  .openapi('Body');
+
 export const AvatarStatus = z
   .object({
     id: z.string().describe('The same each time the same key joins under the same name'),
@@ -38,6 +44,7 @@ export const AvatarStatus = z
     lastResult: TaskResult.nullable(),
     joinedAt: z.number(),
     unread: Unread,
+    body: Body,
   })
   .openapi('AvatarStatus');
 
@@ -100,6 +107,7 @@ const Seen = z.object({
   direction: z.string(),
   heightDelta: z.number(),
   state: z.string().optional(),
+  actions: z.array(z.string()).readonly().optional().describe(`On what interact operates: the actions it takes now (${INTERACT_ACTIONS.join(', ')}), the default first`),
 });
 
 export const Perception = z
@@ -114,6 +122,7 @@ export const Perception = z
       area: z.object({ id: z.string(), name: z.string(), distance: z.number() }).nullable(),
       surface: z.string().nullable(),
       task: z.string().nullable(),
+      body: Body,
     }),
     time: Time,
     weather: Weather,
@@ -166,8 +175,11 @@ export const TurnFields = {
   face: z.string().optional().describe('Face an object, avatar or place by id'),
 };
 export const InteractFields = {
-  target: z.string().describe('Door id, e.g. "door-south-1"'),
-  action: z.enum(['open', 'close', 'toggle']).optional(),
+  target: z.string().describe('A door id ("door-south-1") or "drone"'),
+  action: z
+    .enum(INTERACT_ACTIONS)
+    .optional()
+    .describe('Doors: toggle (default), open, close. Drone: board on foot, leave when seated. Default: what look lists first'),
 };
 
 export const Action = z
@@ -194,7 +206,9 @@ export const ActionResult = z
   .object({
     status: z
       .string()
-      .describe('arrived, nearest, blocked, unreachable, done, interrupted, moving (still going), opened, closed; for recall_drone: coming, already-coming, here'),
+      .describe(
+        'arrived, nearest, blocked, unreachable, done, interrupted, moving (still going); interact: opened, closed, open (a door held open), boarded, left; recall_drone: coming, already-coming, here',
+      ),
     message: z.string(),
     result: TaskResult.nullable(),
     avatar: AvatarStatus,

@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import type { Vec3 } from '@oilrig/shared';
 import { type Player, type World, chatAudience, inAudience } from '../world/world.ts';
-import { AGENT_DT, Agent, type TaskResult, yawOfHeading } from './agent.ts';
+import { AGENT_DT, Agent, type Body, type TaskResult, yawOfHeading } from './agent.ts';
 import { NavigationMesh, type RecastImpl } from './navmesh.ts';
-import { type Perception, type PerceptionContext, Sight, perceivables, perceive } from './perception.ts';
+import { DRONE_NAME, type Perception, type PerceptionContext, Sight, type ViewerSelf, perceivables, perceive } from './perception.ts';
 
 export interface AgentLimits {
   perKey: number;
@@ -37,6 +37,7 @@ export interface AvatarStatus {
   lastResult: TaskResult | null;
   joinedAt: number;
   unread: Unread;
+  body: Body;
 }
 
 /** An agent's player id: the same for the same key and name (any case), so that one that
@@ -168,7 +169,9 @@ export class AgentManager {
       const p: Vec3 = [at[0] + Math.cos(a) * r, at[1], at[2] + Math.sin(a) * r];
       const snapped = this.nav.snap(p, 0.6, 1);
       if (!snapped) continue;
-      if (taken.every((q) => Math.hypot(q[0] - snapped[0], q[2] - snapped[2]) > 0.9)) return [snapped[0], at[1], snapped[2]];
+      const spot: Vec3 = [snapped[0], at[1], snapped[2]];
+      // Only where a body fits.
+      if (taken.every((q) => Math.hypot(q[0] - spot[0], q[2] - spot[2]) > 0.9) && this.world.standable(spot)) return spot;
     }
     return at;
   }
@@ -213,11 +216,19 @@ export class AgentManager {
       lastResult: a.previousResult,
       joinedAt: a.created,
       unread: a.unread,
+      body: a.body,
     };
   }
 
-  perceive(a: Agent): Perception & { unread: Unread } {
-    const seen = perceive(this.ctx, { id: a.id, position: a.position, yaw: a.yaw }, { name: a.name, task: a.currentTask, surface: a.motor.groundSurface() ?? null });
+  /** What the agent perceives; `actions`: what interact accepts on a thing it sees. */
+  perceive(a: Agent, actions?: ViewerSelf['actions']): Perception & { unread: Unread } {
+    const body = a.body;
+    const seated = body.kind === 'seated';
+    const seen = perceive(
+      this.ctx,
+      { id: a.id, position: a.position, yaw: a.yaw, inDrone: seated },
+      { name: a.name, task: a.currentTask, surface: seated ? null : (a.motor.groundSurface() ?? null), body, actions },
+    );
     return { ...seen, unread: a.unread };
   }
 
@@ -236,15 +247,23 @@ export class AgentManager {
       if (!p) throw new AgentError('unknown-avatar', `Nobody called "${target.avatar}" is aboard.`, 404);
       return { point: p.pose.p, label: p.info.name };
     }
+    if (target.object === 'drone') {
+      if (this.world.drone.state.phase === 'away') throw new AgentError('not-here', 'The drone is away.', 409);
+      if (!this.world.droneGrounded) throw new AgentError('airborne', 'The drone is in the air: wait for it to land (move_to "helipad" to meet it there).', 409);
+      return { point: this.beside(this.world.dronePose().position), label: DRONE_NAME };
+    }
     if (target.object) {
       const o = this.ctx.objects.find((q) => q.id === target.object);
       if (!o) throw new AgentError('unknown-target', `No place or object called "${target.object}".`, 404);
       const p = o.points[0];
-      // Stand beside it: the closest walkable point within a couple of metres, at its floor level.
-      const floor: Vec3 = [p[0], p[1] - 0.5, p[2]];
-      return { point: this.nav.snap(floor, 3, 1.5) ?? floor, label: o.name };
+      return { point: this.beside([p[0], p[1] - 0.5, p[2]]), label: o.name };
     }
     throw new AgentError('no-target', 'Give a place, object, avatar or position.', 422);
+  }
+
+  /** Where to stand to be beside something whose floor is at `floor`: the closest walkable point within a couple of metres. */
+  private beside(floor: Vec3): Vec3 {
+    return this.nav.snap(floor, 3, 1.5) ?? floor;
   }
 
   /** Point an agent can face: object, avatar or place by id. */

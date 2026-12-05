@@ -1,7 +1,8 @@
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { findPlace } from '@oilrig/shared';
-import { Player, createKey, member, request, server } from './helpers.ts';
+import type { RunningServer } from '../../apps/server/src/server.ts';
+import { Player, createKey, member, request, server, startTestServer } from './helpers.ts';
 
 // MCP tool calls over Streamable HTTP, the way Claude or any other MCP client drives an
 // avatar with a user's key, while a browser-like player watches.
@@ -12,10 +13,10 @@ beforeAll(async () => {
   key = (await createKey(await member('Mcp'), 'mcp-tests')).key;
 });
 
-async function connect(k = key) {
+async function connect(k = key, to: RunningServer = server) {
   const client = new Client({ name: 'oilrig-tests', version: '1.0.0' });
   await client.connect(
-    new StreamableHTTPClientTransport(new URL(`${server.url}/mcp`), { requestInit: { headers: { authorization: `Bearer ${k}` } } }),
+    new StreamableHTTPClientTransport(new URL(`${to.url}/mcp`), { requestInit: { headers: { authorization: `Bearer ${k}` } } }),
   );
   return client;
 }
@@ -177,6 +178,34 @@ describe('MCP server', () => {
     person.close();
     await other.close();
     await client.close();
+  });
+
+  it('interact takes a seat in the drone on the pad and climbs out of it again', async () => {
+    // A server of its own, where the drone starts on the pad.
+    const landed = await startTestServer({ DRONE_START_AWAY: 'false' });
+    try {
+      const k = (await createKey(await member('Rider', undefined, landed), 'mcp-drone', landed)).key;
+      const client = await connect(k, landed);
+      await client.callTool({ name: 'join_world', arguments: { name: 'Rider', place: 'helipad' } });
+      const look = data(await client.callTool({ name: 'look', arguments: {} }));
+      expect(look.self.body).toEqual({ kind: 'walking' });
+
+      const boarded = await client.callTool({ name: 'interact', arguments: { target: 'drone' } });
+      expect(boarded.isError).toBeFalsy();
+      expect(data(boarded)).toMatchObject({ status: 'boarded', avatar: { body: { kind: 'seated', seat: 1 } } });
+      expect(data(await client.callTool({ name: 'get_world_status', arguments: {} })).drone).toMatchObject({ phase: 'landed', pilot: null, passengers: 1 });
+      const walked = await client.callTool({ name: 'walk', arguments: { distance: 1 } });
+      expect(walked.isError).toBe(true);
+      expect(text(walked)).toMatch(/Leave the drone first/);
+
+      const left = await client.callTool({ name: 'interact', arguments: { target: 'drone' } });
+      expect(left.isError).toBeFalsy();
+      expect(data(left)).toMatchObject({ status: 'left', avatar: { body: { kind: 'walking' } } });
+      expect(data(await client.callTool({ name: 'get_world_status', arguments: {} })).drone.passengers).toBe(0);
+      await client.close();
+    } finally {
+      await landed.close();
+    }
   });
 
   // Last in the file: from here on the drone is on its way in.

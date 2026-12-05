@@ -476,8 +476,7 @@ export class World extends Emitter<WorldEvents> {
     const seat = this.crew.seatOf(p.info.id);
     if (seat !== null) {
       // Seated: the body goes where the drone goes; the server places it in its seat.
-      const at = seatPosition(this.dronePose(now), seat);
-      p.pose = { p: [at[0], at[1] - 0.45, at[2]], t: now, yaw: m.yaw, pitch: Math.max(-1.6, Math.min(1.6, m.pitch)), speed: 0, grounded: true };
+      p.pose = { p: this.seatedFeet(seat, now), t: now, yaw: m.yaw, pitch: Math.max(-1.6, Math.min(1.6, m.pitch)), speed: 0, grounded: true };
       return;
     }
     // A track only continues from the position it accepted: after a respawn, a seat in the
@@ -656,6 +655,11 @@ export class World extends Emitter<WorldEvents> {
     p.pose = { p: pos, t: Date.now(), yaw, pitch, speed, grounded };
   }
 
+  /** A place someone can be put: free of geometry, with ground under it. */
+  standable(p: Vec3) {
+    return this.validator.standable(p);
+  }
+
   // ---------- drone ----------
 
   private droneMessage(): ServerMessage {
@@ -679,6 +683,12 @@ export class World extends Emitter<WorldEvents> {
     const live = this.drone.state.phase === 'piloted' ? this.droneLive : null;
     if (live) return { visible: true, position: live.p as Vec3, velocity: live.v as Vec3, yaw: live.yaw, pitch: live.pitch, roll: live.roll, rotor: live.rotor, altitude: altitudeOf(live.p as Vec3) };
     return dronePose(this.drone.state, now);
+  }
+
+  /** Where someone sitting in `seat` has their feet: on the cabin floor below the cushion, wherever the drone is now. */
+  seatedFeet(seat: number, now = Date.now()): Vec3 {
+    const at = seatPosition(this.dronePose(now), seat);
+    return [at[0], at[1] - 0.45, at[2]];
   }
 
   get droneGrounded() {

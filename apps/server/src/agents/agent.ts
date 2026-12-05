@@ -4,8 +4,9 @@ import {
   type MoveInput,
   PLAYER,
   type Vec3,
+  exitSpots,
 } from '@oilrig/shared';
-import type { Player, World, WorldEvents } from '../world/world.ts';
+import type { BoardResult, Player, UnboardResult, World, WorldEvents } from '../world/world.ts';
 import type { NavigationMesh } from './navmesh.ts';
 
 // One AI avatar, simulated on the server with the same character motor players use.
@@ -89,6 +90,9 @@ interface TurnTask extends TaskBase {
 
 type Task = MoveTask | WalkTask | TurnTask;
 
+/** What the agent's body is doing: on its feet (riding the elevator included), or sitting in a passenger seat of the drone. */
+export type Body = { kind: 'walking' } | { kind: 'seated'; seat: number };
+
 /** Compass heading (degrees clockwise from north) of a layout yaw. */
 export function headingOf(yaw: number) {
   const d = (-yaw * 180) / Math.PI;
@@ -162,8 +166,15 @@ export class Agent {
     return this.player.info.name;
   }
 
+  /** Read from the drone's crew, which decides who sits where. */
+  get body(): Body {
+    const seat = this.world.crew.seatOf(this.id);
+    return seat === null ? { kind: 'walking' } : { kind: 'seated', seat };
+  }
+
+  /** Where the agent is: its motor's position on foot, its seat in the drone. */
   get position(): Vec3 {
-    return this.motor.state.position;
+    return this.body.kind === 'seated' ? this.player.pose.p : this.motor.state.position;
   }
 
   get heading() {
@@ -319,6 +330,36 @@ export class Agent {
     this.sync();
   }
 
+  /** Sits down in a free passenger seat of the drone, if it stands within reach; whatever the agent was doing stops. */
+  board(now = Date.now()): BoardResult {
+    const r = this.world.board(this.player, { pilot: false }, now);
+    if (r.ok) {
+      this.stop('Sat down in the drone.');
+      this.world.setAgentPose(this.player, this.world.seatedFeet(r.seat, now), this.yaw, this.pitch, 0, true);
+    }
+    return r;
+  }
+
+  /** Climbs out of the drone once it stands somewhere: beside it if there is room, else where the world puts it. */
+  leaveDrone(now = Date.now()): UnboardResult {
+    const seat = this.world.crew.seatOf(this.id);
+    const r = this.world.unboard(this.player, seat === null ? null : this.exitSpot(seat, now), now);
+    if (r.ok) this.teleport(r.position);
+    return r;
+  }
+
+  /** The first spot beside the drone that is on the navmesh, with nothing in the way of a body there. */
+  private exitSpot(seat: number, now: number): Vec3 | null {
+    for (const c of exitSpots(this.world.dronePose(now), seat)) {
+      const p = this.nav.snap(c, 0.6, 1.5);
+      if (!p || Math.hypot(p[0] - c[0], p[2] - c[2]) > 0.6) continue;
+      // The navmesh lies a few centimetres off the floor either way: start above it and settle.
+      const spot: Vec3 = [p[0], p[1] + 0.05, p[2]];
+      if (this.world.standable(spot)) return spot;
+    }
+    return null;
+  }
+
   private turnToward(target: number, dt: number) {
     const d = wrapAngle(target - this.yaw);
     const step = TURN_RATE * dt;
@@ -328,6 +369,12 @@ export class Agent {
 
   step(dt: number) {
     this.clock += dt * 1000;
+    const body = this.body;
+    if (body.kind === 'seated') {
+      // The motor rests where the agent climbed in; the body goes where the drone goes.
+      this.world.setAgentPose(this.player, this.world.seatedFeet(body.seat), this.yaw, this.pitch, 0, true);
+      return;
+    }
     const t = this.task;
     const before = this.position;
     let input = this.idle();

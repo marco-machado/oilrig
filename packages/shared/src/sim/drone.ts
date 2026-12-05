@@ -301,6 +301,28 @@ export function seatPosition(pose: { position: Vec3 } & Attitude, seat: number, 
   return bodyToWorld(pose.position, [x, y + dy, z], pose);
 }
 
+/**
+ * Spots beside the drone to climb out of `seat` at, best first: beside the seat, across the
+ * cabin, behind the tail, ahead of the nose, then by the other row. Feet at the skids' height;
+ * whoever climbs out still looks for a floor there.
+ */
+export function exitSpots(pose: { position: Vec3; yaw: number }, seat: number): Vec3[] {
+  const [sx, , sz] = DRONE.seats[seat];
+  const side = sx < 0 ? -1 : 1;
+  const c = Math.cos(pose.yaw);
+  const s = Math.sin(pose.yaw);
+  const [x, y, z] = pose.position;
+  const body: Array<[number, number]> = [
+    [side * 2.1, sz],
+    [-side * 2.1, sz],
+    [0, 3.4],
+    [0, -3.7],
+    [side * 2.1, 1.8],
+    [-side * 2.1, -1.8],
+  ];
+  return body.map(([bx, bz]): Vec3 => [x + bx * c + bz * s, y, z - bx * s + bz * c]);
+}
+
 /** Whether the drone, standing with its skids at `p`, stands on the pad: home, with nowhere to fly back to. */
 export function atPad(p: Vec3): boolean {
   return Math.hypot(p[0] - PAD[0], p[2] - PAD[2]) < 2.5 && Math.abs(p[1] - PAD[1]) < 0.5;

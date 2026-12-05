@@ -8,7 +8,7 @@ import {
   gameTime,
 } from '@oilrig/shared';
 import type { World } from '../world/world.ts';
-import { headingOf } from './agent.ts';
+import { type Body, headingOf } from './agent.ts';
 
 // Structured perception for AI agents. Nothing is rendered: what an agent "sees" is
 // worked out from the layout's semantic objects, a field of view and Rapier ray casts
@@ -17,6 +17,8 @@ import { headingOf } from './agent.ts';
 const VIEW_RANGE = 45;
 const HALF_FOV = (60 * Math.PI) / 180;
 const MAX_OBJECTS = 40;
+
+export const DRONE_NAME = 'Passenger drone';
 
 export interface Perceivable {
   id: string;
@@ -33,6 +35,8 @@ export interface Viewer {
   id: string;
   position: Vec3;
   yaw: number;
+  /** Sitting in the drone: it is all around, so it is always seen, and its canopy blocks no view. */
+  inDrone?: boolean;
 }
 
 export interface SeenObject {
@@ -46,6 +50,8 @@ export interface SeenObject {
   /** Height of the object's reference point relative to the viewer's feet, metres. */
   heightDelta: number;
   state?: string;
+  /** What `interact` accepts on it now, the default first; only on things it operates. */
+  actions?: readonly string[];
 }
 
 export interface SeenAvatar {
@@ -70,6 +76,7 @@ export interface Perception {
     area: { id: string; name: string; distance: number } | null;
     surface: string | null;
     task: string | null;
+    body: Body;
   };
   time: { local: string; hour: number; daylight: 'day' | 'twilight' | 'night'; sunElevation: number };
   weather: {
@@ -196,8 +203,11 @@ export class Sight {
     this.world = world;
   }
 
-  /** True if nothing opaque lies between `eye` and `p`, or what the ray hits first belongs to the target. */
-  clear(eye: Vec3, p: Vec3, owns: (info: ColliderInfo) => boolean = () => false): boolean {
+  /**
+   * True if nothing opaque lies between `eye` and `p`, or what the ray hits first belongs to the
+   * target. `through`: colliders the eye sees past (the drone around someone sitting in it).
+   */
+  clear(eye: Vec3, p: Vec3, owns: (info: ColliderInfo) => boolean = () => false, through: (info: ColliderInfo) => boolean = () => false): boolean {
     const { R, world, info } = this.world.sw;
     const dx = p[0] - eye[0];
     const dy = p[1] - eye[1];
@@ -207,7 +217,7 @@ export class Sight {
     const ray = new R.Ray({ x: eye[0], y: eye[1], z: eye[2] }, { x: dx / dist, y: dy / dist, z: dz / dist });
     const hit = world.castRay(ray, dist, true, undefined, undefined, undefined, undefined, (c) => {
       const i = info.get(c.handle);
-      return !!i && !i.transparent;
+      return !!i && !i.transparent && !through(i);
     });
     if (!hit || hit.timeOfImpact >= dist - 0.08) return true;
     const i = info.get(hit.collider.handle);
@@ -267,11 +277,22 @@ export function areaAt(world: World, pos: Vec3): Perception['self']['area'] {
   return area;
 }
 
-/** Builds the perception report for an avatar standing at `viewer`. */
-export function perceive(ctx: PerceptionContext, viewer: Viewer, extra: { name: string; task: string | null; surface: string | null }, now = Date.now()): Perception {
+/** What the avatar is besides where it stands, and what `interact` accepts on a thing (undefined: not something it operates). */
+export interface ViewerSelf {
+  name: string;
+  task: string | null;
+  surface: string | null;
+  body: Body;
+  actions?: (id: string) => readonly string[] | undefined;
+}
+
+/** Builds the perception report for an avatar standing (or sitting) at `viewer`. */
+export function perceive(ctx: PerceptionContext, viewer: Viewer, extra: ViewerSelf, now = Date.now()): Perception {
   const { world, sight } = ctx;
   const pos = viewer.position;
   const eye: Vec3 = [pos[0], pos[1] + PLAYER.eyeHeight, pos[2]];
+  const ownDrone = (i: ColliderInfo) => i.object === 'drone';
+  const clear = (p: Vec3, owns?: (info: ColliderInfo) => boolean) => sight.clear(eye, p, owns, viewer.inDrone ? ownDrone : undefined);
   const report = (id: string, kind: string, name: string, p: Vec3, state?: string): SeenObject => {
     const bearing = relativeBearing(pos, viewer.yaw, p);
     const o: SeenObject = {
@@ -284,13 +305,15 @@ export function perceive(ctx: PerceptionContext, viewer: Viewer, extra: { name: 
       heightDelta: round(p[1] - pos[1]),
     };
     if (state) o.state = state;
+    const actions = extra.actions?.(id);
+    if (actions) o.actions = actions;
     return o;
   };
 
   const visible: SeenObject[] = [];
   for (const o of ctx.objects) {
     const range = o.range ?? VIEW_RANGE;
-    const seenAt = o.points.find((p) => inView(viewer, p, range) && sight.clear(eye, p, o.owns));
+    const seenAt = o.points.find((p) => inView(viewer, p, range) && clear(p, o.owns));
     if (!seenAt) continue;
     const state = o.kind === 'door' ? (world.sw.isDoorOpen(o.id) ? 'open' : 'closed') : undefined;
     visible.push(report(o.id, o.kind, o.name, o.points[0], state));
@@ -302,7 +325,7 @@ export function perceive(ctx: PerceptionContext, viewer: Viewer, extra: { name: 
   if (ds.phase !== 'away') {
     const dp = world.dronePose(now);
     const c: Vec3 = [dp.position[0], dp.position[1] + 1.3, dp.position[2]];
-    const seen = inView(viewer, c, 4000) && sight.clear(eye, c, (i) => i.object === 'drone');
+    const seen = viewer.inDrone || (inView(viewer, c, 4000) && clear(c, ownDrone));
     const bearing = relativeBearing(pos, viewer.yaw, c);
     const pilotId = world.crew.pilot;
     drone = {
@@ -314,7 +337,7 @@ export function perceive(ctx: PerceptionContext, viewer: Viewer, extra: { name: 
       pilot: pilotId ? (world.player(pilotId)?.info.name ?? null) : null,
       passengers: world.crew.seats.slice(1).filter(Boolean).length,
     };
-    if (seen) visible.push(report('drone', 'drone', 'Passenger drone', c, ds.phase));
+    if (seen) visible.push(report('drone', 'drone', DRONE_NAME, c, ds.phase));
   }
   visible.sort((a, b) => a.distance - b.distance);
   visible.splice(MAX_OBJECTS);
@@ -335,7 +358,7 @@ export function perceive(ctx: PerceptionContext, viewer: Viewer, extra: { name: 
       distance: round(d),
       bearing: Math.round(bearing),
       direction: directionWord(bearing),
-      visible: (inView(viewer, head, 60) && sight.clear(eye, head)) || (inView(viewer, chest, 60) && sight.clear(eye, chest)),
+      visible: (inView(viewer, head, 60) && clear(head)) || (inView(viewer, chest, 60) && clear(chest)),
       moving: p.pose.speed > 0.3,
     });
   }
@@ -356,6 +379,7 @@ export function perceive(ctx: PerceptionContext, viewer: Viewer, extra: { name: 
       area,
       surface: extra.surface,
       task: extra.task,
+      body: extra.body,
     },
     time: timeReport(world, now),
     weather: weatherReport(world, now),

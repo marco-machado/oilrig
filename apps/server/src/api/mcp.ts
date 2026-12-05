@@ -160,13 +160,20 @@ export function buildMcpServer(service: ApiService, keyId: string) {
   server.registerTool(
     'interact',
     {
-      title: 'Operate a door',
-      description: 'The sliding doors are automatic: they open as you come near and close behind you. This opens or closes one by hand from within 4 m; it will not close on anyone standing at it. Door ids appear in look.',
-      inputSchema: z.object({ ...InteractFields, ...avatarId }),
+      title: 'Use something',
+      description:
+        'Does what a person\'s E key does, on a thing look lists with actions (without action, the first of them). ' +
+        'drone: board takes a passenger seat when it stands within 6 m (move_to "drone" first); leave climbs out beside it once it stands somewhere. While seated, look and get_world_status work, move_to, walk and turn are refused, and the drone does not fly off on its own. ' +
+        'Doors (toggle, open, close): the sliding doors are automatic, opening as you come near and closing behind you; this hurries one from within 4 m, and never closes it on anyone.',
+      inputSchema: z.object({
+        ...InteractFields,
+        wait: z.boolean().optional().describe('Wait for what it sets going to finish (default true)'),
+        ...avatarId,
+      }),
     },
-    ({ avatar_id, target, action }) =>
+    ({ avatar_id, target, action, wait }) =>
       forAvatar(avatar_id, async () => {
-        const r = await service.act(keyId, avatar_id, { type: 'interact', target, action });
+        const r = await service.act(keyId, avatar_id, { type: 'interact', target, action }, { wait });
         return ok(r.message, r);
       }),
   );

@@ -4,6 +4,7 @@ import { AgentError, type AgentManager, type AvatarStatus, type Unread, agentId 
 import { areaAt, timeReport, weatherReport } from '../agents/perception.ts';
 import type { World } from '../world/world.ts';
 import { type EventLog, type LoggedEvent, type WorldEventType, visibleTo } from './events.ts';
+import { type InteractAction, type Interactable, type Outcome, type Waiting, interactables } from './interactables.ts';
 import type { Action } from './schemas.ts';
 
 // The operations behind both the REST endpoints and the MCP tools, so both behave alike.
@@ -31,12 +32,15 @@ export class ApiService {
   private readonly events: EventLog;
   /** Whether a name belongs to a registered person (agents may not use it). */
   private readonly nameTaken: (name: string) => Promise<boolean>;
+  /** What interact operates, by id. */
+  private readonly things: ReadonlyMap<string, Interactable>;
 
   constructor(world: World, agents: AgentManager, events: EventLog, nameTaken: (name: string) => Promise<boolean> = async () => false) {
     this.world = world;
     this.agents = agents;
     this.events = events;
     this.nameTaken = nameTaken;
+    this.things = interactables(world);
   }
 
   worldStatus(now = Date.now()) {
@@ -106,7 +110,9 @@ export class ApiService {
   }
 
   perception(keyId: string, id?: string) {
-    return this.agents.perceive(this.agents.get(keyId, id));
+    const a = this.agents.get(keyId, id);
+    const now = Date.now();
+    return this.agents.perceive(a, (thing) => this.things.get(thing)?.actions(a, now));
   }
 
   /** The chat the avatar has not read, or null if the key has no such avatar aboard. */
@@ -181,14 +187,19 @@ export class ApiService {
       avatar: this.agents.status(a),
     });
 
+    if (a.body.kind === 'seated' && (action.type === 'move_to' || action.type === 'walk' || action.type === 'turn')) {
+      throw new AgentError('seated', `${a.name} is sitting in the drone. Leave the drone first: interact with "drone".`, 409);
+    }
     switch (action.type) {
       case 'stop': {
         const was = a.currentTask;
         a.stop('Stopped on request.');
         return outcome('done', was ? `Stopped ${was}.` : 'Already standing still.', null);
       }
-      case 'interact':
-        return this.interact(a, action.target, action.action ?? 'toggle', outcome);
+      case 'interact': {
+        const r = await this.interact(a, action.target, action.action, Date.now(), { wait, timeoutMs });
+        return outcome(r.status, r.message, null);
+      }
       case 'move_to': {
         const target = this.agents.resolveTarget(a, action);
         return this.await(a, a.moveTo(target.point, target.label, action.run), wait, timeoutMs, outcome, `Walking to ${target.label}.`);
@@ -241,22 +252,18 @@ export class ApiService {
     return outcome(r.status, r.message, r);
   }
 
-  private interact(a: Agent, target: string, mode: 'open' | 'close' | 'toggle', outcome: (s: string, m: string, r: TaskResult | null) => ActionOutcome): ActionOutcome {
-    const door = this.world.layout.doors.find((d) => d.id === target);
-    if (!door) {
-      const known = this.world.layout.doors.map((d) => d.id).join(', ');
-      throw new AgentError('not-interactive', `"${target}" is not something you can operate. Doors are: ${known}.`, 422);
+  /** Operates `target` the way `action` says, or the way E would. */
+  private async interact(a: Agent, target: string, action: InteractAction | undefined, now: number, waiting: Waiting): Promise<Outcome> {
+    const thing = this.things.get(target);
+    if (!thing) {
+      const known = [...this.things.keys()].join(', ');
+      throw new AgentError('not-interactive', `"${target}" is not something you can operate. Things you can: ${known}.`, 422);
     }
-    const isOpen = this.world.sw.isDoorOpen(door.id);
-    const open = mode === 'toggle' ? !isOpen : mode === 'open';
-    const r = this.world.setDoor(a.player, door.id, open);
-    // The doors are automatic: one that sees somebody stays open, which is not a failure.
-    if (!r.ok && r.code === 'held-open') return outcome('open', `${door.name} is automatic: it stays open while someone is near it, and closes by itself afterwards.`, null);
-    if (!r.ok) {
-      const d = Math.hypot(door.center[0] - a.position[0], door.center[2] - a.position[2]);
-      throw new AgentError(r.code, `${r.message} (${d.toFixed(1)} m away; move_to "${door.id}" first.)`, 422);
+    const valid = thing.actions(a, now);
+    const act = action ?? valid[0];
+    if (!valid.includes(act)) {
+      throw new AgentError('not-accepted', `${thing.name} does not take "${act}" now. It takes: ${valid.join(', ')}.`, 422);
     }
-    const word = open ? 'opened' : 'closed';
-    return outcome(word, r.changed ? `${door.name} ${word}.` : `${door.name} was already ${word === 'opened' ? 'open' : 'closed'}.`, null);
+    return thing.perform(a, act, now, waiting);
   }
 }

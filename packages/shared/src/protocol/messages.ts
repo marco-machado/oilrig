@@ -135,6 +135,7 @@ export const DroneStateSchema = z.object({
   fromYaw: finite,
   padYaw: finite,
   route: z.array(vec3).optional(),
+  recalled: z.literal(true).optional(),
 });
 
 /** Who sits in which drone seat (seat 0 is the pilot's). */

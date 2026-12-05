@@ -27,6 +27,8 @@ export interface DroneState {
   padYaw: number;
   /** Waypoints of a routed flight (depart, return), starting at `from`. */
   route?: Vec3[];
+  /** Landed away from the pad and called home: at `until` it flies back on `bearing` instead of leaving. */
+  recalled?: true;
 }
 
 export interface DronePose {
@@ -453,9 +455,9 @@ export class DroneScheduler {
 
   /**
    * Calls the drone home to the pad, now. Away, it sets out at once; leaving, it turns round
-   * where it is; parked somewhere else with nobody aboard, it flies back. On its way in or
-   * already on the pad, nothing changes. It will not move while someone flies it or sits in it
-   * away from the pad.
+   * where it is; parked somewhere else with nobody aboard, it spins up and flies back. On its
+   * way in or already on the pad, nothing changes. It will not move while someone flies it or
+   * sits in it away from the pad.
    */
   recall(now: number): DroneRecall {
     const s = this.state;
@@ -465,7 +467,9 @@ export class DroneScheduler {
       case 'landed':
         if (atPad(s.from)) return { ok: true, status: 'here', eta: null };
         if (this.hooks.aboard?.()) return { ok: false, code: 'occupied' };
-        this.startReturn(now, s.from, s.padYaw);
+        if (s.recalled) return { ok: true, status: 'already-coming', eta: this.touchdown(now) };
+        // Lifts off once the rotors are up to speed, as when it leaves.
+        this.set({ ...s, until: Math.min(s.until, now + DRONE_TIMING.spinUpMs), bearing: this.inboundBearing(), recalled: true });
         return { ok: true, status: 'coming', eta: this.touchdown(now) };
       case 'away':
         this.startApproach(now);
@@ -488,6 +492,8 @@ export class DroneScheduler {
     const s = this.state;
     if (s.phase === 'descend') return s.until;
     if (s.phase === 'hold') return Math.max(now, s.t0 + DRONE_TIMING.holdSettleMs) + DRONE_TIMING.descendMs;
+    // Recalled and spinning up: lift-off, the flight to the hover point, then down.
+    if (s.phase === 'landed') return s.until + routeMs(this.returnRoute(s.from, s.bearing)) + DRONE_TIMING.descendMs;
     // Approach or return: to the hover point, then down.
     return s.until + DRONE_TIMING.descendMs;
   }
@@ -504,10 +510,13 @@ export class DroneScheduler {
     return climbOutRoute(from, this.hooks.clearPath ?? (() => true));
   }
 
+  private returnRoute(position: Vec3, bearing: number): Vec3[] {
+    return [...this.climbOut(position), droneHoverPoint(bearing)];
+  }
+
   /** Flies home from `position`: clear of the platform and up, across to the hover point, then down as after an approach. */
-  private startReturn(now: number, position: Vec3, yaw: number) {
-    const bearing = this.inboundBearing();
-    const route = [...this.climbOut(position), droneHoverPoint(bearing)];
+  private startReturn(now: number, position: Vec3, yaw: number, bearing = this.inboundBearing()) {
+    const route = this.returnRoute(position, bearing);
     const [dx, dz] = bearingVector(bearing);
     this.set({ phase: 'return', t0: now, until: now + routeMs(route), bearing, from: position, fromYaw: yaw, padYaw: yawFacing(-dx, -dz), route });
   }
@@ -580,6 +589,7 @@ export class DroneScheduler {
         if (now >= s.until) {
           // Never leaves with someone aboard: try again a little later.
           if (this.hooks.aboard?.()) this.set({ ...s, until: now + 30_000 });
+          else if (s.recalled) this.startReturn(now, s.from, s.padYaw, s.bearing);
           else this.startDepart(now);
         }
         break;

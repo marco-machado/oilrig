@@ -274,16 +274,74 @@ describe('calling the drone home', () => {
     aboard = false;
     const r = s.recall(t0 + 2000);
     expect(r).toMatchObject({ ok: true, status: 'coming' });
+    fly(s, t0 + 2000, DRONE_TIMING.spinUpMs + 1000);
     // The same way home as a drone its pilot let go of in the air: up clear of the platform first.
     expect(s.state.phase).toBe('return');
     expect(s.state.route![1][1]).toBeGreaterThanOrEqual(DRONE_SAFE_Y);
-    landedAsPromised(untilLanded(s, t0 + 2000), etaOf(r));
+    landedAsPromised(untilLanded(s, t0 + 3000 + DRONE_TIMING.spinUpMs), etaOf(r));
 
     const flown = new DroneScheduler({ ...opts, startLanded: true }, t0);
     flown.takeControl(t0);
     const piloted = structuredClone(flown.state);
     expect(flown.recall(t0 + 1000)).toEqual({ ok: false, code: 'piloted' });
     expect(flown.state).toEqual(piloted);
+  });
+
+  it('parked elsewhere, it spins its rotors up where it stands and lifts off only at full speed', () => {
+    const t0 = 12_000_000;
+    const s = parkedOnTerrace(t0);
+    const parked = s.pose(t0).position;
+    const called = t0 + 10_000; // long after its rotors stopped
+    let r: DroneRecall | null = null;
+    let again: DroneRecall | null = null;
+    let lastRotor = s.pose(t0).rotor;
+    let maxRotorStep = 0;
+    let rose: { at: number; rotor: number } | null = null;
+    for (let now = t0; now <= called + DRONE_TIMING.spinUpMs + 5000; now += STEP) {
+      if (now === called) r = s.recall(now);
+      if (now === called + DRONE_TIMING.spinUpMs / 2) again = s.recall(now);
+      s.update(now);
+      const p = s.pose(now);
+      maxRotorStep = Math.max(maxRotorStep, Math.abs(p.rotor - lastRotor));
+      lastRotor = p.rotor;
+      if (!rose && p.position[1] > parked[1] + 1e-6) rose = { at: now, rotor: p.rotor };
+      if (!rose) expect(p.position).toEqual(parked); // on the ground where it was
+    }
+    expect(r).toMatchObject({ ok: true, status: 'coming' });
+    // A second call while it spins up changes nothing and promises the same landing.
+    expect(again).toEqual({ ok: true, status: 'already-coming', eta: etaOf(r!) });
+    // Up off the ground after the spin-up, not before, and at flying speed.
+    expect(rose!.at).toBeGreaterThanOrEqual(called + DRONE_TIMING.spinUpMs);
+    expect(rose!.rotor).toBeGreaterThan(0.99);
+    // A smooth ramp over the 6 s spin-up changes by at most 1.5 x 100/6000 = 0.025 a tick; going from still to full at once is 1.
+    expect(maxRotorStep).toBeLessThan(0.05);
+    landedAsPromised(untilLanded(s, called + DRONE_TIMING.spinUpMs + 5000 + STEP), etaOf(r!));
+  });
+
+  it('a pilot who takes the controls while it spins up for home cancels the call', () => {
+    const t0 = 13_000_000;
+    const s = parkedOnTerrace(t0);
+    const parked = s.pose(t0).position;
+    expect(s.recall(t0 + 10_000)).toMatchObject({ ok: true, status: 'coming' });
+    expect(s.takeControl(t0 + 12_000)).toBe(true);
+    expect(s.state.recalled).toBeUndefined();
+    s.release(t0 + 13_000, parked, 1, true);
+    // Set down again where it was, it stays there past the time it would have lifted off for home.
+    expect(fly(s, t0 + 13_000, DRONE_TIMING.spinUpMs + 10_000)).toEqual(['landed']);
+    expect(s.pose(t0 + 13_000 + DRONE_TIMING.spinUpMs + 10_000).position).toEqual(parked);
+  });
+
+  it('someone who climbs in while it spins up for home keeps it there; it flies home once they climb out', () => {
+    const t0 = 14_000_000;
+    let aboard = false;
+    const s = parkedOnTerrace(t0, { aboard: () => aboard });
+    const r = s.recall(t0 + 10_000);
+    expect(r).toMatchObject({ ok: true, status: 'coming' });
+    aboard = true;
+    expect(fly(s, t0 + 10_000, DRONE_TIMING.spinUpMs + 10_000)).toEqual(['landed']);
+    aboard = false;
+    expect(fly(s, t0 + 20_000 + DRONE_TIMING.spinUpMs, 40_000)).toEqual(['landed', 'return']);
+    expect(untilLanded(s, t0 + 60_000 + DRONE_TIMING.spinUpMs).where).toEqual([...PAD]);
   });
 });
 

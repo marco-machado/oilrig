@@ -297,6 +297,23 @@
   font-size: 12.5px;
 }
 
+/* A private line: only its sender and the one it is for see it. */
+.oh-chat__line--private {
+  background: rgba(6, 30, 37, 0.66);
+  color: var(--oh-sea);
+  box-shadow: inset 2px 0 0 var(--oh-sea);
+}
+
+.oh-chat__private {
+  margin-right: 7px;
+  font: 600 9.5px/1 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  vertical-align: 1px;
+  color: var(--oh-sea);
+  opacity: 0.75;
+}
+
 .oh-chat__line.is-faded {
   opacity: 0;
   transform: translateX(-12px);
@@ -345,6 +362,21 @@
 .oh-chatbox__hint .oh-kbd {
   height: 19px;
   font-size: 10px;
+}
+
+/* How to whisper, while the box is empty: there it does not crowd what is typed. */
+.oh-chatbox__hint .oh-chatbox__whisper {
+  display: none;
+}
+
+.oh-chatbox .oh-input:placeholder-shown + .oh-chatbox__hint .oh-chatbox__whisper {
+  display: inline-flex;
+}
+
+@media (max-width: 520px) {
+  .oh-chatbox .oh-input:placeholder-shown + .oh-chatbox__hint .oh-chatbox__whisper {
+    display: none;
+  }
 }
 
 /* Right column under the presence pill: who's aboard (Tab) and the performance readout (F3). */
@@ -1668,6 +1700,14 @@
 
 .bubble.is-leaving {
   animation: oh-bubble-out 240ms var(--ease-in) forwards;
+}
+
+/* A private line to this browser's player: no one else sees it. */
+.bubble.is-private {
+  background: rgba(222, 247, 250, 0.95);
+  box-shadow:
+    inset 0 0 0 1.5px var(--oh-sea),
+    0 6px 16px -6px rgba(0, 0, 0, 0.45);
 }
 
 @keyframes oh-bubble-in {

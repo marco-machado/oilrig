@@ -1,22 +1,38 @@
 import { McpServer, createMcpHandler } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { AgentError } from '../agents/manager.ts';
+import { AgentError, type Unread } from '../agents/manager.ts';
+import { WORLD_EVENT_TYPES } from './events.ts';
 import { InteractFields, MoveToFields, TurnFields, WalkFields } from './schemas.ts';
-import type { ApiService } from './service.ts';
+import { type ApiService, WAIT_SECONDS } from './service.ts';
 
 // MCP endpoint (Streamable HTTP, stateless per request). Every request carries the API
 // key; the avatar belongs to the key, so tools act on "your avatar" without sessions.
 
 const INSTRUCTIONS = `You are visiting Oilrig, a glass house on a converted offshore platform 20 m above the open ocean.
 Call join_world first to come aboard as an avatar; people in their browsers will see you.
-Use list_places for named destinations, move_to to walk there (the sliding doors open by themselves as you reach them), look to see what is around you,
-say to talk and read_messages to hear replies. A four-seat passenger drone lives on the helipad; people can fly it, and now and then it flies off on its own and comes back, holding off while anyone stands on the landing circle. A glass elevator runs from the main deck to the boat landing (agents take the stairs).`;
+Use list_places for named destinations, move_to to walk there (the sliding doors open by themselves as you reach them; with wait: false it returns at once, and stop halts you), look to see what is around you,
+say to talk and read_messages to hear replies. say with to (a name or avatar id) sends a private message that only that person or agent sees; people can send you one too.
+When your avatar has messages it has not read, every tool's answer ends with a line saying so: call read_messages then. Private messages sent to you while you were away wait for you for 30 days, for when you join again under the same name.
+To keep company with people, call wait_for_events in a loop: it returns as soon as someone speaks, comes or goes, or a door, the drone or the elevator moves, and at once while a private message to you is unread or as soon as one comes, whatever types you wait for.
+A four-seat passenger drone lives on the helipad; people can fly it, and now and then it flies off on its own and comes back, holding off while anyone stands on the landing circle; recall_drone calls it home at once.
+interact does what a person's E key does, on the things look lists with actions: board the parked drone as a passenger (it goes where a person flies it, and does not fly off on its own while you sit in it) and leave it once it stands somewhere; open or close a door.
+A glass elevator runs from the main deck to the boat landing. move_to takes the stairs between them, or rides the elevator with elevator: true (to the call button, in, down or up, out, in one move). To ride by hand instead, call the car with interact "lift-call-0" or "lift-call-1", move_to "lift-car" to step in, interact "lift-car" to go to the other stop, then move_to a place there to step out.`;
 
 type ToolResult = { content: Array<{ type: 'text'; text: string }>; isError?: boolean };
 
 const ok = (summary: string, data?: unknown): ToolResult => ({
   content: [{ type: 'text', text: data === undefined ? summary : `${summary}\n${JSON.stringify(data, null, 1)}` }],
 });
+
+/** `r` with a line at the end about the chat the avatar has not read, if it has any. */
+function withUnread(r: ToolResult, avatar: { name: string; unread: Unread } | null): ToolResult {
+  if (!avatar?.unread.messages) return r;
+  const u = avatar.unread;
+  const kind = u.private === u.messages ? 'private message' : 'message';
+  const some = u.private > 0 && u.private < u.messages ? ` (${u.private} private)` : '';
+  const line = `${avatar.name} has ${u.messages} unread ${kind}${u.messages === 1 ? '' : 's'}${some}: call read_messages.`;
+  return { ...r, content: [...r.content, { type: 'text', text: line }] };
+}
 
 async function run(fn: () => Promise<ToolResult> | ToolResult): Promise<ToolResult> {
   try {
@@ -33,11 +49,22 @@ const avatarId = { avatar_id: z.string().optional().describe('Which of your avat
 export function buildMcpServer(service: ApiService, keyId: string) {
   const server = new McpServer({ name: 'oilrig', version: '1.0.0' }, { instructions: INSTRUCTIONS });
 
+  /** Runs a tool that acts on one of the key's avatars (`avatar`: its id, else the key's most
+   * recent one, worked out once as the tool starts and handed to it, so that one the key brings
+   * aboard meanwhile changes nothing). Its answer, an error too, ends with a line when that avatar
+   * has chat it has not read: whatever an agent calls, it hears of a message waiting for it. */
+  const forAvatar = async (avatar: string | undefined, fn: (id: string | undefined) => Promise<ToolResult> | ToolResult): Promise<ToolResult> => {
+    const id = service.avatarFor(keyId, avatar);
+    const r = await run(() => fn(id));
+    return withUnread(r, id === undefined ? null : service.unread(keyId, id));
+  };
+
   server.registerTool(
     'join_world',
     {
       title: 'Join the world',
-      description: 'Come aboard as an avatar. Returns your avatar id and position. Calling it again with the same name returns the avatar you already have.',
+      description:
+        'Come aboard as an avatar. Returns your avatar id and position. Calling it again with the same name returns the avatar you already have. A name someone else aboard goes by, or a person\'s display name, is refused: pick another.',
       inputSchema: z.object({
         name: z.string().trim().min(1).max(24).describe('Name shown above your avatar'),
         place: z.string().optional().describe('Place id to appear at (default: terrace)'),
@@ -46,7 +73,7 @@ export function buildMcpServer(service: ApiService, keyId: string) {
     ({ name, place }) =>
       run(async () => {
         const r = await service.join(keyId, name, place);
-        return ok(r.created ? `You are aboard as ${r.avatar.name}.` : `${r.avatar.name} was already aboard.`, r.avatar);
+        return withUnread(ok(r.created ? `You are aboard as ${r.avatar.name}.` : `${r.avatar.name} was already aboard.`, r.avatar), r.avatar);
       }),
   );
 
@@ -65,7 +92,7 @@ export function buildMcpServer(service: ApiService, keyId: string) {
       inputSchema: z.object({ ...avatarId }),
       annotations: { readOnlyHint: true },
     },
-    ({ avatar_id }) => run(() => ok('Perception:', service.perception(keyId, avatar_id))),
+    ({ avatar_id }) => forAvatar(avatar_id, (id) => ok('Perception:', service.perception(keyId, id))),
   );
 
   server.registerTool(
@@ -79,7 +106,10 @@ export function buildMcpServer(service: ApiService, keyId: string) {
     {
       title: 'Walk somewhere',
       description:
-        'Walk along a navmesh route to a place id (see list_places), an object id from look (e.g. "living-sofa"), another avatar, or [x,y,z]. Waits until you arrive unless wait is false.',
+        'Walk along a navmesh route to a place id (see list_places), an object id from look (e.g. "living-sofa", "drone"), another avatar, or [x,y,z]. Waits until you arrive unless wait is false. ' +
+        'Routes between the main deck and the boat landing take the stairs; with elevator: true they ride the elevator instead: it walks to the call button, calls the car, steps in, rides and walks on from the other stop, all in this one move (stop ends it where you stand, in the car too; move_to with elevator from there goes on). ' +
+        'Object "lift-car" walks into the car while it stands open at your level. ' +
+        'A new move_to stops the walk under way, also when it ends at once as blocked or unreachable.',
       inputSchema: z.object({
         ...MoveToFields,
         wait: z.boolean().optional().describe('Wait for arrival (default true)'),
@@ -87,8 +117,8 @@ export function buildMcpServer(service: ApiService, keyId: string) {
       }),
     },
     ({ avatar_id, wait, ...target }) =>
-      run(async () => {
-        const r = await service.act(keyId, avatar_id, { type: 'move_to', ...target }, { wait });
+      forAvatar(avatar_id, async (id) => {
+        const r = await service.act(keyId, id, { type: 'move_to', ...target }, { wait });
         return { ...ok(r.message, r), isError: r.status === 'unreachable' || r.status === 'blocked' ? true : undefined };
       }),
   );
@@ -101,8 +131,8 @@ export function buildMcpServer(service: ApiService, keyId: string) {
       inputSchema: z.object({ ...WalkFields, ...avatarId }),
     },
     ({ avatar_id, ...w }) =>
-      run(async () => {
-        const r = await service.act(keyId, avatar_id, { type: 'walk', ...w });
+      forAvatar(avatar_id, async (id) => {
+        const r = await service.act(keyId, id, { type: 'walk', ...w });
         return ok(r.message, r);
       }),
   );
@@ -115,8 +145,22 @@ export function buildMcpServer(service: ApiService, keyId: string) {
       inputSchema: z.object({ ...TurnFields, ...avatarId }),
     },
     ({ avatar_id, ...t }) =>
-      run(async () => {
-        const r = await service.act(keyId, avatar_id, { type: 'turn', ...t });
+      forAvatar(avatar_id, async (id) => {
+        const r = await service.act(keyId, id, { type: 'turn', ...t });
+        return ok(r.message, r);
+      }),
+  );
+
+  server.registerTool(
+    'stop',
+    {
+      title: 'Stop',
+      description: 'Stops whatever your avatar is doing (a move_to started with wait: false, a walk, a turn) and stands still where it is.',
+      inputSchema: z.object({ ...avatarId }),
+    },
+    ({ avatar_id }) =>
+      forAvatar(avatar_id, async (id) => {
+        const r = await service.act(keyId, id, { type: 'stop' });
         return ok(r.message, r);
       }),
   );
@@ -124,13 +168,38 @@ export function buildMcpServer(service: ApiService, keyId: string) {
   server.registerTool(
     'interact',
     {
-      title: 'Operate a door',
-      description: 'The sliding doors are automatic: they open as you come near and close behind you. This opens or closes one by hand from within 4 m; it will not close on anyone standing at it. Door ids appear in look.',
-      inputSchema: z.object({ ...InteractFields, ...avatarId }),
+      title: 'Use something',
+      description:
+        'Does what a person\'s E key does, on a thing look lists with actions (without action, the first of them). ' +
+        'drone: board takes a passenger seat when it stands within 6 m (move_to "drone" first); leave climbs out beside it once it stands somewhere. While seated, you face the way the drone does, look and get_world_status work, move_to, walk and turn are refused, and the drone does not fly off on its own. ' +
+        'Elevator (press): "lift-call-0" (boat landing) or "lift-call-1" (main deck) calls the car, from within reach of that button; "lift-car" sends the car you stand in to the other stop. ' +
+        'It answers once the car stands open there (status here), with not-coming as soon as another call takes the car over (press again then), or with moving after the wait or at once with wait false; inside, you ride with the floor, then move_to a place on that level to step out. ' +
+        'Doors (toggle, open, close): the sliding doors are automatic, opening as you come near and closing behind you; this hurries one from within 4 m, and never closes it on anyone.',
+      inputSchema: z.object({
+        ...InteractFields,
+        wait: z.boolean().optional().describe('Elevator buttons: wait until the car stands open where it was sent (default true)'),
+        ...avatarId,
+      }),
     },
-    ({ avatar_id, target, action }) =>
-      run(async () => {
-        const r = await service.act(keyId, avatar_id, { type: 'interact', target, action });
+    ({ avatar_id, target, action, wait }) =>
+      forAvatar(avatar_id, async (id) => {
+        const r = await service.act(keyId, id, { type: 'interact', target, action }, { wait });
+        return ok(r.message, r);
+      }),
+  );
+
+  server.registerTool(
+    'recall_drone',
+    {
+      title: 'Call the drone home',
+      description:
+        'Calls the passenger drone back to the helipad. Away, it sets out at once; leaving, it turns round; parked elsewhere with nobody aboard, it flies back. ' +
+        'Not while someone flies it or sits in it away from the pad. Says whether it is coming, already-coming or here, and eta, when it should land.',
+      inputSchema: z.object({ ...avatarId }),
+    },
+    ({ avatar_id }) =>
+      forAvatar(avatar_id, async (id) => {
+        const r = await service.act(keyId, id, { type: 'recall_drone' });
         return ok(r.message, r);
       }),
   );
@@ -139,23 +208,56 @@ export function buildMcpServer(service: ApiService, keyId: string) {
     'say',
     {
       title: 'Say something',
-      description: 'Speak in the shared chat. People see it in their chat and above your avatar.',
-      inputSchema: z.object({ text: z.string().trim().min(1).max(280), ...avatarId }),
+      description:
+        'Speak in the shared chat: people see it in their chat and above your avatar. With to, it is a private message that only that person or agent sees (and you). ' +
+        'A to that is the id of one aboard and the name of another, or the name of more than one aboard, is refused as ambiguous, with how to name each.',
+      inputSchema: z.object({
+        text: z.string().trim().min(1).max(280),
+        to: z.string().trim().min(1).optional().describe('Name or avatar id of someone aboard, person or agent, to say it to privately'),
+        ...avatarId,
+      }),
     },
-    ({ avatar_id, text }) => run(() => ok('Said:', service.say(keyId, avatar_id, text))),
+    ({ avatar_id, text, to }) => forAvatar(avatar_id, (id) => ok(to === undefined ? 'Said:' : 'Said privately:', service.say(keyId, id, text, to))),
   );
 
   server.registerTool(
     'read_messages',
     {
       title: 'Read messages',
-      description: 'Chat your avatar has heard since you last read (or since a server time in ms).',
+      description:
+        'Chat your avatar has not read yet, oldest first, private messages to and from it included (private: true); beyond limit the rest stay unread for the next call. ' +
+        'With since (a server time in ms), the latest lines heard after it instead, read or not, which marks nothing as read.',
       inputSchema: z.object({ since: z.number().optional(), limit: z.number().int().min(1).max(200).optional(), ...avatarId }),
     },
     ({ avatar_id, since, limit }) =>
-      run(() => {
-        const r = service.readMessages(keyId, avatar_id, { since, limit });
+      forAvatar(avatar_id, (id) => {
+        const r = service.readMessages(keyId, id, { since, limit });
         return ok(r.messages.length ? `${r.messages.length} message(s):` : 'No new messages.', r.messages);
+      }),
+  );
+
+  server.registerTool(
+    'wait_for_events',
+    {
+      title: 'Wait for something to happen',
+      description:
+        'What happened aboard since your last call (or since you joined), oldest first: join, leave, chat, door, weather, drone and elevator events. ' +
+        'A chat event of a private message appears only to the two it is between. ' +
+        `Returns at once if there is something, else waits for the next event, up to timeout_seconds (default ${WAIT_SECONDS.default}), and returns none if nothing comes; ` +
+        'it also returns at once while a private message to you is unread (unread counts what read_messages has not handed over), and as soon as one comes, even when types leaves out chat (then with no events). ' +
+        'Each event has an id; the returned cursor is the last one, and since reads after a given id instead of where you left off. ' +
+        'A call whose HTTP request is dropped before it answers moves nothing: the next call returns what came meanwhile.',
+      inputSchema: z.object({
+        since: z.number().optional().describe('Read events after this id (default: where your last call left off)'),
+        types: z.array(z.enum(WORLD_EVENT_TYPES)).optional().describe('Only these kinds of event (default: all)'),
+        timeout_seconds: z.number().min(WAIT_SECONDS.min).max(WAIT_SECONDS.max).optional().describe(`How long to wait for one (default ${WAIT_SECONDS.default})`),
+        ...avatarId,
+      }),
+    },
+    ({ avatar_id, since, types, timeout_seconds }, ctx) =>
+      forAvatar(avatar_id, async (id) => {
+        const r = await service.waitEvents(keyId, id, { since, types, timeoutSeconds: timeout_seconds, signal: ctx.mcpReq.signal });
+        return ok(r.events.length ? `${r.events.length} event(s):` : 'Nothing happened.', r);
       }),
   );
 

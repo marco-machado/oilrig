@@ -79,6 +79,7 @@ import {
   altitudeOf,
   droneClearPath,
   dronePose,
+  exitSpots,
   lerpAngle,
   padOccupied,
 } from '@oilrig/shared';
@@ -1840,7 +1841,7 @@ export class DroneSeat {
       g.net.send({ type: 'board' });
       return;
     }
-    const seat = g.localCrew.board(LOCAL_ID);
+    const seat = g.localCrew.board(LOCAL_ID, { pilot: true });
     if (seat === 0) g.localDrone.takeControl(Date.now());
     this.set(g.localDrone.state, [...g.localCrew.seats], false);
   }
@@ -1849,22 +1850,8 @@ export class DroneSeat {
   private exitSpot(pose: DronePose): Vec3 | null {
     const g = this.g;
     const { sw } = g.stage;
-    const seat = DIMS.DRONE.seats[this.mine ?? 0];
-    const side = seat[0] < 0 ? -1 : 1;
-    const cands: Array<[number, number]> = [
-      [side * 2.1, seat[2]],
-      [-side * 2.1, seat[2]],
-      [0, 3.4],
-      [0, -3.7],
-      [side * 2.1, 1.8],
-      [-side * 2.1, -1.8],
-    ];
-    const c = Math.cos(pose.yaw);
-    const s = Math.sin(pose.yaw);
     const capsule = new sw.R.Capsule((PLAYER.height - 2 * PLAYER.radius) / 2, PLAYER.radius);
-    for (const [x, z] of cands) {
-      const wx = pose.position[0] + x * c + z * s;
-      const wz = pose.position[2] - x * s + z * c;
+    for (const [wx, , wz] of exitSpots(pose, this.mine ?? 0)) {
       const ground = g.ground([wx, pose.position[1] + 1.6, wz], 3.5);
       if (ground === null || Math.abs(ground - pose.position[1]) > 1.5) continue;
       const center = { x: wx, y: ground + PLAYER.height / 2 + 0.06, z: wz };

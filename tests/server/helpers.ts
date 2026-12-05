@@ -68,17 +68,17 @@ export interface Member {
   password: string;
 }
 
-/** Signs up a new account (the test project sets ALLOW_SIGNUPS=true). */
-export async function member(displayName: string, password = 'correct horse battery'): Promise<Member> {
+/** Signs up a new account (the test project sets ALLOW_SIGNUPS=true), on the file's server unless told otherwise. */
+export async function member(displayName: string, password = 'correct horse battery', to: RunningServer = server): Promise<Member> {
   const username = uniqueName(displayName.replace(/[^a-z0-9]/gi, '') || 'user');
-  const res = await request('/auth/signup', { method: 'POST', json: { username, displayName: `${displayName} ${username.slice(-4)}`, password } });
+  const res = await request('/auth/signup', { server: to, method: 'POST', json: { username, displayName: `${displayName} ${username.slice(-4)}`, password } });
   if (res.status !== 201) throw new Error(`sign-up failed: ${res.status} ${await res.text()}`);
   const { user } = (await res.json()) as { user: Account };
   return { account: user, cookie: cookieFrom(res), username, password };
 }
 
-export async function createKey(m: Member, name = 'tests') {
-  const res = await request('/auth/keys', { method: 'POST', cookie: m.cookie, json: { name } });
+export async function createKey(m: Member, name = 'tests', to: RunningServer = server) {
+  const res = await request('/auth/keys', { server: to, method: 'POST', cookie: m.cookie, json: { name } });
   if (res.status !== 201) throw new Error(`key creation failed: ${res.status} ${await res.text()}`);
   return (await res.json()) as { key: string; info: { id: string } };
 }

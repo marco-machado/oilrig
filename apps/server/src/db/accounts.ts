@@ -37,16 +37,19 @@ const BAD_CREDENTIALS = { ok: false, code: 'bad-credentials', message: 'Wrong us
 const account = (r: UserRow): Account => ({ id: r.user_id, username: r.username, displayName: r.display_name, color: colorFor(r.user_id) });
 
 /** Accounts: usernames and display names (both unique), password hashes, the sign-in throttle
- * and sessions.
+ * and sessions. A display name is also refused while an agent aboard goes by it.
  *
  * Hashing is asynchronous and requests interleave, so each method does its hashing first and
  * then reads the rows again and writes without awaiting in between: what it decides on is what
  * is in the database at that moment. */
 export class Accounts {
   private readonly db: Database;
+  /** Whether someone aboard other than `exceptId` goes by `name`. Synchronous, so it is asked in the same turn as the write. */
+  private readonly nameAboard: (name: string, exceptId?: string) => boolean;
 
-  constructor(db: Database) {
+  constructor(db: Database, nameAboard: (name: string, exceptId?: string) => boolean = () => false) {
     this.db = db;
+    this.nameAboard = nameAboard;
     db.exec(`
       CREATE TABLE IF NOT EXISTS users (
         user_id TEXT PRIMARY KEY,
@@ -75,7 +78,7 @@ export class Accounts {
 
   private taken(username: string, displayName: string) {
     if (this.lookup(username)) return USERNAME_TAKEN;
-    if (this.isDisplayName(displayName)) return NAME_TAKEN;
+    if (this.isDisplayName(displayName) || this.nameAboard(displayName)) return NAME_TAKEN;
     return null;
   }
 
@@ -117,7 +120,8 @@ export class Accounts {
   rename(userId: string, displayName: string): Rename {
     const key = displayKey(displayName);
     const owner = this.db.get<{ user_id: string }>('SELECT user_id FROM users WHERE display_key = ?', key);
-    if (owner && owner.user_id !== userId) return NAME_TAKEN;
+    // Their own player aboard does not count: they may change the case or spacing of their name.
+    if ((owner && owner.user_id !== userId) || this.nameAboard(displayName, userId)) return NAME_TAKEN;
     const changed = this.db.run('UPDATE users SET display_name = ?, display_key = ? WHERE user_id = ?', displayName, key, userId);
     return changed > 0 ? { ok: true, account: account(this.row(userId)!) } : { ok: false, code: 'unknown-user', message: 'No such account.' };
   }

@@ -17,13 +17,19 @@ export const DisplayName = z
   .transform((s) => s.normalize('NFC').replace(/\s+/gu, ' ').trim())
   .refine((s) => !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(s), 'Display names cannot contain control characters.')
   .refine((s) => displayKey(s).length > 0, 'Pick a display name.')
-  .refine((s) => [...s].length <= NET.nameMaxLength, `Display names are at most ${NET.nameMaxLength} characters.`);
+  .refine((s) => clipName(s) === s, `Display names are at most ${NET.nameMaxLength} characters.`);
 
 export const Password = z.string().min(8, 'Passwords are at least 8 characters.').max(256, 'Passwords are at most 256 characters.');
 
 /** What makes two display names "the same": case, compatibility forms, invisible characters and spacing are ignored. */
 export function displayKey(name: string) {
   return name.normalize('NFKC').toLowerCase().replace(/[\p{Cf}\s]+/gu, '');
+}
+
+/** `name` cut to the length a display name may have, counted in characters (code points) as
+ * DisplayName counts it: a valid name is shown whole, and a cut never leaves half of one. */
+export function clipName(name: string) {
+  return [...name].slice(0, NET.nameMaxLength).join('');
 }
 
 export const SignUpRequest = z.object({ username: Username, displayName: DisplayName, password: Password });

@@ -5,14 +5,15 @@ import { WEATHER_KINDS } from '../sim/weather.ts';
 const finite = z.number().finite();
 const vec3 = z.tuple([finite, finite, finite]).readonly();
 
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 // ---------- client -> server ----------
 
-/** First message on a socket. Who it is comes from the sign-in cookie, not from here. */
+/** First message on a socket. Who it is comes from the sign-in cookie, not from here. Any
+ * version parses, so that a page from another one can be told to reload. */
 export const HelloMsg = z.object({
   type: z.literal('hello'),
-  version: z.literal(PROTOCOL_VERSION),
+  version: z.number().int(),
   /** This client can hold unchanged players between sparse snapshots. */
   sparsePoses: z.literal(true).optional(),
 });
@@ -30,6 +31,8 @@ export const PoseMsg = z.object({
 export const ChatMsg = z.object({
   type: z.literal('chat'),
   text: z.string().trim().min(1).max(NET.chatMaxLength),
+  /** A private line: the player id of the one person or agent aboard it is for. */
+  to: z.string().max(64).optional(),
 });
 
 export const DoorMsg = z.object({
@@ -133,6 +136,7 @@ export const DroneStateSchema = z.object({
   fromYaw: finite,
   padYaw: finite,
   route: z.array(vec3).optional(),
+  recalled: z.literal(true).optional(),
 });
 
 /** Who sits in which drone seat (seat 0 is the pilot's). */
@@ -142,7 +146,15 @@ export const ElevatorStateSchema = z.object({ from: z.number().int(), to: z.numb
 
 export const WeatherModeSchema = z.enum(['auto', ...(WEATHER_KINDS as [string, ...string[]])]);
 
-export const ChatEntry = z.object({ id: z.string(), from: z.string(), name: z.string(), text: z.string(), t: finite });
+export const ChatEntry = z.object({
+  id: z.string(),
+  from: z.string(),
+  name: z.string(),
+  text: z.string(),
+  t: finite,
+  /** Who a private line is for (their name when it was said); a line without it is for everyone. */
+  to: z.object({ id: z.string(), name: z.string() }).optional(),
+});
 export type ChatEntry = z.infer<typeof ChatEntry>;
 
 export const WelcomeMsg = z.object({

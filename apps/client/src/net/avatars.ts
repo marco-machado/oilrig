@@ -169,10 +169,12 @@ export class Avatars {
     for (const a of this.avatars.values()) a.buffer.hold(t);
   }
 
-  say(id: string, text: string) {
+  /** `privately`: a private line to this browser's player, which the bubble marks as such. */
+  say(id: string, text: string, privately = false) {
     const a = this.avatars.get(id);
     if (!a) return;
     a.bubble.textContent = text;
+    a.bubble.classList.toggle('is-private', privately);
     // Pop in again for each new message, even over one still showing.
     a.bubble.classList.remove('is-leaving');
     a.bubble.hidden = true;

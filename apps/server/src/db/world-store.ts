@@ -3,8 +3,31 @@ import type { ApiKeyRow, KeyStore } from '../api/keys.ts';
 import type { WorldStore } from '../world/store.ts';
 import type { Database } from './database.ts';
 
-/** How many chat lines are kept (the world replays the last 50). */
+/** How many lines for everyone are kept (the world replays the last 50 each viewer may see), and
+ * as many private lines besides, not counting the unread ones. */
 const CHAT_KEEP = 1000;
+/** How long an unread private line is kept beyond that: an agent whose key was revoked never comes back for it. */
+const UNREAD_KEEP_MS = 30 * 24 * 3600_000;
+
+/** Columns the chat table gained after it was first made: an older database gets them when it is opened. */
+const CHAT_ADDED = {
+  /** Who a private line is for; null for everyone. */
+  to_id: 'TEXT',
+  to_name: 'TEXT',
+  /** 1: a private line to an agent that its read_messages has not handed over yet. */
+  unread: 'INTEGER NOT NULL DEFAULT 0',
+};
+
+const CHAT_SELECT = 'SELECT id, player_id AS "from", name, text, t, to_id AS toId, to_name AS toName FROM chat';
+type ChatRow = Omit<ChatEntry, 'to'> & { toId: string | null; toName: string | null };
+const chatEntry = (r: ChatRow): ChatEntry => ({
+  id: r.id,
+  from: r.from,
+  name: r.name,
+  text: r.text,
+  t: r.t,
+  ...(r.toId === null ? {} : { to: { id: r.toId, name: r.toName ?? '' } }),
+});
 
 const KEY_COLUMNS =
   'id, owner_id AS ownerId, name, prefix, rate_per_minute AS ratePerMinute, created, last_used AS lastUsed, revoked';
@@ -39,18 +62,65 @@ export class SqlWorldStore implements WorldStore, KeyStore {
       );
       CREATE INDEX IF NOT EXISTS api_keys_owner ON api_keys (owner_id);
     `);
+    const has = new Set(db.all<{ name: string }>('PRAGMA table_info(chat)').map((c) => c.name));
+    for (const [column, type] of Object.entries(CHAT_ADDED)) {
+      if (!has.has(column)) db.exec(`ALTER TABLE chat ADD COLUMN ${column} ${type}`);
+    }
+    db.exec('CREATE INDEX IF NOT EXISTS chat_unread ON chat (to_id) WHERE unread = 1');
+    // markChatRead finds each line by id: without this it scanned every unread line, each time.
+    db.exec('CREATE INDEX IF NOT EXISTS chat_unread_id ON chat (id) WHERE unread = 1');
   }
 
   // ---------- chat ----------
 
-  addChat(e: ChatEntry) {
-    this.db.run('INSERT INTO chat (id, player_id, name, text, t) VALUES (?, ?, ?, ?, ?)', e.id, e.from, e.name, e.text, e.t);
-    if (++this.chatWrites % 100 === 0) this.db.run('DELETE FROM chat WHERE seq <= (SELECT MAX(seq) FROM chat) - ?', CHAT_KEEP);
+  addChat(e: ChatEntry, unread: boolean) {
+    this.db.run(
+      'INSERT INTO chat (id, player_id, name, text, t, to_id, to_name, unread) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      e.id,
+      e.from,
+      e.name,
+      e.text,
+      e.t,
+      e.to?.id ?? null,
+      e.to?.name ?? null,
+      unread ? 1 : 0,
+    );
+    // Old lines go, but not a private line its agent has not read yet, until it is 30 days old
+    // (the line written now tells the time). Lines for everyone and private lines each keep a
+    // window of their own: private lines between two others must not push the lines for everyone
+    // out of a newcomer's history.
+    if (++this.chatWrites % 100 === 0) {
+      this.db.run('DELETE FROM chat WHERE to_id IS NULL AND seq <= (SELECT seq FROM chat WHERE to_id IS NULL ORDER BY seq DESC LIMIT 1 OFFSET ?)', CHAT_KEEP);
+      this.db.run(
+        'DELETE FROM chat WHERE to_id IS NOT NULL AND (unread = 0 OR t < ?) AND seq <= (SELECT seq FROM chat WHERE to_id IS NOT NULL ORDER BY seq DESC LIMIT 1 OFFSET ?)',
+        e.t - UNREAD_KEEP_MS,
+        CHAT_KEEP,
+      );
+    }
   }
 
-  recentChat(limit: number): ChatEntry[] {
-    const rows = this.db.all<ChatEntry>('SELECT id, player_id AS "from", name, text, t FROM chat ORDER BY seq DESC LIMIT ?', limit);
-    return rows.reverse().map((r) => ({ id: r.id, from: r.from, name: r.name, text: r.text, t: r.t }));
+  recentChat(limit: number, viewers: readonly string[]): ChatEntry[] {
+    // The rule of chatAudience and inAudience, in SQL, so the limit counts only lines the viewers may see.
+    const ids = JSON.stringify(viewers);
+    return this.db
+      .all<ChatRow>(
+        `${CHAT_SELECT} WHERE to_id IS NULL OR player_id IN (SELECT value FROM json_each(?)) OR to_id IN (SELECT value FROM json_each(?)) ORDER BY seq DESC LIMIT ?`,
+        ids,
+        ids,
+        limit,
+      )
+      .reverse()
+      .map(chatEntry);
+  }
+
+  unreadChat(playerId: string): ChatEntry[] {
+    return this.db.all<ChatRow>(`${CHAT_SELECT} WHERE to_id = ? AND unread = 1 ORDER BY seq`, playerId).map(chatEntry);
+  }
+
+  markChatRead(ids: readonly string[]) {
+    this.db.transaction(() => {
+      for (const id of ids) this.db.run('UPDATE chat SET unread = 0 WHERE id = ? AND unread = 1', id);
+    });
   }
 
   // ---------- environment ----------

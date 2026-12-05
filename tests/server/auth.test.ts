@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Player, cookieFrom, member, request, server, startTestServer, uniqueName } from './helpers.ts';
+import { Player, cookieFrom, createKey, member, request, server, startTestServer, uniqueName } from './helpers.ts';
 
 const signUp = (json: unknown, init: RequestInit = {}) => request('/auth/signup', { method: 'POST', json, ...init });
 const signIn = (username: string, password: string) => request('/auth/signin', { method: 'POST', json: { username, password } });
@@ -29,6 +29,25 @@ describe('accounts', () => {
     const clash = await signUp({ username: uniqueName('b'), displayName: `  ${a.account.displayName.toUpperCase()} `, password: 'long enough' });
     expect(clash.status).toBe(409);
     expect(((await clash.json()) as { error: { code: string } }).error.code).toBe('name-taken');
+  });
+
+  it('refuses a display name an agent aboard goes by; someone aboard may still change the case of their own', async () => {
+    const m = await member('Namer');
+    const { key } = await createKey(m);
+    const agent = `Gull ${uniqueName('g').slice(-6)}`;
+    const spawned = await request('/api/v1/avatars', { method: 'POST', json: { name: agent }, headers: { authorization: `Bearer ${key}` } });
+    expect(spawned.status).toBe(201);
+    const clash = await signUp({ username: uniqueName('c'), displayName: agent.toUpperCase(), password: 'long enough' });
+    expect(clash.status).toBe(409);
+    expect(((await clash.json()) as { error: { code: string } }).error.code).toBe('name-taken');
+    const rename = await request('/auth/me', { method: 'PATCH', cookie: m.cookie, json: { displayName: agent.toLowerCase() } });
+    expect(rename.status).toBe(409);
+    expect(((await rename.json()) as { error: { code: string } }).error.code).toBe('name-taken');
+
+    const [p] = await Player.join(m);
+    const own = await request('/auth/me', { method: 'PATCH', cookie: m.cookie, json: { displayName: m.account.displayName.toUpperCase() } });
+    expect(own.status).toBe(200);
+    p.close();
   });
 
   it('validates sign-ups', async () => {

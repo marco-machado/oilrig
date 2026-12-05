@@ -200,11 +200,17 @@ describe('world socket', () => {
     expect((await request('/auth/me', { method: 'PATCH', cookie: ref.cookie, json: { displayName: name.toLowerCase() } })).status).toBe(409);
   });
 
-  it('speaks protocol version 3 only', async () => {
+  it('tells a page from before a deploy to reload, and does not let it aboard; the current version is welcomed', async () => {
     const m = await member('Old');
     const c = await Player.connect(m.cookie);
     c.send({ type: 'hello', version: PROTOCOL_VERSION - 1, name: 'Old client' });
-    expect((await c.next('error')).code).toBe('bad-message');
+    expect(await c.next('error')).toEqual({ type: 'error', code: 'outdated', message: 'This page is out of date. Reload it to come aboard.' });
+    // Not aboard: anything else is answered as from a socket that has not said hello.
+    c.send({ type: 'ping', t: 1 });
+    await c.next('error', (e) => e.code === 'not-joined');
+    expect(c.inbox.filter((msg) => msg.type !== 'error')).toEqual([]);
+    c.send({ type: 'hello', version: PROTOCOL_VERSION });
+    expect((await c.next('welcome')).you.id).toBe(m.account.id);
     c.close();
   });
 });

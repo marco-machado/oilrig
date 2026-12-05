@@ -25,11 +25,31 @@ describe('the chat box', () => {
     expect(parse('/w scout what do you see?')).toEqual({ type: 'whisper', to: SCOUT, text: 'what do you see?' });
   });
 
-  it('takes the longest name aboard the line starts with, so names can have spaces', () => {
-    expect(parse('/w Ana Maria hello')).toEqual({ type: 'whisper', to: ANA_MARIA, text: 'hello' });
-    expect(parse('/w ana maria')).toEqual({ type: 'invalid', message: 'Write a message after Ana Maria.' });
-    // A name has to end where a word ends: "Anabel" is nobody here.
+  it('takes a name with spaces when only that name aboard starts the line', () => {
+    expect(parseChat('/w Ana Maria hello', [ME, ANA_MARIA], ME.id)).toEqual({ type: 'whisper', to: ANA_MARIA, text: 'hello' });
+    // A name has to end where a word ends: "Anabel" is nobody here, and "Ana" alone is only Ana.
     expect(parse('/w Anabel hi')).toEqual({ type: 'invalid', message: 'Nobody called Anabel is aboard.' });
+    expect(parse('/w Ana Mar is here')).toEqual({ type: 'whisper', to: ANA, text: 'Mar is here' });
+  });
+
+  it('sends nothing when the line starts with more than one name aboard, and says how to quote the one meant', () => {
+    expect(parse('/w Ana Maria left')).toEqual({ type: 'invalid', message: 'Ana and Ana Maria are both aboard: write /w "Ana" Maria left or /w "Ana Maria" left.' });
+    expect(parse('/w ana maria')).toEqual({ type: 'invalid', message: 'Ana and Ana Maria are both aboard: write /w "Ana" maria or /w "Ana Maria".' });
+  });
+
+  it('takes a name in double quotes as written, in any case', () => {
+    expect(parse('/w "Ana" Maria left')).toEqual({ type: 'whisper', to: ANA, text: 'Maria left' });
+    expect(parse('/w "ana maria" left')).toEqual({ type: 'whisper', to: ANA_MARIA, text: 'left' });
+    expect(parse('/w "Ana Maria"')).toEqual({ type: 'invalid', message: 'Write a message after Ana Maria.' });
+    expect(parse('/w "Ana Mar" is here')).toEqual({ type: 'invalid', message: 'Nobody called Ana Mar is aboard.' });
+    expect(parse('/w "Marco" hi')).toEqual({ type: 'invalid', message: 'That is you: whisper to someone else.' });
+  });
+
+  it('sends nothing to a name more than one aboard goes by, quoted or not', () => {
+    const twins = [ME, SCOUT, person('scout2', 'scout')];
+    const message = 'More than one aboard is called Scout.';
+    expect(parseChat('/w "Scout" hello', twins, ME.id)).toEqual({ type: 'invalid', message });
+    expect(parseChat('/w scout hello', twins, ME.id)).toEqual({ type: 'invalid', message });
   });
 
   it('says why, and sends nothing, for nobody of that name, no message, no name, or oneself', () => {

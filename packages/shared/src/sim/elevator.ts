@@ -71,11 +71,16 @@ const ease = (v: number) => {
   return u * u * (3 - 2 * u);
 };
 
+/** Server ms when the doors stand fully open at the end of this state: of the trip, or of a standing car's opening. */
+export function doorsOpenAt(s: ElevatorState) {
+  return s.from === s.to ? s.t0 + doorMs : s.t0 + 2 * doorMs + travelMs(s.from, s.to);
+}
+
 export function elevatorPose(s: ElevatorState, now: number): ElevatorPose {
   const e = now - s.t0;
   if (s.from === s.to) {
     const doors = ease(e / doorMs);
-    return { y: stops[s.to], vy: 0, doors, phase: e < doorMs ? 'opening' : 'open', stop: s.to, openSince: s.t0 + doorMs };
+    return { y: stops[s.to], vy: 0, doors, phase: e < doorMs ? 'opening' : 'open', stop: s.to, openSince: doorsOpenAt(s) };
   }
   if (e < doorMs) return { y: stops[s.from], vy: 0, doors: 1 - ease(e / doorMs), phase: 'closing', stop: s.from, openSince: 0 };
   const tt = travelMs(s.from, s.to);
@@ -85,7 +90,7 @@ export function elevatorPose(s: ElevatorState, now: number): ElevatorPose {
     return { y: stops[s.from] + dir * r.x, vy: dir * r.v, doors: 0, phase: 'travel', stop: null, openSince: 0 };
   }
   const o = e - doorMs - tt;
-  return { y: stops[s.to], vy: 0, doors: ease(o / doorMs), phase: o < doorMs ? 'opening' : 'open', stop: s.to, openSince: s.t0 + 2 * doorMs + tt };
+  return { y: stops[s.to], vy: 0, doors: ease(o / doorMs), phase: o < doorMs ? 'opening' : 'open', stop: s.to, openSince: doorsOpenAt(s) };
 }
 
 /** Whether the landing gate at `stop` lets people through: the car is there with its doors mostly open. */

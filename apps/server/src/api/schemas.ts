@@ -158,7 +158,7 @@ export const Perception = z
 
 export const MoveToFields = {
   place: z.string().optional().describe('A place id from /places (e.g. "helipad"), or an object id such as "lounge-sofa-west"'),
-  object: z.string().optional().describe('Walk up to an object seen in perception (furniture, door, landmark)'),
+  object: z.string().optional().describe('Walk up to an object seen in perception (furniture, door, landmark, "drone"); "lift-car" walks into the elevator car while it stands open at your level'),
   avatar: z.string().optional().describe('Walk up to another avatar (id or name)'),
   position: Vec3.optional(),
   run: z.boolean().optional(),
@@ -175,11 +175,11 @@ export const TurnFields = {
   face: z.string().optional().describe('Face an object, avatar or place by id'),
 };
 export const InteractFields = {
-  target: z.string().describe('A door id ("door-south-1") or "drone"'),
+  target: z.string().describe('A door id ("door-south-1"), "drone", or an elevator button: "lift-call-0" (boat landing), "lift-call-1" (main deck), "lift-car" (inside the car)'),
   action: z
     .enum(INTERACT_ACTIONS)
     .optional()
-    .describe('Doors: toggle (default), open, close. Drone: board on foot, leave when seated. Default: what look lists first'),
+    .describe('Doors: toggle (default), open, close. Elevator buttons: press. Drone: board on foot, leave when seated. Default: what look lists first'),
 };
 
 export const Action = z
@@ -197,7 +197,7 @@ export type Action = z.infer<typeof Action>;
 export const ActionRequest = z
   .object({
     action: Action,
-    wait: z.boolean().optional().describe('Wait for the movement to finish (default true)'),
+    wait: z.boolean().optional().describe('Wait for the movement to finish, or for the elevator to stand open where a button sent it (default true)'),
     timeoutSeconds: z.number().min(1).max(120).optional().describe('How long to wait (default 90)'),
   })
   .openapi('ActionRequest');
@@ -207,7 +207,7 @@ export const ActionResult = z
     status: z
       .string()
       .describe(
-        'arrived, nearest, blocked, unreachable, done, interrupted, moving (still going); interact: opened, closed, open (a door held open), boarded, left; recall_drone: coming, already-coming, here',
+        'arrived, nearest, blocked, unreachable, done, interrupted, moving (still going); interact: opened, closed, open (a door held open), here (the elevator stands there, doors open), moving (it is on its way), boarded, left; recall_drone: coming, already-coming, here',
       ),
     message: z.string(),
     result: TaskResult.nullable(),

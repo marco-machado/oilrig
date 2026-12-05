@@ -5,6 +5,7 @@ import {
   PLAYER,
   type Vec3,
   exitSpots,
+  inCar,
 } from '@oilrig/shared';
 import type { BoardResult, Player, UnboardResult, World, WorldEvents } from '../world/world.ts';
 import type { NavigationMesh } from './navmesh.ts';
@@ -144,6 +145,13 @@ export class Agent {
     }
   };
 
+  /** Standing in the car, it goes up and down with the car's floor, in the same tick as the floor. */
+  private readonly onCar = ({ from, to }: WorldEvents['car'][0]) => {
+    if (this.body.kind !== 'walking' || !inCar(from, this.motor.state.position)) return;
+    this.motor.ride(to - from);
+    this.sync(this.player.pose.speed);
+  };
+
   constructor(world: World, nav: NavigationMesh, player: Player, keyId: string) {
     this.world = world;
     this.nav = nav;
@@ -154,6 +162,7 @@ export class Agent {
     for (let i = 0; i < 20; i++) this.motor.step(this.idle(), AGENT_DT);
     this.sync();
     world.on('door', this.onDoor);
+    world.on('car', this.onCar);
     // Back under the same id (same key, same name): what was said to it privately while it was away.
     for (const e of world.unreadChat(this.id)) this.hear(e);
   }
@@ -256,7 +265,7 @@ export class Agent {
     return { forward: 0, right: 0, run: false, jump: false, yaw: this.yaw };
   }
 
-  private result(t: Task, status: TaskStatus, message: string): TaskResult {
+  private result(t: Pick<Task, 'kind' | 'travelled' | 'doorsOpened'>, status: TaskStatus, message: string): TaskResult {
     const [x, y, z] = this.position;
     const r2 = (v: number) => Math.round(v * 100) / 100;
     return { task: t.kind, status, message, position: [r2(x), r2(y), r2(z)], heading: Math.round(this.heading), travelled: Math.round(t.travelled * 10) / 10, doorsOpened: t.doorsOpened };
@@ -283,15 +292,16 @@ export class Agent {
     return d.done;
   }
 
+  /** A task that ends before it begins, without moving: its result, which becomes the latest. */
+  settle(kind: Task['kind'], status: TaskStatus, message: string): Promise<TaskResult> {
+    const r = this.result({ kind, travelled: 0, doorsOpened: [] }, status, message);
+    this.lastResult = r;
+    return Promise.resolve(r);
+  }
+
   moveTo(target: Vec3, label: string, run = false): Promise<TaskResult> {
     const path = this.nav.path(this.position, target);
-    if (!path) {
-      const d = deferred();
-      const r: TaskResult = { task: 'move_to', status: 'unreachable', message: `There is no walkable route to ${label}.`, position: this.position, heading: Math.round(this.heading), travelled: 0, doorsOpened: [] };
-      this.lastResult = r;
-      d.resolve(r);
-      return d.done;
-    }
+    if (!path) return this.settle('move_to', 'unreachable', `There is no walkable route to ${label}.`);
     return this.begin<MoveTask>({
       kind: 'move_to',
       target,
@@ -486,6 +496,7 @@ export class Agent {
   dispose() {
     this.leaving.abort();
     this.world.off('door', this.onDoor);
+    this.world.off('car', this.onCar);
     this.stop('Left the world.');
     this.motor.dispose();
   }

@@ -1,7 +1,7 @@
-import type { DoorDef } from '@oilrig/shared';
+import { DIMS, type DoorDef, type ElevatorState, doorsOpenAt, elevatorPanels, elevatorPose, travelMs } from '@oilrig/shared';
 import type { Agent } from '../agents/agent.ts';
 import { AgentError } from '../agents/manager.ts';
-import { DRONE_NAME } from '../agents/perception.ts';
+import { DRONE_NAME, LIFT_CAR_NAME, liftCallName } from '../agents/perception.ts';
 import type { World } from '../world/world.ts';
 
 // What `interact` operates, one entry per thing, behind both interact and the actions that look
@@ -82,8 +82,86 @@ function drone(world: World): Interactable {
   };
 }
 
+const { stopNames, dwellMs, doorMs } = DIMS.ELEVATOR;
+const stopName = (stop: number) => stopNames[stop].toLowerCase();
+
+/** Whether the car stands at `stop` with its doors fully open. */
+function standsOpen(s: ElevatorState, stop: number, now: number) {
+  const p = elevatorPose(s, now);
+  return p.stop === stop && p.phase === 'open';
+}
+
+/** When the car should stand open at `stop`: at the end of this trip, or after the dwell at its end and one more. */
+function openingAt(s: ElevatorState, stop: number, now: number) {
+  if (s.to === stop) return doorsOpenAt(s);
+  return Math.max(now, doorsOpenAt(s) + dwellMs) + 2 * doorMs + travelMs(s.to, stop);
+}
+
+/**
+ * Resolves true once the car stands open at `stop`; false at the deadline or when the agent
+ * leaves. Worked out from the car's timeline: it looks again whenever the car's state changes
+ * (a trip starts, the doors reopen) and when the current state has the doors open.
+ */
+function standsOpenBy(world: World, a: Agent, stop: number, deadline: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const end = (ok: boolean) => {
+      clearTimeout(timer);
+      world.off('elevator', check);
+      a.gone.removeEventListener('abort', gone);
+      resolve(ok);
+    };
+    const gone = () => end(false);
+    function check() {
+      const now = Date.now();
+      if (standsOpen(world.elevator.state, stop, now)) return end(true);
+      if (now >= deadline) return end(false);
+      clearTimeout(timer);
+      const at = doorsOpenAt(world.elevator.state);
+      timer = setTimeout(check, Math.min(at > now ? at : deadline, deadline) - now + 1);
+    }
+    world.on('elevator', check);
+    a.gone.addEventListener('abort', gone);
+    if (a.gone.aborted) return end(false);
+    check();
+  });
+}
+
+/** A call button (0: the boat landing, 1: the main deck), or the button inside the car. */
+function liftButton(world: World, button: 0 | 1 | 'car'): Interactable {
+  const id = button === 'car' ? 'lift-car' : `lift-call-${button}`;
+  const hint: Record<string, string> = {
+    'too-far': `(move_to "${id}" first.)`,
+    'not-in-car': '(Step in first: move_to "lift-car" while the elevator stands open at your level.)',
+    moving: '(Press it once the car stands at a stop.)',
+  };
+  return {
+    id,
+    kind: 'elevator-button',
+    name: button === 'car' ? LIFT_CAR_NAME : liftCallName(button),
+    actions: () => ['press'],
+    async perform(a, _action, now, { wait, timeoutMs }) {
+      const r = world.pressElevator(a.player, button, now);
+      if (!r.ok) throw refused(r, hint[r.code]);
+      const at = stopName(r.stop);
+      const here =
+        button === 'car'
+          ? `The elevator is at the ${at}, doors open: move_to a place on that level to step out.`
+          : `The elevator is here at the ${at}, doors open: move_to "lift-car" to step in.`;
+      if (standsOpen(world.elevator.state, r.stop, now)) return { status: 'here', message: here };
+      if (!wait) {
+        const s = Math.max(1, Math.round((openingAt(world.elevator.state, r.stop, now) - now) / 1000));
+        return { status: 'moving', message: `The elevator is on its way to the ${at}: its doors should open there in about ${s} s.` };
+      }
+      if (await standsOpenBy(world, a, r.stop, now + timeoutMs)) return { status: 'here', message: here };
+      return { status: 'moving', message: `The elevator is still on its way to the ${at} after ${Math.round(timeoutMs / 1000)} s.` };
+    },
+  };
+}
+
 /** Everything interact operates, by id. */
 export function interactables(world: World): ReadonlyMap<string, Interactable> {
-  const all = [...world.layout.doors.map((d) => door(world, d)), drone(world)];
+  const lift = [...elevatorPanels().map((b) => liftButton(world, b.stop as 0 | 1)), liftButton(world, 'car')];
+  const all = [...world.layout.doors.map((d) => door(world, d)), drone(world), ...lift];
   return new Map(all.map((i) => [i.id, i]));
 }

@@ -179,15 +179,15 @@ export function createRestApi(service: ApiService, events: EventLog, auth: Middl
       summary: 'Act',
       description:
         'move_to walks a navmesh route (the sliding doors open by themselves on the way); walk steps in a direction; turn rotates; stop cancels; ' +
-        'interact does what a person\'s E key does on a thing perception lists with actions: board or leave the drone (seated, move_to, walk and turn are refused), or open or close a door by hand; ' +
+        'interact does what a person\'s E key does on a thing perception lists with actions: board or leave the drone (seated, move_to, walk and turn are refused), press an elevator button (lift-call-0, lift-call-1, or lift-car from inside), or open or close a door by hand; ' +
         'recall_drone calls the drone home to the helipad (away, it sets out at once; leaving, it turns round; parked elsewhere with nobody aboard, it flies back). ' +
-        'By default the call waits until the movement finishes.',
+        'By default the call waits until the movement finishes, or until the elevator stands open where a button sent it.',
       request: { params: IdParam, body: { content: { 'application/json': { schema: ActionRequest } } } },
       responses: {
         200: json(ActionResult, 'What happened'),
         ...AVATAR_ERRORS,
         409: errorResponse(
-          'The state of things refuses it: the avatar sits in the drone (seated); the drone is away, in the air or full; recall_drone: someone is flying the drone (piloted), or sits in it parked away from the pad (occupied)',
+          'The state of things refuses it: the avatar sits in the drone (seated); the drone is away, in the air or full; lift-car from outside the car (not-in-car) or while it moves (moving); recall_drone: someone is flying the drone (piloted), or sits in it parked away from the pad (occupied)',
         ),
       },
     }),

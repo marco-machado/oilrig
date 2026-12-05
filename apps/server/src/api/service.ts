@@ -202,7 +202,8 @@ export class ApiService {
       }
       case 'move_to': {
         const target = this.agents.resolveTarget(a, action);
-        return this.await(a, a.moveTo(target.point, target.label, action.run), wait, timeoutMs, outcome, `Walking to ${target.label}.`);
+        const task = target.blocked ? a.settle('move_to', 'blocked', target.blocked) : a.moveTo(target.point, target.label, action.run);
+        return this.await(a, task, wait, timeoutMs, outcome, `Walking to ${target.label}.`);
       }
       case 'walk': {
         if (action.distance === undefined && action.seconds === undefined) throw new AgentError('no-amount', 'Give distance or seconds.', 422);

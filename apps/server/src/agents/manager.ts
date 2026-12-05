@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
-import type { Vec3 } from '@oilrig/shared';
+import { DIMS, type Vec3, carPanel, elevatorPose, inCar } from '@oilrig/shared';
 import { type Player, type World, chatAudience, inAudience } from '../world/world.ts';
 import { AGENT_DT, Agent, type Body, type TaskResult, yawOfHeading } from './agent.ts';
 import { NavigationMesh, type RecastImpl } from './navmesh.ts';
-import { DRONE_NAME, type Perception, type PerceptionContext, Sight, type ViewerSelf, perceivables, perceive } from './perception.ts';
+import { DRONE_NAME, LIFT_CAR_NAME, type Perception, type PerceptionContext, Sight, type ViewerSelf, perceivables, perceive } from './perception.ts';
 
 export interface AgentLimits {
   perKey: number;
@@ -170,7 +170,7 @@ export class AgentManager {
       const snapped = this.nav.snap(p, 0.6, 1);
       if (!snapped) continue;
       const spot: Vec3 = [snapped[0], at[1], snapped[2]];
-      // Only where a body fits.
+      // Only where a body fits: not over the shaft where the car is not, nor in the parked drone.
       if (taken.every((q) => Math.hypot(q[0] - spot[0], q[2] - spot[2]) > 0.9) && this.world.standable(spot)) return spot;
     }
     return at;
@@ -232,8 +232,11 @@ export class AgentManager {
     return { ...seen, unread: a.unread };
   }
 
-  /** Resolves a move target: a place id, an object id (furniture, door, landmark), an avatar, or coordinates. */
-  resolveTarget(a: Agent, target: { place?: string; position?: Vec3; object?: string; avatar?: string }): { point: Vec3; label: string } {
+  /**
+   * Resolves a move target: a place id, an object id (furniture, door, landmark), an avatar, or
+   * coordinates. `blocked`: there is no going there now, and why.
+   */
+  resolveTarget(a: Agent, target: { place?: string; position?: Vec3; object?: string; avatar?: string }): { point: Vec3; label: string; blocked?: string } {
     const layout = this.world.layout;
     if (target.position) return { point: target.position, label: `(${target.position.map((v) => v.toFixed(1)).join(', ')})` };
     if (target.place) {
@@ -252,6 +255,7 @@ export class AgentManager {
       if (!this.world.droneGrounded) throw new AgentError('airborne', 'The drone is in the air: wait for it to land (move_to "helipad" to meet it there).', 409);
       return { point: this.beside(this.world.dronePose().position), label: DRONE_NAME };
     }
+    if (target.object === 'lift-car') return this.intoCar(a);
     if (target.object) {
       const o = this.ctx.objects.find((q) => q.id === target.object);
       if (!o) throw new AgentError('unknown-target', `No place or object called "${target.object}".`, 404);
@@ -259,6 +263,25 @@ export class AgentManager {
       return { point: this.beside([p[0], p[1] - 0.5, p[2]]), label: o.name };
     }
     throw new AgentError('no-target', 'Give a place, object, avatar or position.', 422);
+  }
+
+  /**
+   * Into the car, if it stands open at the agent's level (or opens there); move_to never
+   * plans a ride, so anywhere else it is blocked, with what to press.
+   */
+  private intoCar(a: Agent): { point: Vec3; label: string; blocked?: string } {
+    const { stops, stopNames, x0, x1, z0, z1 } = DIMS.ELEVATOR;
+    const pose = elevatorPose(this.world.elevator.state, Date.now());
+    const label = LIFT_CAR_NAME;
+    const point: Vec3 = [(x0 + x1) / 2, pose.y, (z0 + z1) / 2 + 0.2];
+    if (inCar(pose.y, a.position)) return { point, label, blocked: pose.stop === null ? 'Already in the elevator, which is moving.' : undefined };
+    const level = Math.abs(a.position[1] - stops[0]) < Math.abs(a.position[1] - stops[1]) ? 0 : 1;
+    const here = stopNames[level].toLowerCase();
+    if (pose.stop === level && (pose.phase === 'open' || pose.phase === 'opening')) return { point, label };
+    const call = `interact with "lift-call-${level}" to call it, and move_to "lift-car" once it is here.`;
+    if (pose.stop === level) return { point, label, blocked: `The elevator doors are closing at the ${here}: ${call}` };
+    const where = pose.stop === null ? 'moving' : `at the ${stopNames[pose.stop].toLowerCase()}`;
+    return { point, label, blocked: `The elevator is ${where}, not at the ${here}: ${call}` };
   }
 
   /** Where to stand to be beside something whose floor is at `floor`: the closest walkable point within a couple of metres. */
@@ -271,6 +294,7 @@ export class AgentManager {
     const o = this.ctx.objects.find((q) => q.id === id);
     if (o) return o.points[0];
     if (id === 'drone') return this.world.dronePose().position;
+    if (id === 'lift-car') return carPanel(this.world.sw.elevatorCarY);
     const p = this.aboard(id);
     if (p) return p.pose.p;
     const place = this.world.layout.places.find((q) => q.id === id);

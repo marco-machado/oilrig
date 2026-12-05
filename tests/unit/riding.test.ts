@@ -1,5 +1,5 @@
-import { beforeAll, describe, expect, it } from 'vitest';
-import { DIMS, type ServerMessage, type Vec3, droneBodyBoxes, exitSpots } from '@oilrig/shared';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { DIMS, type ServerMessage, type Vec3, droneBodyBoxes, elevatorPose, exitSpots, inCar } from '@oilrig/shared';
 import { AGENT_DT, type Agent } from '../../apps/server/src/agents/agent.ts';
 import { AgentManager } from '../../apps/server/src/agents/manager.ts';
 import { EventLog } from '../../apps/server/src/api/events.ts';
@@ -8,9 +8,10 @@ import { ApiService } from '../../apps/server/src/api/service.ts';
 import type { World } from '../../apps/server/src/world/world.ts';
 import { makeWorld, who } from './helpers.ts';
 
-// Agents use the drone the way people do, through the API's interact: they sit in a passenger
-// seat, go wherever the drone goes, and climb out beside it. These tests drive the real world,
-// navmesh and motor through ApiService, stepping the agents as the server's loop does.
+// Agents ride the drone and the elevator the way people do, through the API's interact: they sit
+// in a passenger seat of the drone, go wherever it goes and climb out beside it; they call the
+// elevator, step in, press its button and are carried with its floor. These tests drive the real
+// world, navmesh and motor through ApiService, stepping the agents as the server's loop does.
 
 const KEY = 'riding-test-key';
 const PAD = DIMS.DRONE.pad;
@@ -30,14 +31,14 @@ function tick() {
   agents.step(AGENT_DT);
 }
 
-/** Runs an action through the API while the loop runs, until it answers. */
-async function act(a: Agent, action: Action) {
+/** Runs an action through the API while the loop runs (`frame` at a time), until it answers. */
+async function act(a: Agent, action: Action, opts: { wait?: boolean; timeoutMs?: number } = {}, frame = tick) {
   let answered = false;
-  const r = service.act(KEY, a.id, action).finally(() => (answered = true));
+  const r = service.act(KEY, a.id, action, opts).finally(() => (answered = true));
   r.catch(() => undefined); // a refusal is awaited by the caller, after the loop
-  for (let i = 0; i < 120 / AGENT_DT && !answered; i++) {
-    tick();
-    if (i % 3 === 0) await new Promise((r) => setImmediate(r));
+  for (let i = 0; i < 7200 && !answered; i++) {
+    frame();
+    if (i % 2 === 0) await new Promise((r) => setImmediate(r));
   }
   return r;
 }
@@ -74,7 +75,7 @@ describe('an agent in the drone', () => {
       agents.remove(a);
     }
   });
-  // Last: a failure in mid-flight leaves the drone in the air, flying itself home.
+  // Last of these: a failure in mid-flight leaves the drone in the air, flying itself home.
   it('sits in a passenger seat, never the pilot’s, and goes where a person flies the drone', async () => {
     const a = agents.spawn(KEY, 'Rider', 'helipad');
     let pilot: ReturnType<typeof person> | null = null;
@@ -143,6 +144,130 @@ describe('an agent in the drone', () => {
       expect(world.drone.state.phase).toBe('landed');
     } finally {
       if (pilot) world.disconnect(pilot.p, pilot.conn);
+      agents.remove(a);
+    }
+  });
+});
+
+describe('an agent in the elevator', () => {
+  const { stops, x0, x1, z0, z1 } = DIMS.ELEVATOR;
+  /** The car's floor and the watched agent's feet, each frame the agent stood in the car. */
+  let riding: Array<[number, number]> = [];
+  let watched: Agent | null = null;
+
+  // A clock of its own: the car's timeline runs on server time, and a ride takes a while.
+  beforeAll(() => void vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: Date.now() }));
+  afterAll(() => void vi.useRealTimers());
+
+  /** 50 ms of the server's loop: due timers, then the car, then the agents' steps. */
+  function frame() {
+    vi.advanceTimersByTime(50);
+    world.updateElevator(Date.now());
+    for (let i = 0; i < 3; i++) agents.step(AGENT_DT);
+    const carY = world.sw.elevatorCarY;
+    if (watched && inCar(carY, watched.position)) riding.push([carY, watched.position[1]]);
+  }
+  const run = (a: Agent, action: Action, opts: { wait?: boolean; timeoutMs?: number } = {}) => act(a, action, opts, frame);
+  const car = () => elevatorPose(world.elevator.state, Date.now());
+
+  /** All the way from one stop to the other, the agent's feet stayed on the moving floor. */
+  function expectCarried(from: number, to: number) {
+    const lo = Math.min(stops[from], stops[to]);
+    const hi = Math.max(stops[from], stops[to]);
+    const between = riding.filter(([y]) => y > lo + 0.5 && y < hi - 0.5);
+    expect(between.length).toBeGreaterThan(100); // a frame every 50 ms of an 11 s trip
+    expect(Math.max(...riding.map(([carY, y]) => Math.abs(y - carY)))).toBeLessThan(0.1);
+    const heights = between.map(([, y]) => y);
+    expect(heights).toEqual([...heights].sort((p, q) => (from < to ? p - q : q - p)));
+  }
+
+  it('refuses what a person could not do there: the car’s button from outside, a call button out of reach, a walk into the empty shaft', async () => {
+    const a = agents.spawn(KEY, 'Shaftwatcher', 'elevator-landing');
+    try {
+      expect(car()).toMatchObject({ stop: 1, phase: 'open' }); // up at the main deck
+      await expect(run(a, { type: 'interact', target: 'lift-car' })).rejects.toMatchObject({ code: 'not-in-car', status: 409 });
+      await expect(run(a, { type: 'interact', target: 'lift-call-1' })).rejects.toMatchObject({ code: 'too-far', status: 422 });
+
+      // move_to the car does not wait for it, nor head into the shaft: it says what to press.
+      const start = a.position;
+      const blocked = await run(a, { type: 'move_to', object: 'lift-car' });
+      expect(blocked.status).toBe('blocked');
+      expect(blocked.message).toMatch(/main deck.*lift-call-0/);
+      expect(flat(a.position, start)).toBeLessThan(0.05);
+
+      // Sent into the shaft by its coordinates, it stops at the closed gate, on the landing.
+      const shaft = await run(a, { type: 'move_to', position: [(x0 + x1) / 2, stops[0], (z0 + z1) / 2] });
+      expect(['blocked', 'nearest']).toContain(shaft.status);
+      expect(a.position[2]).toBeLessThan(z0);
+      expect(a.position[1]).toBeCloseTo(stops[0], 1);
+      expect(car()).toMatchObject({ stop: 1, phase: 'open' });
+    } finally {
+      agents.remove(a);
+    }
+  });
+
+  it('rides down to the boat landing and back up, carried by the car’s floor, and walks out at each end', async () => {
+    const a = agents.spawn(KEY, 'Liftrider', 'elevator-deck');
+    watched = a;
+    try {
+      await run(a, { type: 'turn', face: 'lift-call-1' });
+      expect(service.perception(KEY, a.id).visible.find((o) => o.id === 'lift-call-1')).toMatchObject({
+        kind: 'elevator-button',
+        actions: ['press'],
+        state: 'at the main deck, doors open',
+      });
+      // Already here: pressing says so at once.
+      const t0 = Date.now();
+      expect(await run(a, { type: 'interact', target: 'lift-call-1' })).toMatchObject({ status: 'here', message: expect.stringMatching(/here at the main deck/) });
+      expect(Date.now() - t0).toBeLessThan(200);
+
+      expect((await run(a, { type: 'move_to', object: 'lift-car' })).status).toBe('arrived');
+      expect(inCar(stops[1], a.position)).toBe(true);
+      expect(actionsOf(a, 'lift-car')).toEqual(['press']);
+
+      riding = [];
+      const down = await run(a, { type: 'interact', target: 'lift-car' });
+      expect(down).toMatchObject({ status: 'here', message: expect.stringMatching(/at the boat landing, doors open/) });
+      expect(car()).toMatchObject({ stop: 0, phase: 'open' });
+      expect(a.position[1]).toBeCloseTo(stops[0], 1);
+      expectCarried(1, 0);
+      const landed = await run(a, { type: 'move_to', place: 'boat-landing' });
+      expect(landed.status).toBe('arrived');
+      expect(a.position[1]).toBeCloseTo(stops[0], 1);
+
+      // The car waits there with its doors open: back in, and up.
+      expect((await run(a, { type: 'move_to', object: 'lift-car' })).status).toBe('arrived');
+      riding = [];
+      expect((await run(a, { type: 'interact', target: 'lift-car' })).status).toBe('here');
+      expect(a.position[1]).toBeCloseTo(stops[1], 1);
+      expectCarried(0, 1);
+      expect((await run(a, { type: 'move_to', place: 'elevator-deck' })).status).toBe('arrived');
+      expect(a.position[1]).toBeCloseTo(stops[1], 1);
+    } finally {
+      watched = null;
+      agents.remove(a);
+    }
+  });
+
+  it('a call button brings the car: the answer comes when its doors stand open there, or says it is still coming', async () => {
+    const a = agents.spawn(KEY, 'Caller', 'elevator-landing');
+    try {
+      expect(car().stop).toBe(1);
+      const t0 = Date.now();
+      const called = await run(a, { type: 'interact', target: 'lift-call-0' }, { wait: false });
+      expect(called.status).toBe('moving');
+      const eta = Number(/about (\d+) s/.exec(called.message)?.[1]);
+      expect(eta).toBeGreaterThan(10); // the doors, 17 m of shaft, the doors
+
+      const short = await run(a, { type: 'interact', target: 'lift-call-0' }, { timeoutMs: 2000 });
+      expect(short).toMatchObject({ status: 'moving', message: expect.stringMatching(/still on its way to the boat landing/) });
+      expect(car().stop).not.toBe(0);
+
+      const came = await run(a, { type: 'interact', target: 'lift-call-0' });
+      expect(came).toMatchObject({ status: 'here', message: expect.stringMatching(/here at the boat landing, doors open/) });
+      expect(car()).toMatchObject({ stop: 0, phase: 'open' });
+      expect(Math.abs((Date.now() - t0) / 1000 - eta)).toBeLessThan(1.5);
+    } finally {
       agents.remove(a);
     }
   });

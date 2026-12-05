@@ -1,11 +1,13 @@
 import { NavMeshQuery, type NavMesh, type Obstacle, type TileCache, init as initRecast } from '@recast-navigation/core';
 import { generateTileCache } from '@recast-navigation/generators';
-import { PLAYER, type StaticWorld, type Vec3, droneBodyBoxes, staticTriangles } from '@oilrig/shared';
+import { DIMS, PLAYER, type StaticWorld, type Vec3, droneBodyBoxes, staticTriangles } from '@oilrig/shared';
 
 // Navigation mesh for AI agents, generated from the same colliders the character
 // controller collides with. Doorways are left open (agents open doors as they reach
-// them), the parked drone is a dynamic obstacle, and the elevator is left out (agents take
-// the stairs).
+// them), and the parked drone is a dynamic obstacle. The elevator car has a floor at each
+// stop and its gates are left open, so a route can end in the car or start from it; no route
+// goes from one stop to the other, so routes between the decks take the stairs. Where the
+// car is not, its closed gate is a collider: an agent sent there stops at the gate.
 
 const CS = 0.1;
 const CH = 0.05;
@@ -43,7 +45,13 @@ export class NavigationMesh {
   static async build(sw: StaticWorld, impl?: RecastImpl): Promise<NavigationMesh> {
     recastReady ??= initRecast(impl);
     await recastReady;
-    const soup = staticTriangles(sw, (info) => !info.doorId && info.kind !== 'drone' && info.kind !== 'elevator-car');
+    const soup = staticTriangles(sw, (info) => !info.doorId && info.kind !== 'drone' && info.kind !== 'elevator-car' && info.kind !== 'elevator-gate');
+    const { x0, x1, z0, z1, stops } = DIMS.ELEVATOR;
+    for (const y of stops) {
+      const i = soup.positions.length / 3;
+      soup.positions.push(x0, y, z0, x0, y, z1, x1, y, z1, x1, y, z0);
+      soup.indices.push(i, i + 1, i + 2, i, i + 2, i + 3); // facing up
+    }
     const result = generateTileCache(soup.positions, soup.indices, {
       bounds: [BOUNDS[0] as [number, number, number], BOUNDS[1] as [number, number, number]],
       cs: CS,

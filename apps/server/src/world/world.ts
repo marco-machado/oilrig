@@ -87,6 +87,8 @@ export interface WorldEvents {
   drone: [DroneState];
   elevator: [ElevatorState];
   displaced: [Player];
+  /** The car's floor moved from one height to another (riders go with it). Not logged. */
+  car: [{ from: number; to: number }];
 }
 
 /** What a person or an agent was refused, and why, in words for them. */
@@ -96,7 +98,7 @@ export type DoorResult = { ok: true; changed: boolean } | Refusal<'unknown-door'
 export type ChatResult = { ok: true; entry: ChatEntry } | Refusal<'rate-limited' | 'empty' | 'unknown-recipient'>;
 export type BoardResult = { ok: true; seat: number } | Refusal<'not-here' | 'airborne' | 'too-far' | 'full'>;
 export type UnboardResult = { ok: true; position: Vec3 } | Refusal<'not-aboard' | 'airborne'>;
-export type ElevatorResult = { ok: true } | Refusal<'too-far'>;
+export type ElevatorResult = { ok: true; stop: number } | Refusal<'too-far' | 'not-in-car' | 'moving'>;
 export type RecallResult = Extract<DroneRecall, { ok: true }> | Refusal<'piloted' | 'occupied'>;
 
 export interface WorldOptions {
@@ -230,8 +232,7 @@ export class World extends Emitter<WorldEvents> {
     // Nor did anyone's place expire while the clocks were stopped.
     this.expirePlayers(now);
     this.drone.update(now);
-    this.elevator.update(now);
-    this.syncElevator(now);
+    this.updateElevator(now);
     this.updateDoors(now);
     this.timers.push(
       setInterval(() => {
@@ -252,8 +253,7 @@ export class World extends Emitter<WorldEvents> {
       setInterval(() => {
         const now = Date.now();
         this.drone.update(now);
-        this.elevator.update(now);
-        this.syncElevator(now);
+        this.updateElevator(now);
         this.updateDoors(now);
       }, 100),
     );
@@ -801,21 +801,55 @@ export class World extends Emitter<WorldEvents> {
 
   // ---------- elevator ----------
 
-  /** Server colliders follow the car; gates count as open a moment either side of the client's view. */
+  /** Lets the car's controller act on the time, and moves the car's colliders to match. */
+  updateElevator(now = Date.now()) {
+    this.elevator.update(now);
+    this.syncElevator(now);
+  }
+
+  /**
+   * Server colliders follow the car; gates count as open a moment either side of the client's
+   * view. Whoever stands in the car is told the floor moved before anything steps again.
+   */
   private syncElevator(now: number) {
     const s = this.elevator.state;
     const pose = elevatorPose(s, now);
     const open = DIMS.ELEVATOR.stops.map((_, i) => [now - 300, now, now + 300].some((t) => gateOpen(elevatorPose(s, t), i)));
+    const from = this.sw.elevatorCarY;
     this.sw.setElevator(pose.y, open);
+    const to = this.sw.elevatorCarY;
+    if (to !== from) this.emit('car', { from, to });
+  }
+
+  /** Within arm's reach of a call button (as the browser's E key allows, with some slack). */
+  private nearPanel(p: Player, stop: number) {
+    const q = elevatorPanels()[stop].position;
+    return Math.hypot(q[0] - p.pose.p[0], q[1] - (p.pose.p[1] + 1.2), q[2] - p.pose.p[2]) < 4;
   }
 
   /** Presses a button for `stop` (0: the boat landing, 1: the main deck), from inside the car or within reach of a call button. */
   callElevator(p: Player, stop: 0 | 1, now = Date.now()): ElevatorResult {
     const pose = elevatorPose(this.elevator.state, now);
-    const reach = inCar(pose.y, p.pose.p) || elevatorPanels().some((q) => Math.hypot(q.position[0] - p.pose.p[0], q.position[1] - (p.pose.p[1] + 1.2), q.position[2] - p.pose.p[2]) < 4);
+    const reach = inCar(pose.y, p.pose.p) || elevatorPanels().some((q) => this.nearPanel(p, q.stop));
     if (!reach) return { ok: false, code: 'too-far', message: 'Too far from the elevator buttons.' };
     this.elevator.call(stop, now);
-    return { ok: true };
+    return { ok: true, stop };
+  }
+
+  /**
+   * Presses one button, as an agent's interact does: a stop's call button from within reach of
+   * it, or the button in the car, which sends a standing car to the other stop.
+   */
+  pressElevator(p: Player, button: 0 | 1 | 'car', now = Date.now()): ElevatorResult {
+    const pose = elevatorPose(this.elevator.state, now);
+    if (button === 'car') {
+      if (!inCar(pose.y, p.pose.p)) return { ok: false, code: 'not-in-car', message: 'Not in the elevator car.' };
+      if (pose.stop === null) return { ok: false, code: 'moving', message: 'The elevator is moving.' };
+      return this.callElevator(p, pose.stop === 1 ? 0 : 1, now);
+    }
+    if (!this.nearPanel(p, button)) return { ok: false, code: 'too-far', message: 'Too far from that call button.' };
+    this.elevator.call(button, now);
+    return { ok: true, stop: button };
   }
 
   // ---------- environment ----------

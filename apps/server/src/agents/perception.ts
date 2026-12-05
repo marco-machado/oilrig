@@ -1,11 +1,16 @@
 import {
   type ColliderInfo,
   DIMS,
+  type ElevatorState,
   type Layout,
   PLAYER,
   type Vec3,
+  carPanel,
   celestialAt,
+  elevatorPanels,
+  elevatorPose,
   gameTime,
+  inCar,
 } from '@oilrig/shared';
 import type { World } from '../world/world.ts';
 import { type Body, headingOf } from './agent.ts';
@@ -19,6 +24,17 @@ const HALF_FOV = (60 * Math.PI) / 180;
 const MAX_OBJECTS = 40;
 
 export const DRONE_NAME = 'Passenger drone';
+export const LIFT_CAR_NAME = 'Elevator car';
+/** The call button at a stop (0: the boat landing, 1: the main deck). */
+export const liftCallName = (stop: number) => `Elevator call button (${DIMS.ELEVATOR.stopNames[stop].toLowerCase()})`;
+
+/** Where the elevator is, in words: "at the main deck, doors open", "moving to the boat landing". */
+export function liftState(s: ElevatorState, now: number): string {
+  const p = elevatorPose(s, now);
+  const name = (stop: number) => DIMS.ELEVATOR.stopNames[stop].toLowerCase();
+  if (p.stop === null) return `moving to the ${name(s.to)}`;
+  return `at the ${name(p.stop)}, doors ${p.phase === 'open' ? 'open' : p.phase}`;
+}
 
 export interface Perceivable {
   id: string;
@@ -143,6 +159,11 @@ export function perceivables(layout: Layout): Perceivable[] {
   }
   for (const d of layout.doors) {
     out.push({ id: d.id, kind: 'door', name: d.name, points: [d.center, [d.center[0], d.center[1] - 0.6, d.center[2]]], owns: byObject(d.id) });
+  }
+  for (const b of elevatorPanels()) {
+    // The button is on the pilaster, at the very edge of the bridge's guard: look at it a little to its side too.
+    const [x, y, z] = b.position;
+    out.push({ id: `lift-call-${b.stop}`, kind: 'elevator-button', name: liftCallName(b.stop), points: [b.position, [x - 0.3, y, z - 0.1]], owns: byObject('elevator') });
   }
   const els = (kind: string) => layout.elements.filter((e) => e.kind === kind);
   const center = (min: Vec3, max: Vec3): Vec3 => [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
@@ -315,8 +336,17 @@ export function perceive(ctx: PerceptionContext, viewer: Viewer, extra: ViewerSe
     const range = o.range ?? VIEW_RANGE;
     const seenAt = o.points.find((p) => inView(viewer, p, range) && clear(p, o.owns));
     if (!seenAt) continue;
-    const state = o.kind === 'door' ? (world.sw.isDoorOpen(o.id) ? 'open' : 'closed') : undefined;
+    const state = o.kind === 'door' ? (world.sw.isDoorOpen(o.id) ? 'open' : 'closed') : o.kind === 'elevator-button' ? liftState(world.elevator.state, now) : undefined;
     visible.push(report(o.id, o.kind, o.name, o.points[0], state));
+  }
+
+  // The elevator car, wherever it is in its shaft; from inside it, all around.
+  const lift = elevatorPose(world.elevator.state, now);
+  const { x0, x1, z0, z1 } = DIMS.ELEVATOR;
+  const liftAt: Vec3[] = [carPanel(lift.y), [(x0 + x1) / 2, lift.y + 1.2, (z0 + z1) / 2]];
+  const ownLift = (i: ColliderInfo) => i.object === 'elevator';
+  if (inCar(lift.y, pos) || liftAt.some((p) => inView(viewer, p, VIEW_RANGE) && clear(p, ownLift))) {
+    visible.push(report('lift-car', 'elevator', LIFT_CAR_NAME, liftAt[0], liftState(world.elevator.state, now)));
   }
 
   // The drone, wherever it is in the sky or parked.

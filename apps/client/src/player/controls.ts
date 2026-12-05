@@ -32,7 +32,7 @@ export class Controls {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       this.keys.add(e.code);
       if (e.code === 'Space') {
-        this.jumpQueued = true;
+        if (!e.repeat) this.jumpQueued = true;
         e.preventDefault();
       }
       if (e.code === 'KeyE') this.interactQueued = true;

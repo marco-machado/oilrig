@@ -7,6 +7,7 @@ export interface PoseSample {
   yaw: number;
   pitch: number;
   speed: number;
+  grounded?: boolean;
 }
 
 const MAX_SAMPLES = 32;
@@ -68,6 +69,7 @@ export class InterpolationBuffer {
         yaw: lerpAngle(a.yaw, b.yaw, u),
         pitch: a.pitch + (b.pitch - a.pitch) * u,
         speed: a.speed + (b.speed - a.speed) * u,
+        grounded: u < 0.5 ? a.grounded : b.grounded,
       };
     }
     // Past the newest sample: extrapolate briefly along the last segment, then hold.
@@ -80,6 +82,7 @@ export class InterpolationBuffer {
       yaw: b.yaw,
       pitch: b.pitch,
       speed: b.speed,
+      grounded: b.grounded,
     };
   }
 }

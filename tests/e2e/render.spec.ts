@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DIMS, PLAYER } from '@oilrig/shared';
+import { DIMS, NET, PLAYER } from '@oilrig/shared';
 
 // Loads the world offline from a fixed camera at each quality preset and checks that it
 // actually renders: WebGPU initialises, frames advance, nothing errors, and frame time
@@ -35,7 +35,7 @@ test('remote crew render with independent poses and shirt colors on shared geome
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto('/?offline&cam=deck&hour=11&weather=fair&q=high');
   await page.waitForFunction(() => (window as any).__oilrig?.stats.frames > 20);
-  const bodies = await page.evaluate(async () => {
+  const bodies = await page.evaluate(async delay => {
     const { avatars, camera } = (window as any).__oilrig;
     const direction = camera.getWorldDirection(camera.position.clone());
     const feet = camera.position.clone().addScaledVector(direction, 4);
@@ -49,8 +49,13 @@ test('remote crew render with independent poses and shirt colors on shared geome
     let seen = false;
     a.onAfterRender = () => { seen = true; };
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    // Advance through the blend. The run clip originally placed the hips a metre ahead.
-    avatars.update(Date.now(), 0.1);
+    // Move the runner through the blend. The run clip originally placed the hips a metre ahead.
+    const runner = avatars.avatars.get('second');
+    const t = Date.now() + 100;
+    const p = runner.root.position.toArray();
+    p[2] -= 0.6;
+    avatars.snapshot(t, [{ id: 'second', p, yaw: 0, pitch: 0.5, speed: 6, grounded: true }]);
+    avatars.update(t + delay, 0.1);
     const hips = (mesh: any) => mesh.skeleton.getBoneByName('mixamorigHips').position;
     const result = {
       seen,
@@ -61,9 +66,74 @@ test('remote crew render with independent poses and shirt colors on shared geome
     };
     avatars.clear();
     return result;
-  });
+  }, NET.interpolationDelayMs);
   expect(bodies).toEqual({ seen: true, shared: true, independent: true, centered: true, shirts: ['317ba1', 'd98c36'] });
   expect(errors).toEqual([]);
+});
+
+test('remote footsteps stop when extrapolation ends and resume with new movement', async ({ page }) => {
+  await page.goto('/?offline&cam=deck&hour=11&weather=fair&q=low');
+  await page.waitForFunction(() => (window as any).__oilrig?.stats.frames > 5);
+  const result = await page.evaluate(delay => {
+    const { avatars } = (window as any).__oilrig;
+    const id = 'walker';
+    avatars.add({ id, name: id, color: '#317ba1', kind: 'human' });
+    const walker = avatars.avatars.get(id);
+    const send = (t: number, x: number) => avatars.snapshot(t, [{ id, p: [x, 0, 0], yaw: 0, pitch: 0, speed: 1.7, grounded: true }]);
+    send(0, 0);
+    send(50, 0.085);
+    for (let i = 0; i <= 12; i++) avatars.update(delay + i * 1000 / 60, 1 / 60);
+    const phase = walker.gait.phase;
+    const turn = walker.gait.strideYaw;
+    for (let i = 13; i <= 60; i++) avatars.update(delay + i * 1000 / 60, 1 / 60);
+    const held = walker.gait.phase === phase && walker.gait.motion === 'idle';
+    send(1050, 0.425);
+    avatars.update(delay + 1050, 0.05);
+    return { phase, turn, held, resumed: walker.gait.motion === 'walk' };
+  }, NET.interpolationDelayMs);
+  expect(result.phase).toBeCloseTo(1);
+  expect(result.turn).toBeLessThan(-1.4);
+  expect(result.held).toBe(true);
+  expect(result.resumed).toBe(true);
+});
+
+test('walking keeps the planted foot on the deck in each direction', async ({ page }) => {
+  await page.goto('/?offline&cam=deck&hour=11&weather=fair&q=low');
+  await page.waitForFunction(() => (window as any).__oilrig?.stats.frames > 5);
+  const results = await page.evaluate(() => {
+    const { avatars, controls, player } = (window as any).__oilrig;
+    const { gait, feet } = player;
+    return [[1, 0], [-1, 0], [0, -1], [0, 1], [1, 1], [-1, -1], [1, -1], [-1, 1]].map(([forward, right]) => {
+      player.teleport([15, 20.05, -6], 0);
+      let drift = 0, contacts = 0, start = -1;
+      const plant = feet.clone();
+      const input = { forward: 0, right: 0, yaw: 0, run: false, jump: false };
+      controls.sample = () => input;
+      for (let i = -60; i < 150; i++) {
+        if (i === 0) Object.assign(input, { forward, right });
+        const previous = Math.floor(gait.phase);
+        player.update(1 / 60);
+        avatars.showSelf('#317ba1', { p: feet.toArray(), yaw: 0, pitch: 0, gait }, 1 / 60);
+        if (i < 30) continue;
+        const step = Math.floor(gait.phase);
+        const foot = avatars.group.children[0].getObjectByName(step % 2 ? 'mixamorigLeftFoot' : 'mixamorigRightFoot');
+        if (step !== previous) {
+          start = i;
+          foot.getWorldPosition(plant);
+        } else if (i === start + 6) {
+          // The supporting ankle should stay nearly still for the first 100 ms.
+          const now = foot.getWorldPosition(feet.clone());
+          drift = Math.max(drift, Math.hypot(now.x - plant.x, now.z - plant.z));
+          contacts++;
+        }
+      }
+      return { forward, right, drift, contacts };
+    });
+  });
+  for (const r of results) {
+    expect(r.contacts, JSON.stringify(r)).toBeGreaterThanOrEqual(4);
+    expect(r.drift, JSON.stringify(r)).toBeLessThan(0.055);
+  }
 });
 
 test('the stepping foot reaches the deck at each sound cue in the player model', async ({ page }) => {
@@ -258,6 +328,189 @@ test('boarding powers the pearl cabin instruments and flying updates the panel',
   await page.keyboard.press('KeyV');
   await expect(overlay).toBeHidden();
   expect(errors).toEqual([]);
+});
+
+test('showing the local figure after a hidden turn immediately faces the current view', async ({ page }) => {
+  await page.goto('/?offline&cam=deck&q=low');
+  await page.waitForFunction(() => (window as any).__oilrig?.stats.frames > 5);
+  const offsets = await page.evaluate(() => {
+    const { player, avatars } = (window as any).__oilrig;
+    const pose = { p: [15, 20.05, -3], yaw: 0, pitch: 0, gait: player.gait };
+    const show = () => {
+      avatars.showSelf('#317ba1', pose, 1 / 60);
+      const root = avatars.self.root;
+      return ['LeftFoot', 'RightFoot'].map(side => {
+        const ankle = root.getObjectByName('mixamorig' + side);
+        return root.worldToLocal(ankle.getWorldPosition(root.position.clone()));
+      });
+    };
+    const before = show();
+    avatars.showSelf('#317ba1', null);
+    pose.yaw = 2 * Math.PI / 3;
+    return show().map((ankle, i) => ankle.distanceTo(before[i]));
+  });
+  for (const offset of offsets) expect(offset).toBeLessThan(0.005);
+});
+
+test('airborne poses, turning feet and backward sprint contacts follow the motor', async ({ page }) => {
+  await page.addInitScript(() => {
+    Element.prototype.requestPointerLock = () => Promise.reject(new Error('Keyboard-only playtest'));
+  });
+  await page.goto('/?offline&cam=deck&q=low');
+  await page.waitForFunction(() => (window as any).__oilrig?.stats.frames > 5);
+  const result = await page.evaluate(delay => {
+    const { player, avatars, controls } = (window as any).__oilrig;
+    const { gait, feet } = player;
+    const dt = 1 / 60;
+    const events: boolean[] = [];
+    let landings = 0;
+    player.events = {
+      onLand: () => landings++,
+      onFootstep: (_: string, run: boolean, left: boolean) => {
+        if (run) events.push(left);
+      },
+    };
+    const tick = () => {
+      player.update(dt);
+      avatars.showSelf('#317ba1', { p: feet.toArray(), yaw: controls.yaw, pitch: 0, gait }, dt);
+    };
+    const joint = (name: string, body = avatars.self) => body.root.getObjectByName('mixamorig' + name).getWorldPosition(feet.clone());
+    controls.enabled = true;
+    player.teleport([15, 20.05, -3], 0);
+    for (let i = 0; i < 60; i++) tick();
+    const idle = joint('Hips').y - feet.y;
+    const space = (repeat: boolean) => document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', repeat }));
+    space(false);
+    let rise = 0, crouch = 0, remoteRise = 0;
+    const id = 'jumper';
+    avatars.add({ id, name: id, color: '#317ba1' });
+    const remote = avatars.avatars.get(id);
+    for (let i = 0; i < 120; i++) {
+      if (i > 20 && i % 3 === 0) space(true);
+      tick();
+      if (i % 3 === 0) {
+        avatars.snapshot(i * 1000 / 60, [{ id, p: feet.toArray(), yaw: 0, pitch: 0, speed: 0, grounded: player.motor.state.grounded }]);
+      }
+      avatars.update(delay + i * 1000 / 60, dt);
+      rise = Math.max(rise, joint('LeftFoot').y - feet.y);
+      remoteRise = Math.max(remoteRise, joint('LeftFoot', remote).y - remote.root.position.y);
+      if (player.motor.state.grounded) crouch = Math.max(crouch, idle - (joint('Hips').y - feet.y));
+    }
+    document.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' }));
+    let bothSliding = 0, highest = 0;
+    for (let i = 0; i < 65; i++) {
+      const left = joint('LeftFoot'), right = joint('RightFoot');
+      controls.yaw = Math.min(1, i / 15) * Math.PI;
+      tick();
+      const l = joint('LeftFoot'), r = joint('RightFoot');
+      highest = Math.max(highest, l.y - feet.y, r.y - feet.y);
+      bothSliding = Math.max(bothSliding, Math.min(left.distanceTo(l), right.distanceTo(r)));
+    }
+    player.teleport([-24.5, 16.05, -13], 0);
+    for (let i = 0; i < 50; i++) tick();
+    controls.sample = () => ({ forward: -1, right: 0, run: true, jump: false, yaw: 0 });
+    const heights: number[] = [];
+    for (let i = 0; i < 155; i++) {
+      const previous = events.length;
+      tick();
+      if (events.length > previous && i > 24) heights.push(joint(events.at(-1) ? 'LeftFoot' : 'RightFoot').y - feet.y);
+    }
+    // Simulate a respawn while falling, then let the motor settle on the deck.
+    player.teleport([63, 12, 0]);
+    for (let i = 0; i < 30; i++) tick();
+    player.teleport([15, 20.05, -3]);
+    player.update(1 / 240);
+    const respawnGrounded = player.motor.state.grounded && gait.airTime === 0;
+    for (let i = 0; i < 30; i++) tick();
+    player.teleport([15, 22, -3]);
+    for (let i = 0; i < 50; i++) tick();
+    return { respawnGrounded, landed: player.motor.state.grounded, landings, rise, remoteRise, crouch, bothSliding, highest, heights };
+  }, NET.interpolationDelayMs);
+  expect(result.respawnGrounded).toBe(true);
+  expect(result.landed).toBe(true);
+  expect(result.landings).toBe(1);
+  expect(result.rise).toBeGreaterThan(0.25);
+  expect(result.remoteRise).toBeGreaterThan(0.25);
+  expect(result.crouch).toBeGreaterThan(0.07);
+  expect(result.highest).toBeGreaterThan(0.17);
+  expect(result.bothSliding).toBeLessThan(0.012);
+  expect(result.heights.length).toBeGreaterThanOrEqual(7);
+  for (const y of result.heights) {
+    expect(y).toBeGreaterThan(0.09);
+    expect(y).toBeLessThan(0.15);
+  }
+});
+
+test('the first frame after exiting the drone uses the exit position and on-foot camera', async ({ page }) => {
+  await page.addInitScript(() => {
+    Element.prototype.requestPointerLock = () => Promise.reject(new Error('Keyboard-only playtest'));
+  });
+  await page.goto('/?offline&q=low&hour=14&weather=fair&name=Pilot');
+  await page.getByRole('button', { name: 'Come aboard' }).click();
+  await page.evaluate(([x, y, z]) => {
+    const { player, controls } = (window as any).__oilrig;
+    player.teleport([x, y + 0.05, z + 5.5], 0);
+    controls.pitch = -0.18;
+  }, DIMS.DRONE.pad);
+  await page.waitForFunction(() => (window as any).__oilrig.player.focus === 'drone');
+  await page.keyboard.press('KeyV');
+  await page.waitForFunction(() => (window as any).__oilrig.avatars.self?.root.visible);
+  await page.keyboard.press('KeyE');
+  await page.waitForFunction(() => (window as any).__oilrig.player.seated);
+  const exit = await page.evaluate(async () => {
+    const { player, avatars, camera } = (window as any).__oilrig;
+    document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' }));
+    while (player.seated) await new Promise(resolve => requestAnimationFrame(resolve));
+    const root = avatars.self.root;
+    return { visible: root.visible, grounded: player.motor.state.grounded, error: root.position.distanceTo(player.feet), distance: camera.position.distanceTo(player.feet) };
+  });
+  expect(exit.visible).toBe(true);
+  expect(exit.grounded).toBe(true);
+  expect(exit.error).toBeLessThan(0.001);
+  expect(exit.distance).toBeLessThan(5);
+});
+
+test('both walking and sprinting plant the supporting shoe on the visible stair treads', async ({ page }) => {
+  await page.goto('/?offline&cam=deck&q=low');
+  await page.waitForFunction(() => (window as any).__oilrig?.stats.frames > 5);
+  const results = await page.evaluate(() => {
+    const { player, avatars, controls, sw } = (window as any).__oilrig;
+    const { feet, gait } = player;
+    const stair = sw.stairs.find((s: any) => s.bottom[1] === 16 && s.ux > 0);
+    const results = [];
+    for (const up of [true, false]) for (const run of [true, false]) {
+      const yaw = up ? -Math.PI / 2 : Math.PI / 2;
+      player.teleport(up ? [-4.35, 16.05, -18.3] : [3.7, 20.05, -18.3], yaw);
+      let contacts = 0, error = 0, minimumToe = Infinity;
+      let cue = '';
+      player.events = { onFootstep: (_: string, __: boolean, left: boolean) => { cue = left ? 'Left' : 'Right'; } };
+      for (let i = -30; i < 650; i++) {
+        controls.sample = () => ({ forward: i >= 0 ? 1 : 0, right: 0, run, jump: false, yaw });
+        cue = '';
+        player.update(1 / 60);
+        avatars.showSelf('#317ba1', { p: feet.toArray(), yaw, pitch: 0, gait }, 1 / 60);
+        if (up ? feet.x > 2.5 : feet.x < -3.5) break;
+        if (feet.x < -2.9 || feet.x > 1.9) continue;
+        const clearance = (name: string) => {
+          const p = avatars.self.root.getObjectByName('mixamorig' + name).getWorldPosition(feet.clone());
+          const level = Math.ceil((p.x - stair.bottom[0]) / stair.going);
+          return p.y - stair.bottom[1] - Math.min(stair.risers, level) * stair.rise;
+        };
+        minimumToe = Math.min(minimumToe, clearance('LeftToeBase'), clearance('RightToeBase'));
+        if (cue) {
+          contacts++;
+          error = Math.max(error, Math.abs(clearance(cue + 'Foot') - 0.113));
+        }
+      }
+      results.push({ up, run, contacts, minimumToe, error });
+    }
+    return results;
+  });
+  for (const result of results) {
+    expect(result.contacts, JSON.stringify(result)).toBeGreaterThanOrEqual(result.run ? 8 : 16);
+    expect(result.minimumToe, JSON.stringify(result)).toBeGreaterThan(0.015);
+    expect(result.error, JSON.stringify(result)).toBeLessThan(0.02);
+  }
 });
 
 test('Esc frees the cursor without pausing: the world keeps running and the menu works', async ({ page }) => {

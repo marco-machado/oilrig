@@ -40,12 +40,13 @@ export class Player {
   private readonly layout: Layout;
   private acc = 0;
   private readonly previousFeet = new Vector3();
-  readonly gait = new Gait();
+  readonly gait: Gait;
+  private bobAmount = 0;
   /** Interpolated feet, before the first-person camera adds its head bob. */
   readonly feet = new Vector3();
   readonly velocity = new Vector3();
-  private wasGrounded = true;
-  private fallSpeed = 0;
+  /** A mid-air teleport has no takeoff. Arm landing audio once supported. */
+  private fallSpeed: number | null = 0;
   private respawning = false;
   private readonly dir = new Vector3();
   /** A jump press waits here until a physics step uses it (some frames run no step). */
@@ -65,21 +66,31 @@ export class Player {
     this.events = events;
     this.layout = layout;
     this.motor = new CharacterMotor(sw, layout.spawn.position, layout.zones);
+    this.gait = new Gait(sw.stairs);
     this.previousFeet.fromArray(layout.spawn.position);
     this.feet.copy(this.previousFeet);
     controls.yaw = layout.spawn.yaw;
   }
 
   teleport(p: Vec3, yaw?: number) {
-    this.motor.teleport(p);
+    const grounded = this.motor.teleport(p);
     this.previousFeet.fromArray(p);
     this.feet.copy(this.previousFeet);
     this.velocity.set(0, 0, 0);
     this.gait.reset();
+    this.bobAmount = 0;
     this.acc = 0;
     this.jumpHeld = false;
+    this.fallSpeed = grounded ? 0 : null;
     if (yaw !== undefined) this.controls.yaw = yaw;
+    if (!this.seated) this.placeEyes(0);
     this.respawning = false;
+  }
+
+  private placeEyes(bob: number) {
+    this.camera.position.copy(this.feet);
+    this.camera.position.y += PLAYER.eyeHeight + bob;
+    this.camera.rotation.set(this.controls.pitch, this.controls.yaw, 0, 'YXZ');
   }
 
   get position(): Vec3 {
@@ -131,12 +142,17 @@ export class Player {
     this.velocity.subVectors(this.camera.position, this.feet).multiplyScalar(dt > 0 ? 1 / dt : 0);
     this.feet.copy(this.camera.position);
     const speed = s.grounded ? Math.hypot(this.velocity.x, this.velocity.z) : 0;
-    if (this.gait.advance(speed, dt)) {
-      this.events.onFootstep?.(this.motor.groundSurface(), this.gait.motion === 'run', Math.floor(this.gait.phase) % 2 === 1);
+    const direction = Math.atan2(-this.velocity.x, -this.velocity.z) - this.controls.yaw;
+    const hit = this.gait.move(dt, {
+      speed, angle: direction, grounded: s.grounded, vy: s.velocity[1], p: this.feet.toArray(),
+    });
+    if (hit) {
+      this.events.onFootstep?.(this.motor.groundSurface(), this.gait.motion === 'run', this.gait.stepLeft);
     }
-    const bob = -Math.cos(this.gait.phase * 2 * Math.PI) * 0.035 * Math.min(1, speed / 3);
-    this.camera.position.y += PLAYER.eyeHeight + bob;
-    this.camera.rotation.set(this.controls.pitch, this.controls.yaw, 0, 'YXZ');
+    // Smooth the amplitude only. The low point stays locked to foot contact.
+    this.bobAmount += (Math.min(1, speed / 3) - this.bobAmount) * (1 - Math.exp(-dt * 16));
+    const bob = this.gait.bob * 0.035 * this.bobAmount;
+    this.placeEyes(bob);
 
     // Interaction ray.
     this.focus = this.pick();
@@ -150,12 +166,14 @@ export class Player {
   }
 
   private trackLanding(s: CharacterMotor['state']) {
-    if (!s.grounded) this.fallSpeed = Math.max(this.fallSpeed, -s.velocity[1]);
-    if (s.grounded && !this.wasGrounded && this.fallSpeed > 2) {
+    if (!s.grounded) {
+      if (this.fallSpeed !== null) this.fallSpeed = Math.max(this.fallSpeed, -s.velocity[1]);
+      return;
+    }
+    if (this.fallSpeed !== null && this.fallSpeed > 2) {
       this.events.onLand?.(this.motor.groundSurface(), this.fallSpeed);
     }
-    if (s.grounded) this.fallSpeed = 0;
-    this.wasGrounded = s.grounded;
+    this.fallSpeed = 0;
   }
 
   /** The target most squarely in view within its reach. */

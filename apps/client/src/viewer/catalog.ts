@@ -211,8 +211,10 @@ const avatar: Entry = {
       root,
       update(dt) {
         const now = performance.now();
-        avatars.snapshot(now, [{ id: info.id, p: [0, 0, 0], yaw: 0, pitch: 0, speed: speeds[pose], grounded: true }]);
-        const seated = pose === 'seat' ? new Map([[info.id, { position: [0, seatH - DIMS.DRONE.seatedHips, 0] as Vec3, yaw: 0 }]]) : undefined;
+        // Walk the real path inside the group, keeping the preview centred.
+        avatars.group.position.z += speeds[pose] * dt;
+        avatars.snapshot(now, [{ id: info.id, p: [0, 0, -avatars.group.position.z], yaw: 0, pitch: 0, speed: speeds[pose], grounded: true }]);
+        const seated = pose === 'seat' ? new Map([[info.id, { position: [0, seatH - DIMS.DRONE.seatedHips, -avatars.group.position.z] as Vec3, yaw: 0 }]]) : undefined;
         avatars.update(now + NET.interpolationDelayMs, dt, seated);
         seat.visible = pose === 'seat';
       },

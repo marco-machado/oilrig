@@ -57,7 +57,7 @@ export async function buildStage(app: HTMLElement) {
 
   await setLoading('Starting WebGPU…', 0.35);
   const renderer = new WebGPURenderer({ antialias: false, powerPreference: 'high-performance', trackTimestamp: prof.gpuEnabled });
-  const [avatars] = await Promise.all([Avatars.create(), renderer.init()]);
+  const [avatars] = await Promise.all([Avatars.create(sw.stairs), renderer.init()]);
   if (!(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend) {
     hideLoading();
     app.innerHTML = `<div class="fatal">WebGPU could not be initialised on this device.</div>`;

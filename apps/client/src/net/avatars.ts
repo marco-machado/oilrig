@@ -1,6 +1,6 @@
 import { Group } from 'three/webgpu';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { InterpolationBuffer, NET, type PlayerInfo, type PlayerPose, type Vec3 } from '@oilrig/shared';
+import { InterpolationBuffer, NET, type PlayerInfo, type PlayerPose, type StairFlight, type Vec3 } from '@oilrig/shared';
 import { Gait } from '../player/gait.ts';
 import { type AvatarModel, createAvatarBody, loadAvatarModel } from './avatarBody.ts';
 
@@ -63,14 +63,16 @@ export class Avatars {
   private self: (Figure & { color: string }) | null = null;
   private preparedBody?: Figure;
   private readonly model: AvatarModel;
+  private readonly stairs: StairFlight[];
   selfId: string | null = null;
 
-  private constructor(model: AvatarModel) {
+  private constructor(model: AvatarModel, stairs: StairFlight[]) {
     this.model = model;
+    this.stairs = stairs;
   }
 
-  static async create() {
-    return new Avatars(await loadAvatarModel());
+  static async create(stairs: StairFlight[] = []) {
+    return new Avatars(await loadAvatarModel(), stairs);
   }
 
   /** The first visible player reuses the body compiled during loading. */
@@ -121,7 +123,7 @@ export class Avatars {
       info,
       ...body,
       buffer: new InterpolationBuffer(),
-      gait: new Gait(),
+      gait: new Gait(this.stairs),
       label,
       tag: tagEl,
       bubble,
@@ -154,7 +156,7 @@ export class Avatars {
     for (const p of poses) {
       const a = this.avatars.get(p.id);
       if (!a) continue;
-      a.buffer.push({ t, p: p.p, yaw: p.yaw, pitch: p.pitch, speed: p.grounded ? p.speed : 0 });
+      a.buffer.push({ t, p: p.p, yaw: p.yaw, pitch: p.pitch, speed: p.speed, grounded: p.grounded });
     }
     for (const a of this.avatars.values()) a.buffer.hold(t);
   }
@@ -183,7 +185,21 @@ export class Avatars {
       } else {
         const s = a.buffer.sample(renderT);
         if (!s) continue;
-        a.gait.advance(s.speed, dt);
+        // A held snapshot can still report the last moving speed. Use displacement
+        // on screen for the stride, and the reported speed for walk/run selection.
+        const dx = s.p[0] - a.root.position.x;
+        const dz = s.p[2] - a.root.position.z;
+        const distance = Math.hypot(dx, dz);
+        const dy = s.p[1] - a.root.position.y;
+        const discontinuity = !a.root.visible || distance > 1 || Math.abs(dy) > 1;
+        if (discontinuity) a.gait.reset();
+        const moving = !discontinuity && distance > 0;
+        const vy = discontinuity || dt <= 0 ? 0 : dy / dt;
+        a.gait.move(dt, {
+          p: s.p, grounded: s.grounded ?? true, vy,
+          speed: moving ? s.speed : 0, angle: Math.atan2(-dx, -dz) - s.yaw,
+          travel: moving ? distance : 0,
+        });
         stride(a, s, a.gait, dt);
       }
       expireBubble(a, now);
@@ -208,7 +224,10 @@ export class Avatars {
       this.self.material.color.set(color);
     }
     if ('seat' in pose) sit(this.self, pose.seat);
-    else stride(this.self, pose, pose.gait, dt);
+    else {
+      // Reset the pose on reveal so first-person turns never become queued pivots.
+      stride(this.self, pose, pose.gait, this.self.root.visible ? dt : 0);
+    }
   }
 
   get count() {

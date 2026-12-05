@@ -2,6 +2,7 @@ export * from './config.ts';
 export * from './layout/index.ts';
 export * from './physics/colliders.ts';
 export * from './physics/motor.ts';
+export * from './physics/stairs.ts';
 export * from './physics/triangles.ts';
 export * from './sim/astronomy.ts';
 export * from './sim/clock.ts';

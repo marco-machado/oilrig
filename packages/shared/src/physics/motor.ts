@@ -2,6 +2,7 @@ import type * as RAPIER from '@dimforge/rapier3d-compat';
 import { PLAYER } from '../config.ts';
 import type { Surface, Vec3, ZoneDef } from '../layout/types.ts';
 import type { StaticWorld } from './colliders.ts';
+import { stairAt, stairCoordinate } from './stairs.ts';
 
 export interface MoveInput {
   /** -1..1, positive = forward (towards where yaw points). */
@@ -70,7 +71,13 @@ export class CharacterMotor {
     this.pos.y = p[1];
     this.pos.z = p[2];
     this.vel.x = this.vel.y = this.vel.z = 0;
+    this.takeoff = 0;
     this.syncCollider();
+    // A pose can be rendered or sent before the next fixed step. Probe the
+    // destination with the same capsule and collision filter, without moving it.
+    this.computeMovement({ x: 0, y: -0.035, z: 0 });
+    this.onGround = this.controller.computedGrounded();
+    return this.onGround;
   }
 
   /** Moves the character with a platform it stands in (the elevator car), before the next step. */
@@ -108,8 +115,25 @@ export class CharacterMotor {
       wx /= wl;
       wz /= wl;
     }
-    const targetX = wx * speed;
-    const targetZ = wz * speed;
+    let targetX = wx * speed;
+    let targetZ = wz * speed;
+    // A flat-out descent would need 24 individual footfalls a second. Ease just
+    // the along-flight component into stair pace. Uphill the controller also
+    // projects the downward ground-stick velocity onto the slope.
+    const stair = this.onGround && stairAt(this.sw.stairs, this.pos.x, this.pos.y, this.pos.z);
+    if (stair) {
+      const { ux, uz, going, rise, risers } = stair;
+      const u = stairCoordinate(stair, this.pos.x, this.pos.z);
+      const blend = Math.min(1, (u + 2) / 2, (risers + 2 - u) / 2);
+      const along = targetX * ux + targetZ * uz;
+      // Take two treads per running stride, one when walking.
+      const pace = going * (input.run ? 8.5 : 3.3);
+      const slope = rise / going;
+      const limit = along > 0 ? pace * (1 + slope * slope) + slope : pace;
+      const reduction = Math.sign(along) * Math.max(0, Math.abs(along) - limit) * blend;
+      targetX -= ux * reduction;
+      targetZ -= uz * reduction;
+    }
     // Exponential approach to the target velocity: snappy on the ground, sluggish in the air.
     // Releasing movement eases out a little longer than changing direction.
     const response = wl === 0 ? 11 : 14;
@@ -129,7 +153,7 @@ export class CharacterMotor {
     }
 
     const desired = { x: this.vel.x * dt, y: this.vel.y * dt, z: this.vel.z * dt };
-    this.controller.computeColliderMovement(this.collider, desired, undefined, undefined, (c) => c.handle !== this.collider.handle && !this.isCharacter(c));
+    this.computeMovement(desired);
     const moved = this.controller.computedMovement();
     this.pos.x += moved.x;
     this.pos.y += moved.y;
@@ -148,8 +172,8 @@ export class CharacterMotor {
     this.syncCollider();
   }
 
-  private isCharacter(c: RAPIER.Collider) {
-    return !this.sw.info.has(c.handle);
+  private computeMovement(desired: RAPIER.Vector) {
+    this.controller.computeColliderMovement(this.collider, desired, undefined, undefined, c => this.sw.info.has(c.handle));
   }
 
   /** Surface type directly under the feet, if any. */

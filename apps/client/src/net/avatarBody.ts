@@ -7,6 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { DIMS, PLAYER } from '@oilrig/shared';
 import type { Gait } from '../player/gait.ts';
+import { createFootPlacement } from './footPlacement.ts';
 
 // The GLB is one unit tall, faces +Z and has its soles just below the origin in the idle clip.
 const SCALE = PLAYER.height;
@@ -63,18 +64,55 @@ function runningPose(scene: Group, clip: AnimationClip) {
   mixer.stopAllAction();
 }
 
-/** Pose the idle skeleton once in model space, before it is turned to face the game's -Z. */
+// The limbs have different local axes. Pose them about the model's axes before
+// the figure is turned to face the game's -Z.
+function bend(joint: Bone, radians: number, axis = new Vector3(1, 0, 0)) {
+  axis.applyQuaternion(joint.getWorldQuaternion(new Quaternion()).invert());
+  joint.rotateOnAxis(axis, radians);
+}
+
+/** Drive, tuck, then extend for contact. The gait samples these keys by vertical
+ * speed so a ceiling hit or a long drop can go straight into the descent. */
+function jumpClip(scene: Group, idle: AnimationClip, leadLeft: boolean) {
+  const mixer = new AnimationMixer(scene);
+  mixer.clipAction(idle).play();
+  mixer.update(0);
+  const { skeleton } = scene.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh;
+  const bone = (name: string) => skeleton.getBoneByName('mixamorig' + name)!;
+  const rest = skeleton.bones.map(b => b.quaternion.clone());
+  const values = skeleton.bones.map(() => [] as number[]);
+  for (const [drive, trailing, knee, elbow, reach] of [
+    [0.76, -0.22, 0.91, 0.85, 0.56],
+    [1.07, 0.26, 1.29, 1.12, 0.68],
+    [0.28, 0.04, 0.38, 0.36, 0.19],
+  ]) {
+    skeleton.bones.forEach((b, i) => b.quaternion.copy(rest[i]));
+    bend(bone('Spine'), 0.15);
+    bend(bone('Head'), -0.12);
+    for (const side of ['Left', 'Right']) {
+      const leading = (side === 'Left') === leadLeft;
+      const thigh = leading ? drive : trailing;
+      const flex = leading ? knee : knee * 0.8;
+      bend(bone(side + 'UpLeg'), -thigh);
+      bend(bone(side + 'Leg'), flex);
+      bend(bone(side + 'Foot'), thigh - flex + (leading ? 0.08 : 0.24));
+      bend(bone(side + 'Arm'), leading ? reach : -reach);
+      bend(bone(side + 'ForeArm'), -elbow);
+    }
+    skeleton.bones.forEach((b, i) => values[i].push(...b.quaternion.toArray()));
+  }
+  const tracks = skeleton.bones.map((b, i) => new QuaternionKeyframeTrack(b.name + '.quaternion', [0, 0.5, 1], values[i]));
+  const hips = new VectorKeyframeTrack(HIPS + '.position', [0], bone('Hips').position.toArray());
+  mixer.stopAllAction();
+  return new AnimationClip(leadLeft ? 'jumpLeft' : 'jumpRight', 1, [hips, ...tracks]).optimize();
+}
+
 function seatedClip(scene: Group, idle: AnimationClip) {
   const mixer = new AnimationMixer(scene);
   mixer.clipAction(idle).play();
   mixer.update(0);
   const mesh = scene.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh;
   const bone = (name: string) => mesh.skeleton.getBoneByName('mixamorig' + name)!;
-  // The limbs have different local axes. Bend them about the model's horizontal axis.
-  function bend(joint: Bone, radians: number, axis = new Vector3(1, 0, 0)) {
-    axis.applyQuaternion(joint.getWorldQuaternion(new Quaternion()).invert());
-    joint.rotateOnAxis(axis, radians);
-  }
   for (const side of ['Left', 'Right']) {
     const thigh = side === 'Left' ? 1.655 : 1.61;
     bend(bone(side + 'UpLeg'), -thigh);
@@ -118,6 +156,8 @@ export async function loadAvatarModel() {
   const walk = animations.find(c => c.name.startsWith('walk'))!;
   const run = animations.find(c => c.name.startsWith('run'))!;
   const seated = seatedClip(scene, idle);
+  const jumpLeft = jumpClip(scene, idle, true);
+  const jumpRight = jumpClip(scene, idle, false);
   const mesh = scene.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh;
   const source = mesh.material as MeshStandardMaterial;
   // The shirt is the only blue part of the atlas. Preserve its fabric shading and leave
@@ -125,7 +165,7 @@ export async function loadAvatarModel() {
   const albedo = texture(source.map!).rgb;
   const shirt = smoothstep(0.012, 0.065, albedo.b.sub(albedo.r));
   const colorNode = mix(albedo, materialColor.rgb.mul(albedo.b.div(0.22)), shirt);
-  return { scene, idle, walk, run, seated, colorNode, roughness: source.roughness };
+  return { scene, idle, walk, run, seated, jumpLeft, jumpRight, colorNode, roughness: source.roughness };
 }
 
 export type AvatarModel = Awaited<ReturnType<typeof loadAvatarModel>>;
@@ -150,22 +190,35 @@ export function createAvatarBody(model: AvatarModel, shirt: string) {
   const walk = mixer.clipAction(model.walk);
   const run = mixer.clipAction(model.run);
   const seated = mixer.clipAction(model.seated);
-  const actions = [idle, walk, run, seated];
+  const jumpLeft = mixer.clipAction(model.jumpLeft);
+  const jumpRight = mixer.clipAction(model.jumpRight);
+  const actions = [idle, walk, run, seated, jumpLeft, jumpRight];
   const moving = { idle, walk, run };
+  const spine = mesh.skeleton.getBoneByName('mixamorigSpine')!;
   const head = mesh.skeleton.getBoneByName('mixamorigHead')!;
   idle.play();
   mixer.update(0);
   const animatedHead = head.quaternion.clone();
+  const animatedSpine = spine.quaternion.clone();
+  const feet = createFootPlacement(root, mesh.skeleton);
+  let generation = -1;
 
   /** A null gait is the fixed seated pose. */
   function pose(gait: Gait | null, pitch: number, dt: number) {
     if (!gait && seated.isScheduled() && seated.weight === 1) return;
-    const next = gait ? moving[gait.motion] : seated;
-    // Restore the clip's head rotation before the mixer samples it, even on a held keyframe.
+    const jump = gait?.leadLeft ? jumpLeft : jumpRight;
+    const flying = gait && gait.airTime > 0;
+    const next = !gait ? seated : flying ? jump : moving[gait.motion];
+    feet.restore();
+    // Remove the look offsets before sampling, even on a held keyframe.
     head.quaternion.copy(animatedHead);
+    spine.quaternion.copy(animatedSpine);
     // Blend even interrupted strides without ever exposing the underlying T-pose.
-    const weight = gait ? gait.movingWeight : 1;
-    const step = !gait || dt === 0 ? 1 : 1 - Math.exp(-dt * (weight < 1 ? 14 : 26));
+    const weight = !gait || flying ? 1 : gait.movingWeight;
+    const reset = !gait || generation !== gait.generation || dt === 0;
+    generation = gait?.generation ?? -1;
+    const blendRate = flying || gait?.compression ? 32 : weight < 1 ? 14 : 26;
+    const step = reset ? 1 : 1 - Math.exp(-dt * blendRate);
     for (const action of actions) {
       const target = action === idle ? 1 - weight : action === next ? weight : 0;
       if (!action.isScheduled()) {
@@ -180,10 +233,21 @@ export function createAvatarBody(model: AvatarModel, shirt: string) {
       walk.paused = run.paused = true;
       walk.time = gait.time('walk');
       run.time = gait.time('run');
+      jump.paused = true;
+      jump.time = Math.min(0.9999, gait.descent);
     }
     mixer.update(dt);
     animatedHead.copy(head.quaternion);
+    animatedSpine.copy(spine.quaternion);
+    // Turn the feet along the path, sharing the turn back toward the view
+    // between the waist and neck. Leave the root (and name tag) facing the view.
+    const turn = gait ? feet.heading(gait, dt, reset) : 0;
+    figure.rotation.y = Math.PI + turn;
+    const twist = Math.max(-1.65, Math.min(1.65, turn));
+    spine.rotateY(-twist * 0.55);
+    head.rotateY(-twist * 0.45);
     head.rotateZ(pitch * 0.6);
+    if (gait) feet.apply(gait, turn, dt);
   }
 
   function dispose() {

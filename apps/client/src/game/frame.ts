@@ -174,13 +174,6 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
       player.targets = targets;
       if (controls.takeView()) chase.toggle();
       player.update(dt);
-      if (chase.on) {
-        // From behind: the player's own figure where they stand, the camera over its shoulder.
-        player.feet.toArray(selfWalk.p);
-        selfWalk.yaw = controls.yaw;
-        selfWalk.pitch = controls.pitch;
-        chase.place(camera, chaseAt.set(camera.position.x, camera.position.y + 0.3, camera.position.z), controls.yaw, clamp(controls.pitch, -1.35, 1.2), 3.4, dt, false);
-      }
       if (g.respawnTimer > 0) {
         g.respawnTimer -= dt;
         if (g.respawnTimer <= 0) {
@@ -191,6 +184,13 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
         }
       }
       ui.setPrompt(promptFor(g, player.focus, liftNow));
+    }
+    // Also run on the exact frame of disembarkation or respawn.
+    if (chase.on && g.joined && !dbg.camera && !player.seated) {
+      player.feet.toArray(selfWalk.p);
+      selfWalk.yaw = controls.yaw;
+      selfWalk.pitch = controls.pitch;
+      chase.place(camera, chaseAt.set(camera.position.x, camera.position.y + 0.3, camera.position.z), controls.yaw, clamp(controls.pitch, -1.35, 1.2), 3.4, dt, false);
     }
     const fovNow = Math.round((g.baseFov + g.fovKick) * 10) / 10;
     if (fovNow !== camera.fov) {

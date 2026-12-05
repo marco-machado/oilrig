@@ -3,6 +3,7 @@ import type RAPIER_DEFAULT from '@dimforge/rapier3d-compat';
 import { ELEVATOR, RAIL_GUARD } from '../layout/dims.ts';
 import type { DoorDef, Element, Layout, Surface, Vec3 } from '../layout/types.ts';
 import { droneBodyBoxes } from '../sim/drone.ts';
+import { stairFlights, type StairFlight } from './stairs.ts';
 
 export type Rapier = typeof RAPIER_DEFAULT;
 
@@ -18,6 +19,7 @@ export interface ColliderInfo {
 }
 
 export interface StaticWorld {
+  stairs: StairFlight[];
   R: Rapier;
   world: RAPIER.World;
   info: Map<number, ColliderInfo>;
@@ -155,6 +157,7 @@ export function buildStaticWorld(R: Rapier, layout: Layout, openDoors: Record<st
   let parked = false;
   world.step();
   return {
+    stairs: stairFlights(layout),
     R,
     world,
     info,

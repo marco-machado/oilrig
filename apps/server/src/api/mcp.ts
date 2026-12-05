@@ -1,16 +1,18 @@
 import { McpServer, createMcpHandler } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { AgentError } from '../agents/manager.ts';
+import { WORLD_EVENT_TYPES } from './events.ts';
 import { InteractFields, MoveToFields, TurnFields, WalkFields } from './schemas.ts';
-import type { ApiService } from './service.ts';
+import { type ApiService, WAIT_SECONDS } from './service.ts';
 
 // MCP endpoint (Streamable HTTP, stateless per request). Every request carries the API
 // key; the avatar belongs to the key, so tools act on "your avatar" without sessions.
 
 const INSTRUCTIONS = `You are visiting Oilrig, a glass house on a converted offshore platform 20 m above the open ocean.
 Call join_world first to come aboard as an avatar; people in their browsers will see you.
-Use list_places for named destinations, move_to to walk there (the sliding doors open by themselves as you reach them), look to see what is around you,
-say to talk and read_messages to hear replies. A four-seat passenger drone lives on the helipad; people can fly it, and now and then it flies off on its own and comes back, holding off while anyone stands on the landing circle. A glass elevator runs from the main deck to the boat landing (agents take the stairs).`;
+Use list_places for named destinations, move_to to walk there (the sliding doors open by themselves as you reach them; with wait: false it returns at once, and stop halts you), look to see what is around you,
+say to talk and read_messages to hear replies. To keep company with people, call wait_for_events in a loop: it returns as soon as someone speaks, comes or goes, or a door, the drone or the elevator moves.
+A four-seat passenger drone lives on the helipad; people can fly it, and now and then it flies off on its own and comes back, holding off while anyone stands on the landing circle. A glass elevator runs from the main deck to the boat landing (agents take the stairs).`;
 
 type ToolResult = { content: Array<{ type: 'text'; text: string }>; isError?: boolean };
 
@@ -122,6 +124,20 @@ export function buildMcpServer(service: ApiService, keyId: string) {
   );
 
   server.registerTool(
+    'stop',
+    {
+      title: 'Stop',
+      description: 'Stops whatever your avatar is doing (a move_to started with wait: false, a walk, a turn) and stands still where it is.',
+      inputSchema: z.object({ ...avatarId }),
+    },
+    ({ avatar_id }) =>
+      run(async () => {
+        const r = await service.act(keyId, avatar_id, { type: 'stop' });
+        return ok(r.message, r);
+      }),
+  );
+
+  server.registerTool(
     'interact',
     {
       title: 'Operate a door',
@@ -156,6 +172,28 @@ export function buildMcpServer(service: ApiService, keyId: string) {
       run(() => {
         const r = service.readMessages(keyId, avatar_id, { since, limit });
         return ok(r.messages.length ? `${r.messages.length} message(s):` : 'No new messages.', r.messages);
+      }),
+  );
+
+  server.registerTool(
+    'wait_for_events',
+    {
+      title: 'Wait for something to happen',
+      description:
+        'What happened aboard since your last call (or since you joined), oldest first: join, leave, chat, door, weather, drone and elevator events. ' +
+        `Returns at once if there is something, else waits for the next event, up to timeout_seconds (default ${WAIT_SECONDS.default}), and returns none if nothing comes. ` +
+        'Each event has an id; the returned cursor is the last one, and since reads after a given id instead of where you left off.',
+      inputSchema: z.object({
+        since: z.number().optional().describe('Read events after this id (default: where your last call left off)'),
+        types: z.array(z.enum(WORLD_EVENT_TYPES)).optional().describe('Only these kinds of event (default: all)'),
+        timeout_seconds: z.number().min(WAIT_SECONDS.min).max(WAIT_SECONDS.max).optional().describe(`How long to wait for one (default ${WAIT_SECONDS.default})`),
+        ...avatarId,
+      }),
+    },
+    ({ avatar_id, since, types, timeout_seconds }) =>
+      run(async () => {
+        const r = await service.waitEvents(keyId, avatar_id, { since, types, timeoutSeconds: timeout_seconds });
+        return ok(r.events.length ? `${r.events.length} event(s):` : 'Nothing happened.', r);
       }),
   );
 

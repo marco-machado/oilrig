@@ -46,7 +46,7 @@ export class WorldRuntime {
     this.lastPresence = store.lastPresence() ?? Date.now();
     this.events = new EventLog(world);
     this.events.accepting = () => this.listening;
-    const service = new ApiService(world, agents, nameTaken);
+    const service = new ApiService(world, agents, this.events, nameTaken);
     const auth = apiAuth(store, new RateLimiter());
     const mcp = createMcpEndpoint(service);
     this.mcp = mcp;

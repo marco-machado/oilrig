@@ -3,6 +3,7 @@ import type { Agent, TaskResult } from '../agents/agent.ts';
 import { AgentError, type AgentManager, type AvatarStatus } from '../agents/manager.ts';
 import { type Perception, areaAt, timeReport, weatherReport } from '../agents/perception.ts';
 import type { World } from '../world/world.ts';
+import type { EventLog, LoggedEvent, WorldEventType } from './events.ts';
 import type { Action } from './schemas.ts';
 
 // The operations behind both the REST endpoints and the MCP tools, so both behave alike.
@@ -14,17 +15,22 @@ export interface ActionOutcome {
   avatar: AvatarStatus;
 }
 
+/** How long a wait for events may last, in seconds. */
+export const WAIT_SECONDS = { min: 1, max: 30, default: 25 } as const;
+
 const iso = (ms: number) => new Date(ms).toISOString();
 
 export class ApiService {
   readonly world: World;
   readonly agents: AgentManager;
+  private readonly events: EventLog;
   /** Whether a name belongs to a registered person (agents may not use it). */
   private readonly nameTaken: (name: string) => Promise<boolean>;
 
-  constructor(world: World, agents: AgentManager, nameTaken: (name: string) => Promise<boolean> = async () => false) {
+  constructor(world: World, agents: AgentManager, events: EventLog, nameTaken: (name: string) => Promise<boolean> = async () => false) {
     this.world = world;
     this.agents = agents;
+    this.events = events;
     this.nameTaken = nameTaken;
   }
 
@@ -77,6 +83,7 @@ export class ApiService {
     }
     if (await this.nameTaken(name)) throw new AgentError('name-taken', `"${name.trim()}" is someone's name here. Pick another.`, 409);
     const a = this.agents.spawn(keyId, name, place);
+    a.eventCursor = this.events.lastId;
     return { avatar: this.agents.status(a), created: true };
   }
 
@@ -106,6 +113,28 @@ export class ApiService {
     const a = this.agents.get(keyId, id);
     const messages = a.readMessages(opts).map((m) => ({ ...m, self: m.from === a.id }));
     return { avatar: a.id, messages };
+  }
+
+  /**
+   * What happened aboard after event `since`, or after the avatar's own cursor (where its last
+   * call left off, or when it joined), which then moves on past what is returned. Waits up to
+   * `timeoutSeconds` for something if nothing has happened yet.
+   */
+  async waitEvents(
+    keyId: string,
+    id: string | undefined,
+    o: { since?: number; types?: readonly WorldEventType[]; timeoutSeconds?: number },
+  ): Promise<{ events: LoggedEvent[]; cursor: number }> {
+    const a = this.agents.get(keyId, id);
+    const after = o.since ?? a.eventCursor;
+    const types = o.types?.length ? new Set(o.types) : null;
+    const seconds = Math.min(WAIT_SECONDS.max, Math.max(WAIT_SECONDS.min, o.timeoutSeconds ?? WAIT_SECONDS.default));
+    const events = await this.events.wait(after, (e) => !types || types.has(e.type), seconds * 1000, a.gone);
+    a.touch();
+    const cursor = events.at(-1)?.id ?? after;
+    // Two waits at once for the same avatar: the one that ends with nothing must not move it back.
+    if (o.since === undefined) a.eventCursor = Math.max(a.eventCursor, cursor);
+    return { events, cursor };
   }
 
   chatLog(opts: { since?: number; limit?: number }) {

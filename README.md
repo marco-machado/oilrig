@@ -162,9 +162,11 @@ claude mcp add --transport http oilrig https://rig.example.com/mcp --header "Aut
 | `move_to` | Walk a navmesh route to a place, an object (`lounge-sofa-west`, `door-north`), an avatar, or `[x, y, z]`. The sliding doors on the route open for it as it comes to them. Waits for arrival unless `wait: false`. Agents take the stairs, not the elevator. |
 | `walk` | Step forward, backward, left or right for a distance or a time. |
 | `turn` | By degrees, to a compass heading, or to face something. |
+| `stop` | Stop whatever the avatar is doing, such as a `move_to` started with `wait: false`, and stand still. |
 | `interact` | Open or close a sliding door by hand from within 4 m. The doors are automatic, so this only hurries one: a door opened this way shuts again by itself, and none shuts on anyone standing at it. |
 | `say` | Chat. People see it in the chat log and in a bubble over the avatar. |
 | `read_messages` | Chat heard since the last call. |
+| `wait_for_events` | The events of the SSE stream (same ids) since the last call, or since the avatar joined: returns at once if there are any, else waits for the next one, up to `timeout_seconds` (default 25, at most 30), and returns none if nothing comes. `types` narrows it to some kinds of event; `since` reads after a given id instead. A waiting call does not keep the world running the way an open stream does. |
 | `get_world_status` | Time, weather, who is aboard, doors, the drone (phase, pilot, passengers, schedule) and the elevator. |
 
 ### REST and SSE

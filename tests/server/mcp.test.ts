@@ -42,11 +42,11 @@ describe('MCP server', () => {
     expect(res.status).toBe(401);
   });
 
-  it('offers the eleven world tools', async () => {
+  it('offers the thirteen world tools', async () => {
     const client = await connect();
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
-      ['get_world_status', 'interact', 'join_world', 'leave_world', 'list_places', 'look', 'move_to', 'read_messages', 'say', 'turn', 'walk'].sort(),
+      ['get_world_status', 'interact', 'join_world', 'leave_world', 'list_places', 'look', 'move_to', 'read_messages', 'say', 'stop', 'turn', 'wait_for_events', 'walk'].sort(),
     );
     const move = tools.find((t) => t.name === 'move_to')!;
     expect(Object.keys((move.inputSchema as { properties: object }).properties)).toEqual(expect.arrayContaining(['place', 'object', 'position', 'run']));
@@ -126,6 +126,53 @@ describe('MCP server', () => {
     expect(status.doors['door-south-2']).toBe('open');
     expect(status.avatars.map((a: { name: string }) => a.name)).toEqual(expect.arrayContaining([tomas, 'Doorman']));
     person.close();
+    await client.close();
+  });
+
+  it('stop halts a move_to that was started without waiting, and the avatar stays put', async () => {
+    const client = await connect();
+    const { id } = data(await client.callTool({ name: 'join_world', arguments: { name: 'Stopper', place: 'terrace' } }));
+    const started = data(await client.callTool({ name: 'move_to', arguments: { place: 'helipad', wait: false, avatar_id: id } }));
+    expect(started.status).toBe('moving');
+    const stopped = data(await client.callTool({ name: 'stop', arguments: { avatar_id: id } }));
+    expect(stopped.message).toBe('Stopped move_to.');
+    expect(stopped.avatar.task).toBeNull();
+    expect(stopped.avatar.lastResult).toMatchObject({ task: 'move_to', status: 'interrupted' });
+    // Half a second later it has not walked on (at a walk it would have gone most of a metre).
+    await new Promise((r) => setTimeout(r, 500));
+    const again = data(await client.callTool({ name: 'stop', arguments: { avatar_id: id } }));
+    expect(again.message).toBe('Already standing still.');
+    const [x0, , z0] = stopped.avatar.position;
+    const [x1, , z1] = again.avatar.position;
+    expect(Math.hypot(x1 - x0, z1 - z0)).toBeLessThan(0.2);
+    await client.callTool({ name: 'leave_world', arguments: { avatar_id: id } });
+    await client.close();
+  });
+
+  it('wait_for_events hears what a person says, waits out its timeout when nothing more comes, and ends when the avatar leaves', async () => {
+    const { p: person } = await watcher('Inês');
+    const client = await connect();
+    const { id } = data(await client.callTool({ name: 'join_world', arguments: { name: 'Listener' } }));
+    const waiting = client.callTool({ name: 'wait_for_events', arguments: { types: ['chat'], avatar_id: id } });
+    person.send({ type: 'chat', text: 'Anyone listening?' });
+    const heard = data(await waiting);
+    expect(heard.events.map((e: { type: string; data: { text: string } }) => [e.type, e.data.text])).toEqual([['chat', 'Anyone listening?']]);
+    expect(heard.cursor).toBe(heard.events[0].id);
+    // The avatar's cursor has moved past that line: the next wait has nothing, and says so once its time is up.
+    const t0 = Date.now();
+    const quiet = data(await client.callTool({ name: 'wait_for_events', arguments: { types: ['chat'], timeout_seconds: 1, avatar_id: id } }));
+    expect(quiet).toEqual({ events: [], cursor: heard.cursor });
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(950);
+    // A long wait ends as soon as its avatar leaves, though its own leaving is not what it waits for.
+    const other = await connect();
+    const cut = client.callTool({ name: 'wait_for_events', arguments: { types: ['chat'], timeout_seconds: 30, avatar_id: id } });
+    await new Promise((r) => setTimeout(r, 300));
+    const t1 = Date.now();
+    await other.callTool({ name: 'leave_world', arguments: { avatar_id: id } });
+    expect(data(await cut).events).toEqual([]);
+    expect(Date.now() - t1).toBeLessThan(5000);
+    person.close();
+    await other.close();
     await client.close();
   });
 });

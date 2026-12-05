@@ -121,6 +121,9 @@ export class Agent {
   /** Chat lines heard since the agent joined (newest last). */
   readonly inbox: ChatEntry[] = [];
   private readCursor = 0;
+  /** Id of the last world event handed to this avatar by wait_for_events, or of the latest when it joined. */
+  eventCursor = 0;
+  private readonly leaving = new AbortController();
   private readonly world: World;
   private readonly nav: NavigationMesh;
   private readonly onDoor = ({ id, open, by }: WorldEvents['door'][0]) => {
@@ -168,6 +171,11 @@ export class Agent {
 
   get previousResult() {
     return this.lastResult;
+  }
+
+  /** Aborts when the avatar leaves the world. */
+  get gone(): AbortSignal {
+    return this.leaving.signal;
   }
 
   /** Remaining path corners of the current move, for status reports. */
@@ -397,6 +405,7 @@ export class Agent {
   }
 
   dispose() {
+    this.leaving.abort();
     this.world.off('door', this.onDoor);
     this.stop('Left the world.');
     this.motor.dispose();

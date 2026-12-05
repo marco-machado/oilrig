@@ -37,6 +37,12 @@ describe('the chat box', () => {
     expect(parse('/w ana maria')).toEqual({ type: 'invalid', message: 'Ana and Ana Maria are both aboard: write /w "Ana" maria or /w "Ana Maria".' });
   });
 
+  it('leaves the sender’s own name out of it: nobody whispers to themselves', () => {
+    // Ana writes to Ana Maria: only one of the two names can be meant.
+    expect(parseChat('/w Ana Maria hi', ABOARD, ANA.id)).toEqual({ type: 'whisper', to: ANA_MARIA, text: 'hi' });
+    expect(parseChat('/w Ana hello', ABOARD, ANA.id)).toEqual({ type: 'invalid', message: 'That is you: whisper to someone else.' });
+  });
+
   it('takes a name in double quotes as written, in any case', () => {
     expect(parse('/w "Ana" Maria left')).toEqual({ type: 'whisper', to: ANA, text: 'Maria left' });
     expect(parse('/w "ana maria" left')).toEqual({ type: 'whisper', to: ANA_MARIA, text: 'left' });

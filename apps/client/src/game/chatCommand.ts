@@ -25,7 +25,10 @@ export function parseChat(line: string, aboard: readonly PlayerInfo[], selfId: s
     const n = lead(p);
     return rest.slice(0, n.length).toLowerCase() === n.toLowerCase() && (rest.length === n.length || /\s/.test(rest[n.length]));
   };
-  const found = aboard.filter(named);
+  const all = aboard.filter(named);
+  // Nobody whispers to themselves: the sender's own name is not meant when another's starts the line too.
+  const others = all.filter((p) => p.id !== selfId);
+  const found = others.length ? others : all;
   const to = found[0];
   if (!to) {
     const word = quoted ? /^"([^"]*)/.exec(rest)![1] : rest.split(/\s/)[0];

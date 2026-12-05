@@ -83,6 +83,25 @@ describe('the chat store', () => {
     db.close();
   });
 
+  it('keeps an unread private line for 30 days after it was said, then prunes it like a read one', () => {
+    const db = new Database(':memory:');
+    const store = new SqlWorldStore(db);
+    const DAY = 24 * 3600_000;
+    const now = Date.UTC(2026, 11, 5);
+    const at = (n: number, t: number, to?: ChatEntry['to']): ChatEntry => ({ ...line(n, to), t });
+    store.addChat(at(0, now - 31 * DAY, AGENT), true);
+    store.addChat(at(1, now - 29 * DAY, AGENT), true);
+    const say = (from: number, to: number) => {
+      for (let n = from; n < to; n++) store.addChat(at(n, now + n, { id: 'p000000000000002', name: 'Bob' }), false);
+    };
+    // Within the window of private lines, an old one stays, as a read one would.
+    say(2, 100);
+    expect(store.unreadChat(AGENT.id).map((e) => e.id)).toEqual(['line-0', 'line-1']);
+    say(100, 1200);
+    expect(store.unreadChat(AGENT.id).map((e) => e.id)).toEqual(['line-1']);
+    db.close();
+  });
+
   it('opens a database from before private lines, keeps its chat and takes private lines from then on', () => {
     const dir = dataDir();
     const old = new DatabaseSync(path.join(dir, 'oilrig.db'));

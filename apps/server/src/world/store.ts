@@ -3,7 +3,7 @@ import { chatAudience, inAudience } from './world.ts';
 
 /** What the world keeps between restarts: the chat log, and what people changed. */
 export interface WorldStore {
-  /** `unread`: a private line to an agent, kept until its read_messages hands it over. */
+  /** `unread`: a private line to an agent, kept until its read_messages hands it over (or for 30 days). */
   addChat(e: ChatEntry, unread: boolean): void;
   /** The latest `limit` lines that any of `viewers` (player ids) may see, oldest first: every
    * line for everyone, and the private lines they sent or got. */

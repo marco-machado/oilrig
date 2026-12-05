@@ -6,6 +6,8 @@ import type { Database } from './database.ts';
 /** How many lines for everyone are kept (the world replays the last 50 each viewer may see), and
  * as many private lines besides, not counting the unread ones. */
 const CHAT_KEEP = 1000;
+/** How long an unread private line is kept beyond that: an agent whose key was revoked never comes back for it. */
+const UNREAD_KEEP_MS = 30 * 24 * 3600_000;
 
 /** Columns the chat table gained after it was first made: an older database gets them when it is opened. */
 const CHAT_ADDED = {
@@ -81,12 +83,17 @@ export class SqlWorldStore implements WorldStore, KeyStore {
       e.to?.name ?? null,
       unread ? 1 : 0,
     );
-    // Old lines go, but never a private line its agent has not read yet. Lines for everyone and
-    // private lines each keep a window of their own: private lines between two others must not
-    // push the lines for everyone out of a newcomer's history.
+    // Old lines go, but not a private line its agent has not read yet, until it is 30 days old
+    // (the line written now tells the time). Lines for everyone and private lines each keep a
+    // window of their own: private lines between two others must not push the lines for everyone
+    // out of a newcomer's history.
     if (++this.chatWrites % 100 === 0) {
       this.db.run('DELETE FROM chat WHERE to_id IS NULL AND seq <= (SELECT seq FROM chat WHERE to_id IS NULL ORDER BY seq DESC LIMIT 1 OFFSET ?)', CHAT_KEEP);
-      this.db.run('DELETE FROM chat WHERE to_id IS NOT NULL AND unread = 0 AND seq <= (SELECT seq FROM chat WHERE to_id IS NOT NULL ORDER BY seq DESC LIMIT 1 OFFSET ?)', CHAT_KEEP);
+      this.db.run(
+        'DELETE FROM chat WHERE to_id IS NOT NULL AND (unread = 0 OR t < ?) AND seq <= (SELECT seq FROM chat WHERE to_id IS NOT NULL ORDER BY seq DESC LIMIT 1 OFFSET ?)',
+        e.t - UNREAD_KEEP_MS,
+        CHAT_KEEP,
+      );
     }
   }
 

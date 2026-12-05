@@ -248,7 +248,7 @@ export function createRestApi(service: ApiService, events: EventLog, auth: Middl
       summary: 'Unread chat',
       description:
         'Chat this avatar has not read yet, oldest first, private lines to and from it included; beyond `limit` the rest stay unread for the next call. ' +
-        'With `since`, the latest lines heard after that time instead, read or not, which marks nothing as read. Private lines sent to it while it was away are kept for it until then.',
+        'With `since`, the latest lines heard after that time instead, read or not, which marks nothing as read. Private lines sent to it while it was away are kept for it until then, for 30 days.',
       request: { params: IdParam, query: SinceQuery },
       responses: {
         200: json(z.object({ avatar: z.string(), messages: z.array(ChatMessage.extend({ self: z.boolean() })), unread: Unread }), 'Messages, and what is still unread'),

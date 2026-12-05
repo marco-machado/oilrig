@@ -160,6 +160,7 @@ export const Action = z
     z.object({ type: z.literal('turn'), ...TurnFields }),
     z.object({ type: z.literal('interact'), ...InteractFields }),
     z.object({ type: z.literal('stop') }),
+    z.object({ type: z.literal('recall_drone') }),
   ])
   .openapi('Action');
 export type Action = z.infer<typeof Action>;
@@ -174,9 +175,16 @@ export const ActionRequest = z
 
 export const ActionResult = z
   .object({
-    status: z.string().describe('arrived, nearest, blocked, unreachable, done, interrupted, moving (still going), opened, closed'),
+    status: z
+      .string()
+      .describe('arrived, nearest, blocked, unreachable, done, interrupted, moving (still going), opened, closed; for recall_drone: coming, already-coming, here'),
     message: z.string(),
     result: TaskResult.nullable(),
     avatar: AvatarStatus,
+    eta: z
+      .string()
+      .nullable()
+      .optional()
+      .describe('recall_drone: ISO time the drone should touch down on the pad if nobody stands on the landing circle; null when it is there already'),
   })
   .openapi('ActionResult');

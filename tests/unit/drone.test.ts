@@ -4,6 +4,7 @@ import {
   DRONE_SAFE_Y,
   DRONE_TIMING,
   type DronePhase,
+  type DroneRecall,
   DroneAutopilot,
   DroneFlight,
   DroneScheduler,
@@ -153,6 +154,136 @@ describe('drone schedule', () => {
     aboard = false;
     fly(s, t0 + opts.stayMs + 60_000, 40_000);
     expect(s.state.phase).toBe('depart');
+  });
+});
+
+describe('calling the drone home', () => {
+  /** Runs the schedule from `from` until the drone touches down: when, where, and the farthest from the pad it went on the way. */
+  function untilLanded(s: DroneScheduler, from: number) {
+    let farthest = 0;
+    let now = from;
+    for (; s.state.phase !== 'landed' && now < from + 10 * 60_000; now += STEP) {
+      s.update(now);
+      const p = s.pose(now).position;
+      farthest = Math.max(farthest, Math.hypot(p[0] - PAD[0], p[2] - PAD[2]));
+    }
+    return { at: now - STEP, where: s.state.from, farthest };
+  }
+
+  /** The touchdown time a recall promised (NaN, which no landing matches, if it promised none). */
+  const etaOf = (r: DroneRecall) => (r.ok && r.eta !== null ? r.eta : NaN);
+
+  /** It touched down on the pad at the time it said, give or take the schedule's ticks. */
+  function landedAsPromised(landed: ReturnType<typeof untilLanded>, eta: number) {
+    expect(landed.where).toEqual([...PAD]);
+    expect(landed.at).toBeGreaterThanOrEqual(eta);
+    expect(landed.at).toBeLessThanOrEqual(eta + 2 * STEP);
+  }
+
+  /** Parked off the pad, on the terrace, where a pilot left it. */
+  function parkedOnTerrace(t0: number, hooks: { aboard?: () => boolean } = {}) {
+    const s = new DroneScheduler({ ...opts, startLanded: true }, t0, hooks);
+    const terrace: Vec3 = [-14, 20.05, 6];
+    s.takeControl(t0);
+    s.track(terrace, 1);
+    s.release(t0, terrace, 1, true);
+    return s;
+  }
+
+  it('away, it sets out at once instead of at its next visit, and lands when it said it would', () => {
+    const t0 = 7_000_000;
+    const s = new DroneScheduler({ ...opts, firstArrivalMs: 60 * 60_000 }, t0);
+    const r = s.recall(t0 + 1000);
+    expect(r).toMatchObject({ ok: true, status: 'coming' });
+    expect(s.state.phase).toBe('approach');
+    landedAsPromised(untilLanded(s, t0 + 1000), etaOf(r));
+  });
+
+  it('leaving, it turns round where it is and flies straight back to the pad', () => {
+    const t0 = 8_000_000;
+    const s = new DroneScheduler({ ...opts, startLanded: true }, t0);
+    fly(s, t0, opts.stayMs + 20_000);
+    expect(s.state.phase).toBe('depart');
+    const now = t0 + opts.stayMs + 20_000;
+    const there = s.pose(now).position;
+    const out = Math.hypot(there[0] - PAD[0], there[2] - PAD[2]);
+    expect(out).toBeGreaterThan(100); // well on its way out to sea
+    const r = s.recall(now);
+    expect(r).toMatchObject({ ok: true, status: 'coming' });
+    expect(s.state.phase).toBe('return');
+    expect(s.pose(now).position).toEqual(there); // no jump: it carries on from where it was
+    const landed = untilLanded(s, now);
+    expect(landed.farthest).toBeLessThanOrEqual(out + 0.01); // never further out than when it was called
+    landedAsPromised(landed, etaOf(r));
+  });
+
+  it('on its way in already, nothing changes: it says so and when it will land', () => {
+    const t0 = 9_000_000;
+    let occupied = false;
+    const inbound = new DroneScheduler(opts, t0, { padOccupied: () => occupied });
+    const returning = new DroneScheduler({ ...opts, startLanded: true }, t0);
+    returning.takeControl(t0);
+    returning.release(t0, [PAD[0] + 60, 40, 0], 0, false);
+    const cases: Array<[DronePhase, DroneScheduler, number]> = [];
+    fly(inbound, t0, 2000);
+    cases.push(['approach', inbound, t0 + 2000]);
+    cases.push(['return', returning, t0 + 2000]);
+    for (const [phase, s, now] of cases) {
+      expect(s.state.phase).toBe(phase);
+      const before = structuredClone(s.state);
+      const r = s.recall(now);
+      expect(r).toMatchObject({ ok: true, status: 'already-coming' });
+      expect(s.state).toEqual(before);
+      landedAsPromised(untilLanded(s, now), etaOf(r));
+    }
+    // Waiting over the pad for someone to step off the landing circle, and on the way down.
+    const holding = new DroneScheduler(opts, t0, { padOccupied: () => occupied });
+    occupied = true;
+    fly(holding, t0, DRONE_TIMING.approachMs + 10_000);
+    expect(holding.state.phase).toBe('hold');
+    const held = holding.recall(t0 + DRONE_TIMING.approachMs + 10_000);
+    expect(held).toMatchObject({ ok: true, status: 'already-coming' });
+    occupied = false;
+    landedAsPromised(untilLanded(holding, t0 + DRONE_TIMING.approachMs + 10_000), etaOf(held));
+    const descending = new DroneScheduler(opts, t0);
+    fly(descending, t0, DRONE_TIMING.approachMs + 10_000);
+    expect(descending.state.phase).toBe('descend');
+    const down = descending.recall(t0 + DRONE_TIMING.approachMs + 10_000);
+    expect(down).toMatchObject({ ok: true, status: 'already-coming' });
+    landedAsPromised(untilLanded(descending, t0 + DRONE_TIMING.approachMs + 10_000), etaOf(down));
+  });
+
+  it('parked on the pad, it is home already, also where a pilot set it down a little off the centre', () => {
+    const t0 = 10_000_000;
+    const s = new DroneScheduler({ ...opts, startLanded: true }, t0);
+    const before = structuredClone(s.state);
+    expect(s.recall(t0)).toEqual({ ok: true, status: 'here', eta: null });
+    expect(s.state).toEqual(before);
+    s.takeControl(t0);
+    s.release(t0, [PAD[0] + 1.5, PAD[1], PAD[2] - 1], 0, true);
+    expect(s.recall(t0 + 1000)).toEqual({ ok: true, status: 'here', eta: null });
+  });
+
+  it('parked elsewhere with nobody aboard, it flies home; with someone aboard, or while flown, it stays', () => {
+    const t0 = 11_000_000;
+    let aboard = true;
+    const s = parkedOnTerrace(t0, { aboard: () => aboard });
+    const before = structuredClone(s.state);
+    expect(s.recall(t0 + 1000)).toEqual({ ok: false, code: 'occupied' });
+    expect(s.state).toEqual(before);
+    aboard = false;
+    const r = s.recall(t0 + 2000);
+    expect(r).toMatchObject({ ok: true, status: 'coming' });
+    // The same way home as a drone its pilot let go of in the air: up clear of the platform first.
+    expect(s.state.phase).toBe('return');
+    expect(s.state.route![1][1]).toBeGreaterThanOrEqual(DRONE_SAFE_Y);
+    landedAsPromised(untilLanded(s, t0 + 2000), etaOf(r));
+
+    const flown = new DroneScheduler({ ...opts, startLanded: true }, t0);
+    flown.takeControl(t0);
+    const piloted = structuredClone(flown.state);
+    expect(flown.recall(t0 + 1000)).toEqual({ ok: false, code: 'piloted' });
+    expect(flown.state).toEqual(piloted);
   });
 });
 

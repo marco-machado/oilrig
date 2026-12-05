@@ -42,11 +42,13 @@ describe('MCP server', () => {
     expect(res.status).toBe(401);
   });
 
-  it('offers the thirteen world tools', async () => {
+  it('offers the fourteen world tools', async () => {
     const client = await connect();
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
-      ['get_world_status', 'interact', 'join_world', 'leave_world', 'list_places', 'look', 'move_to', 'read_messages', 'say', 'stop', 'turn', 'wait_for_events', 'walk'].sort(),
+      [
+        'get_world_status', 'interact', 'join_world', 'leave_world', 'list_places', 'look', 'move_to', 'read_messages', 'recall_drone', 'say', 'stop', 'turn', 'wait_for_events', 'walk',
+      ].sort(),
     );
     const move = tools.find((t) => t.name === 'move_to')!;
     expect(Object.keys((move.inputSchema as { properties: object }).properties)).toEqual(expect.arrayContaining(['place', 'object', 'position', 'run']));
@@ -173,6 +175,32 @@ describe('MCP server', () => {
     expect(Date.now() - t1).toBeLessThan(5000);
     person.close();
     await other.close();
+    await client.close();
+  });
+
+  // Last in the file: from here on the drone is on its way in.
+  it('recall_drone calls the drone in from out at sea: it sets out at once, everyone hears of it, and it says when it will land', async () => {
+    const { p: person } = await watcher('Rui');
+    const client = await connect();
+    const { id } = data(await client.callTool({ name: 'join_world', arguments: { name: 'Dispatcher' } }));
+    const away = data(await client.callTool({ name: 'get_world_status', arguments: {} })).drone;
+    expect(away.phase).toBe('away');
+    expect(Date.parse(away.nextArrival) - Date.now()).toBeGreaterThan(60 * 60_000); // not due for hours
+
+    const called = data(await client.callTool({ name: 'recall_drone', arguments: { avatar_id: id } }));
+    expect(called.status).toBe('coming');
+    const eta = Date.parse(called.eta) - Date.now();
+    expect(eta).toBeGreaterThan(60_000); // a couple of minutes in from far out at sea
+    expect(eta).toBeLessThan(5 * 60_000);
+    expect(data(await client.callTool({ name: 'get_world_status', arguments: {} })).drone).toMatchObject({ phase: 'approach', nextArrival: null });
+    expect((await person.next('drone', (m) => m.state.phase === 'approach')).state.phase).toBe('approach');
+    const heard = data(await client.callTool({ name: 'wait_for_events', arguments: { types: ['drone'], timeout_seconds: 1, avatar_id: id } }));
+    expect(heard.events.map((e: { data: { phase: string } }) => e.data.phase)).toEqual(['approach']);
+
+    // Called again on its way in, it just says when it will land.
+    expect(data(await client.callTool({ name: 'recall_drone', arguments: { avatar_id: id } }))).toMatchObject({ status: 'already-coming', eta: called.eta });
+    await client.callTool({ name: 'leave_world', arguments: { avatar_id: id } });
+    person.close();
     await client.close();
   });
 });

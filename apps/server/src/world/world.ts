@@ -9,6 +9,7 @@ import {
   DroneCrew,
   type DronePose,
   type DronePoseMsg,
+  type DroneRecall,
   type DroneScheduleOptions,
   DroneScheduler,
   type DroneState,
@@ -28,6 +29,7 @@ import {
   type WeatherState,
   adjustClock,
   altitudeOf,
+  atPad,
   buildStaticWorld,
   droneClearPath,
   dronePose,
@@ -95,6 +97,7 @@ export type ChatResult = { ok: true; entry: ChatEntry } | Refusal<'rate-limited'
 export type BoardResult = { ok: true; seat: number } | Refusal<'not-here' | 'airborne' | 'too-far' | 'full'>;
 export type UnboardResult = { ok: true; position: Vec3 } | Refusal<'not-aboard' | 'airborne'>;
 export type ElevatorResult = { ok: true } | Refusal<'too-far'>;
+export type RecallResult = Extract<DroneRecall, { ok: true }> | Refusal<'piloted' | 'occupied'>;
 
 export interface WorldOptions {
   rapier: Rapier;
@@ -627,8 +630,7 @@ export class World extends Emitter<WorldEvents> {
 
   private onDroneChange(next: DroneState, prev: DroneState) {
     if (next.phase === 'landed') {
-      const atPad = Math.hypot(next.from[0] - DIMS.DRONE.pad[0], next.from[2] - DIMS.DRONE.pad[2]) < 1 && Math.abs(next.from[1] - DIMS.DRONE.pad[1]) < 0.5;
-      if (prev.phase === 'descend' && atPad) this.clearPadFootprint();
+      if (prev.phase === 'descend' && atPad(next.from)) this.clearPadFootprint();
       this.sw.setDrone({ position: next.from, yaw: next.padYaw });
     } else if (prev.phase === 'landed') {
       this.sw.setDrone(null);
@@ -688,6 +690,14 @@ export class World extends Emitter<WorldEvents> {
     p.pose = { ...p.pose, p: out, t: now, speed: 0, grounded: true };
     if (!spot) p.conn?.send({ type: 'correct', seq: -1, p: out, reason: 'unboard' });
     return { ok: true, position: out };
+  }
+
+  /** Calls the drone home to the pad: what that does depends on where it is (DroneScheduler.recall). */
+  recallDrone(_by: Player, now = Date.now()): RecallResult {
+    const r = this.drone.recall(now);
+    if (r.ok) return r;
+    if (r.code === 'piloted') return { ...r, message: 'Someone is flying the drone.' };
+    return { ...r, message: 'The drone is parked away from the pad with someone aboard; it stays there until they climb out.' };
   }
 
   /** Frees the seat; a pilot leaving parks the drone where it stands, or sends it home if airborne. */

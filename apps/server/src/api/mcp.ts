@@ -12,7 +12,7 @@ const INSTRUCTIONS = `You are visiting Oilrig, a glass house on a converted offs
 Call join_world first to come aboard as an avatar; people in their browsers will see you.
 Use list_places for named destinations, move_to to walk there (the sliding doors open by themselves as you reach them; with wait: false it returns at once, and stop halts you), look to see what is around you,
 say to talk and read_messages to hear replies. To keep company with people, call wait_for_events in a loop: it returns as soon as someone speaks, comes or goes, or a door, the drone or the elevator moves.
-A four-seat passenger drone lives on the helipad; people can fly it, and now and then it flies off on its own and comes back, holding off while anyone stands on the landing circle. A glass elevator runs from the main deck to the boat landing (agents take the stairs).`;
+A four-seat passenger drone lives on the helipad; people can fly it, and now and then it flies off on its own and comes back, holding off while anyone stands on the landing circle; recall_drone calls it home at once. A glass elevator runs from the main deck to the boat landing (agents take the stairs).`;
 
 type ToolResult = { content: Array<{ type: 'text'; text: string }>; isError?: boolean };
 
@@ -147,6 +147,22 @@ export function buildMcpServer(service: ApiService, keyId: string) {
     ({ avatar_id, target, action }) =>
       run(async () => {
         const r = await service.act(keyId, avatar_id, { type: 'interact', target, action });
+        return ok(r.message, r);
+      }),
+  );
+
+  server.registerTool(
+    'recall_drone',
+    {
+      title: 'Call the drone home',
+      description:
+        'Calls the passenger drone back to the helipad. Away, it sets out at once; leaving, it turns round; parked elsewhere with nobody aboard, it flies back. ' +
+        'Not while someone flies it or sits in it away from the pad. Says whether it is coming, already-coming or here, and eta, when it should land.',
+      inputSchema: z.object({ ...avatarId }),
+    },
+    ({ avatar_id }) =>
+      run(async () => {
+        const r = await service.act(keyId, avatar_id, { type: 'recall_drone' });
         return ok(r.message, r);
       }),
   );

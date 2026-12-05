@@ -177,10 +177,15 @@ export function createRestApi(service: ApiService, events: EventLog, auth: Middl
       path: '/avatars/{id}/actions',
       summary: 'Act',
       description:
-        'move_to walks a navmesh route (the sliding doors open by themselves on the way); walk steps in a direction; turn rotates; interact opens or closes a door by hand; stop cancels. ' +
+        'move_to walks a navmesh route (the sliding doors open by themselves on the way); walk steps in a direction; turn rotates; interact opens or closes a door by hand; stop cancels; ' +
+        'recall_drone calls the drone home to the helipad (away, it sets out at once; leaving, it turns round; parked elsewhere with nobody aboard, it flies back). ' +
         'By default the call waits until the movement finishes.',
       request: { params: IdParam, body: { content: { 'application/json': { schema: ActionRequest } } } },
-      responses: { 200: json(ActionResult, 'What happened'), ...AVATAR_ERRORS },
+      responses: {
+        200: json(ActionResult, 'What happened'),
+        ...AVATAR_ERRORS,
+        409: errorResponse('recall_drone: someone is flying the drone (piloted), or sits in it parked away from the pad (occupied)'),
+      },
     }),
     async (c) => {
       const body = c.req.valid('json');

@@ -13,6 +13,8 @@ export interface ActionOutcome {
   message: string;
   result: TaskResult | null;
   avatar: AvatarStatus;
+  /** recall_drone: when the drone should touch down on the pad (ISO), null when it is there. */
+  eta?: string | null;
 }
 
 /** How long a wait for events may last, in seconds. */
@@ -179,6 +181,15 @@ export class ApiService {
       case 'turn': {
         const yaw = this.agents.turnYaw(a, action);
         return this.await(a, a.turnTo(yaw), true, timeoutMs, outcome, 'Turning.');
+      }
+      case 'recall_drone': {
+        const now = Date.now();
+        const r = this.world.recallDrone(a.player, now);
+        if (!r.ok) throw new AgentError(r.code, r.message, 409);
+        if (r.status === 'here') return { ...outcome('here', 'The drone is on the pad.', null), eta: null };
+        const left = `it should land in about ${Math.max(0, Math.round((r.eta - now) / 1000))} s if nobody stands on the landing circle`;
+        const message = r.status === 'coming' ? `The drone is on its way to the pad: ${left}.` : `The drone was already on its way to the pad: ${left}.`;
+        return { ...outcome(r.status, message, null), eta: iso(r.eta) };
       }
     }
   }

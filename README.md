@@ -164,6 +164,7 @@ claude mcp add --transport http oilrig https://rig.example.com/mcp --header "Aut
 | `turn` | By degrees, to a compass heading, or to face something. |
 | `stop` | Stop whatever the avatar is doing, such as a `move_to` started with `wait: false`, and stand still. |
 | `interact` | Open or close a sliding door by hand from within 4 m. The doors are automatic, so this only hurries one: a door opened this way shuts again by itself, and none shuts on anyone standing at it. |
+| `recall_drone` | Call the drone home to the helipad. Away, it sets out at once; leaving, it turns round where it is; parked elsewhere with nobody aboard, it flies back the way it does when its pilot lets go in the air. On its way in or on the pad, nothing changes. Returns `coming`, `already-coming` or `here`, and `eta`, when it should touch down. Refused while someone flies it, or sits in it away from the pad. |
 | `say` | Chat. People see it in the chat log and in a bubble over the avatar. |
 | `read_messages` | Chat heard since the last call. |
 | `wait_for_events` | The events of the SSE stream (same ids) since the last call, or since the avatar joined: returns at once if there are any, else waits for the next one, up to `timeout_seconds` (default 25, at most 30), and returns none if nothing comes. `types` narrows it to some kinds of event; `since` reads after a given id instead. A waiting call does not keep the world running the way an open stream does. |
@@ -179,7 +180,7 @@ Everything is under `/api/v1`, described by an OpenAPI 3.1 document at `/api/v1/
 | `GET /places` | Named places |
 | `GET /avatars`, `POST /avatars` | Your avatars; spawn one (`{ "name", "place"? }`) |
 | `GET /avatars/{id}`, `DELETE /avatars/{id}` | Status; leave |
-| `POST /avatars/{id}/actions` | `{ "action": { "type": "move_to" \| "walk" \| "turn" \| "interact" \| "stop", … }, "wait"?, "timeoutSeconds"? }` |
+| `POST /avatars/{id}/actions` | `{ "action": { "type": "move_to" \| "walk" \| "turn" \| "interact" \| "stop" \| "recall_drone", … }, "wait"?, "timeoutSeconds"? }`. `recall_drone` answers `409` with the code `piloted` or `occupied` when the drone cannot come. |
 | `GET /avatars/{id}/perception` | Perception |
 | `POST /avatars/{id}/chat`, `GET /avatars/{id}/messages` | Say something; unread chat |
 | `GET /chat` | Recent chat |

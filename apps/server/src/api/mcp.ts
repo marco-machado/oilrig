@@ -1,6 +1,6 @@
 import { McpServer, createMcpHandler } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { AgentError } from '../agents/manager.ts';
+import { AgentError, type Unread, agentId } from '../agents/manager.ts';
 import { WORLD_EVENT_TYPES } from './events.ts';
 import { InteractFields, MoveToFields, TurnFields, WalkFields } from './schemas.ts';
 import { type ApiService, WAIT_SECONDS } from './service.ts';
@@ -11,7 +11,9 @@ import { type ApiService, WAIT_SECONDS } from './service.ts';
 const INSTRUCTIONS = `You are visiting Oilrig, a glass house on a converted offshore platform 20 m above the open ocean.
 Call join_world first to come aboard as an avatar; people in their browsers will see you.
 Use list_places for named destinations, move_to to walk there (the sliding doors open by themselves as you reach them; with wait: false it returns at once, and stop halts you), look to see what is around you,
-say to talk and read_messages to hear replies. To keep company with people, call wait_for_events in a loop: it returns as soon as someone speaks, comes or goes, or a door, the drone or the elevator moves.
+say to talk and read_messages to hear replies. say with to (a name or avatar id) sends a private message that only that person or agent sees; people can send you one too.
+When your avatar has messages it has not read, every tool's answer ends with a line saying so: call read_messages then. Private messages sent to you while you were away wait for you when you join again under the same name.
+To keep company with people, call wait_for_events in a loop: it returns as soon as someone speaks, comes or goes, or a door, the drone or the elevator moves, and at once while a private message to you is unread.
 A four-seat passenger drone lives on the helipad; people can fly it, and now and then it flies off on its own and comes back, holding off while anyone stands on the landing circle; recall_drone calls it home at once. A glass elevator runs from the main deck to the boat landing (agents take the stairs).`;
 
 type ToolResult = { content: Array<{ type: 'text'; text: string }>; isError?: boolean };
@@ -19,6 +21,14 @@ type ToolResult = { content: Array<{ type: 'text'; text: string }>; isError?: bo
 const ok = (summary: string, data?: unknown): ToolResult => ({
   content: [{ type: 'text', text: data === undefined ? summary : `${summary}\n${JSON.stringify(data, null, 1)}` }],
 });
+
+/** One line about the chat an avatar has not read, or null if it has read everything. */
+function unreadLine(name: string, u: Unread) {
+  if (!u.messages) return null;
+  const kind = u.private === u.messages ? 'private message' : 'message';
+  const some = u.private > 0 && u.private < u.messages ? ` (${u.private} private)` : '';
+  return `${name} has ${u.messages} unread ${kind}${u.messages === 1 ? '' : 's'}${some}: call read_messages.`;
+}
 
 async function run(fn: () => Promise<ToolResult> | ToolResult): Promise<ToolResult> {
   try {
@@ -35,6 +45,16 @@ const avatarId = { avatar_id: z.string().optional().describe('Which of your avat
 export function buildMcpServer(service: ApiService, keyId: string) {
   const server = new McpServer({ name: 'oilrig', version: '1.0.0' }, { instructions: INSTRUCTIONS });
 
+  /** Runs a tool that acts on one of the key's avatars (`avatar`: its id, else the key's most
+   * recent one). Its answer, an error too, ends with a line when that avatar has chat it has not
+   * read: whatever an agent calls, it hears of a message waiting for it. */
+  const forAvatar = async (avatar: string | undefined, fn: () => Promise<ToolResult> | ToolResult): Promise<ToolResult> => {
+    const r = await run(fn);
+    const u = service.unread(keyId, avatar);
+    const line = u && unreadLine(u.name, u.unread);
+    return line ? { ...r, content: [...r.content, { type: 'text', text: line }] } : r;
+  };
+
   server.registerTool(
     'join_world',
     {
@@ -46,7 +66,7 @@ export function buildMcpServer(service: ApiService, keyId: string) {
       }),
     },
     ({ name, place }) =>
-      run(async () => {
+      forAvatar(agentId(keyId, name), async () => {
         const r = await service.join(keyId, name, place);
         return ok(r.created ? `You are aboard as ${r.avatar.name}.` : `${r.avatar.name} was already aboard.`, r.avatar);
       }),
@@ -67,7 +87,7 @@ export function buildMcpServer(service: ApiService, keyId: string) {
       inputSchema: z.object({ ...avatarId }),
       annotations: { readOnlyHint: true },
     },
-    ({ avatar_id }) => run(() => ok('Perception:', service.perception(keyId, avatar_id))),
+    ({ avatar_id }) => forAvatar(avatar_id, () => ok('Perception:', service.perception(keyId, avatar_id))),
   );
 
   server.registerTool(
@@ -89,7 +109,7 @@ export function buildMcpServer(service: ApiService, keyId: string) {
       }),
     },
     ({ avatar_id, wait, ...target }) =>
-      run(async () => {
+      forAvatar(avatar_id, async () => {
         const r = await service.act(keyId, avatar_id, { type: 'move_to', ...target }, { wait });
         return { ...ok(r.message, r), isError: r.status === 'unreachable' || r.status === 'blocked' ? true : undefined };
       }),
@@ -103,7 +123,7 @@ export function buildMcpServer(service: ApiService, keyId: string) {
       inputSchema: z.object({ ...WalkFields, ...avatarId }),
     },
     ({ avatar_id, ...w }) =>
-      run(async () => {
+      forAvatar(avatar_id, async () => {
         const r = await service.act(keyId, avatar_id, { type: 'walk', ...w });
         return ok(r.message, r);
       }),
@@ -117,7 +137,7 @@ export function buildMcpServer(service: ApiService, keyId: string) {
       inputSchema: z.object({ ...TurnFields, ...avatarId }),
     },
     ({ avatar_id, ...t }) =>
-      run(async () => {
+      forAvatar(avatar_id, async () => {
         const r = await service.act(keyId, avatar_id, { type: 'turn', ...t });
         return ok(r.message, r);
       }),
@@ -131,7 +151,7 @@ export function buildMcpServer(service: ApiService, keyId: string) {
       inputSchema: z.object({ ...avatarId }),
     },
     ({ avatar_id }) =>
-      run(async () => {
+      forAvatar(avatar_id, async () => {
         const r = await service.act(keyId, avatar_id, { type: 'stop' });
         return ok(r.message, r);
       }),
@@ -145,7 +165,7 @@ export function buildMcpServer(service: ApiService, keyId: string) {
       inputSchema: z.object({ ...InteractFields, ...avatarId }),
     },
     ({ avatar_id, target, action }) =>
-      run(async () => {
+      forAvatar(avatar_id, async () => {
         const r = await service.act(keyId, avatar_id, { type: 'interact', target, action });
         return ok(r.message, r);
       }),
@@ -161,7 +181,7 @@ export function buildMcpServer(service: ApiService, keyId: string) {
       inputSchema: z.object({ ...avatarId }),
     },
     ({ avatar_id }) =>
-      run(async () => {
+      forAvatar(avatar_id, async () => {
         const r = await service.act(keyId, avatar_id, { type: 'recall_drone' });
         return ok(r.message, r);
       }),
@@ -171,21 +191,28 @@ export function buildMcpServer(service: ApiService, keyId: string) {
     'say',
     {
       title: 'Say something',
-      description: 'Speak in the shared chat. People see it in their chat and above your avatar.',
-      inputSchema: z.object({ text: z.string().trim().min(1).max(280), ...avatarId }),
+      description:
+        'Speak in the shared chat: people see it in their chat and above your avatar. With to, it is a private message that only that person or agent sees (and you).',
+      inputSchema: z.object({
+        text: z.string().trim().min(1).max(280),
+        to: z.string().trim().min(1).optional().describe('Name or avatar id of someone aboard, person or agent, to say it to privately'),
+        ...avatarId,
+      }),
     },
-    ({ avatar_id, text }) => run(() => ok('Said:', service.say(keyId, avatar_id, text))),
+    ({ avatar_id, text, to }) => forAvatar(avatar_id, () => ok(to === undefined ? 'Said:' : 'Said privately:', service.say(keyId, avatar_id, text, to))),
   );
 
   server.registerTool(
     'read_messages',
     {
       title: 'Read messages',
-      description: 'Chat your avatar has heard since you last read (or since a server time in ms).',
+      description:
+        'Chat your avatar has not read yet, oldest first, private messages to and from it included (private: true); beyond limit the rest stay unread for the next call. ' +
+        'With since (a server time in ms), the latest lines heard after it instead, read or not, which marks nothing as read.',
       inputSchema: z.object({ since: z.number().optional(), limit: z.number().int().min(1).max(200).optional(), ...avatarId }),
     },
     ({ avatar_id, since, limit }) =>
-      run(() => {
+      forAvatar(avatar_id, () => {
         const r = service.readMessages(keyId, avatar_id, { since, limit });
         return ok(r.messages.length ? `${r.messages.length} message(s):` : 'No new messages.', r.messages);
       }),
@@ -197,7 +224,9 @@ export function buildMcpServer(service: ApiService, keyId: string) {
       title: 'Wait for something to happen',
       description:
         'What happened aboard since your last call (or since you joined), oldest first: join, leave, chat, door, weather, drone and elevator events. ' +
-        `Returns at once if there is something, else waits for the next event, up to timeout_seconds (default ${WAIT_SECONDS.default}), and returns none if nothing comes. ` +
+        'A chat event of a private message appears only to the two it is between. ' +
+        `Returns at once if there is something, else waits for the next event, up to timeout_seconds (default ${WAIT_SECONDS.default}), and returns none if nothing comes; ` +
+        'it also returns at once while a private message to you is unread (unread counts what read_messages has not handed over). ' +
         'Each event has an id; the returned cursor is the last one, and since reads after a given id instead of where you left off.',
       inputSchema: z.object({
         since: z.number().optional().describe('Read events after this id (default: where your last call left off)'),
@@ -207,7 +236,7 @@ export function buildMcpServer(service: ApiService, keyId: string) {
       }),
     },
     ({ avatar_id, since, types, timeout_seconds }) =>
-      run(async () => {
+      forAvatar(avatar_id, async () => {
         const r = await service.waitEvents(keyId, avatar_id, { since, types, timeoutSeconds: timeout_seconds });
         return ok(r.events.length ? `${r.events.length} event(s):` : 'Nothing happened.', r);
       }),

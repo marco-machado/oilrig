@@ -3,8 +3,28 @@ import type { ApiKeyRow, KeyStore } from '../api/keys.ts';
 import type { WorldStore } from '../world/store.ts';
 import type { Database } from './database.ts';
 
-/** How many chat lines are kept (the world replays the last 50). */
+/** How many chat lines are kept (the world replays the last 50), besides the unread ones. */
 const CHAT_KEEP = 1000;
+
+/** Columns the chat table gained after it was first made: an older database gets them when it is opened. */
+const CHAT_ADDED = {
+  /** Who a private line is for; null for everyone. */
+  to_id: 'TEXT',
+  to_name: 'TEXT',
+  /** 1: a private line to an agent that its read_messages has not handed over yet. */
+  unread: 'INTEGER NOT NULL DEFAULT 0',
+};
+
+const CHAT_SELECT = 'SELECT id, player_id AS "from", name, text, t, to_id AS toId, to_name AS toName FROM chat';
+type ChatRow = Omit<ChatEntry, 'to'> & { toId: string | null; toName: string | null };
+const chatEntry = (r: ChatRow): ChatEntry => ({
+  id: r.id,
+  from: r.from,
+  name: r.name,
+  text: r.text,
+  t: r.t,
+  ...(r.toId === null ? {} : { to: { id: r.toId, name: r.toName ?? '' } }),
+});
 
 const KEY_COLUMNS =
   'id, owner_id AS ownerId, name, prefix, rate_per_minute AS ratePerMinute, created, last_used AS lastUsed, revoked';
@@ -39,18 +59,43 @@ export class SqlWorldStore implements WorldStore, KeyStore {
       );
       CREATE INDEX IF NOT EXISTS api_keys_owner ON api_keys (owner_id);
     `);
+    const has = new Set(db.all<{ name: string }>('PRAGMA table_info(chat)').map((c) => c.name));
+    for (const [column, type] of Object.entries(CHAT_ADDED)) {
+      if (!has.has(column)) db.exec(`ALTER TABLE chat ADD COLUMN ${column} ${type}`);
+    }
+    db.exec('CREATE INDEX IF NOT EXISTS chat_unread ON chat (to_id) WHERE unread = 1');
   }
 
   // ---------- chat ----------
 
-  addChat(e: ChatEntry) {
-    this.db.run('INSERT INTO chat (id, player_id, name, text, t) VALUES (?, ?, ?, ?, ?)', e.id, e.from, e.name, e.text, e.t);
-    if (++this.chatWrites % 100 === 0) this.db.run('DELETE FROM chat WHERE seq <= (SELECT MAX(seq) FROM chat) - ?', CHAT_KEEP);
+  addChat(e: ChatEntry, unread: boolean) {
+    this.db.run(
+      'INSERT INTO chat (id, player_id, name, text, t, to_id, to_name, unread) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      e.id,
+      e.from,
+      e.name,
+      e.text,
+      e.t,
+      e.to?.id ?? null,
+      e.to?.name ?? null,
+      unread ? 1 : 0,
+    );
+    // Old lines go, but never a private line its agent has not read yet.
+    if (++this.chatWrites % 100 === 0) this.db.run('DELETE FROM chat WHERE seq <= (SELECT MAX(seq) FROM chat) - ? AND unread = 0', CHAT_KEEP);
   }
 
   recentChat(limit: number): ChatEntry[] {
-    const rows = this.db.all<ChatEntry>('SELECT id, player_id AS "from", name, text, t FROM chat ORDER BY seq DESC LIMIT ?', limit);
-    return rows.reverse().map((r) => ({ id: r.id, from: r.from, name: r.name, text: r.text, t: r.t }));
+    return this.db.all<ChatRow>(`${CHAT_SELECT} ORDER BY seq DESC LIMIT ?`, limit).reverse().map(chatEntry);
+  }
+
+  unreadChat(playerId: string): ChatEntry[] {
+    return this.db.all<ChatRow>(`${CHAT_SELECT} WHERE to_id = ? AND unread = 1 ORDER BY seq`, playerId).map(chatEntry);
+  }
+
+  markChatRead(ids: readonly string[]) {
+    this.db.transaction(() => {
+      for (const id of ids) this.db.run('UPDATE chat SET unread = 0 WHERE id = ? AND unread = 1', id);
+    });
   }
 
   // ---------- environment ----------

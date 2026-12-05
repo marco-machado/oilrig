@@ -21,22 +21,38 @@ export const TaskResult = z
   })
   .openapi('TaskResult');
 
+export const Unread = z
+  .object({
+    messages: z.number().int().describe('Chat lines the avatar has not read yet (GET /avatars/{id}/messages), its own not counted'),
+    private: z.number().int().describe('How many of them are private lines to it'),
+  })
+  .openapi('Unread');
+
 export const AvatarStatus = z
   .object({
-    id: z.string(),
+    id: z.string().describe('The same each time the same key joins under the same name'),
     name: z.string(),
     position: Vec3,
     heading: z.number(),
     task: z.string().nullable().describe('What the avatar is doing now, if anything'),
     lastResult: TaskResult.nullable(),
     joinedAt: z.number(),
+    unread: Unread,
   })
   .openapi('AvatarStatus');
 
 export const Place = z.object({ id: z.string(), name: z.string(), position: Vec3 }).openapi('Place');
 
 export const ChatMessage = z
-  .object({ id: z.string(), from: z.string(), name: z.string(), text: z.string(), t: z.number().describe('Server time, ms since epoch') })
+  .object({
+    id: z.string(),
+    from: z.string(),
+    name: z.string(),
+    text: z.string(),
+    t: z.number().describe('Server time, ms since epoch'),
+    to: z.object({ id: z.string(), name: z.string() }).optional().describe('Who a private line is for'),
+    private: z.boolean().describe('Only its sender and `to` see it'),
+  })
   .openapi('ChatMessage');
 
 const Time = z.object({ local: z.string(), hour: z.number(), daylight: z.enum(['day', 'twilight', 'night']), sunElevation: z.number() });
@@ -125,6 +141,7 @@ export const Perception = z
         passengers: z.number(),
       })
       .nullable(),
+    unread: Unread,
   })
   .openapi('Perception');
 

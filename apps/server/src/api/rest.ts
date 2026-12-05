@@ -2,7 +2,7 @@ import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import type { Context, MiddlewareHandler } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { AgentError } from '../agents/manager.ts';
-import type { EventLog } from './events.ts';
+import { type EventLog, type LoggedEvent, visibleTo } from './events.ts';
 import { type ApiKeyRow, type KeyStore, type RateLimiter, verifyApiKey } from './keys.ts';
 import {
   ActionRequest,
@@ -10,6 +10,7 @@ import {
   AvatarStatus,
   ChatMessage,
   ErrorBody,
+  Unread,
   Perception,
   Place,
   WorldStatus,
@@ -214,10 +215,27 @@ export function createRestApi(service: ApiService, events: EventLog, auth: Middl
       method: 'post',
       path: '/avatars/{id}/chat',
       summary: 'Say something',
-      request: { params: IdParam, body: { content: { 'application/json': { schema: z.object({ text: z.string().trim().min(1).max(280) }) } } } },
+      description:
+        'A line for everyone aboard; with `to`, a private one that only that person or agent sees (and the avatar). An unknown `to` is refused with the code `unknown-recipient`.',
+      request: {
+        params: IdParam,
+        body: {
+          content: {
+            'application/json': {
+              schema: z.object({
+                text: z.string().trim().min(1).max(280),
+                to: z.string().trim().min(1).optional().openapi({ description: 'Name or avatar id of someone aboard, person or agent: makes it private' }),
+              }),
+            },
+          },
+        },
+      },
       responses: { 200: json(ChatMessage, 'Posted'), ...AVATAR_ERRORS },
     }),
-    (c) => c.json(service.say(key(c), c.req.valid('param').id, c.req.valid('json').text), 200),
+    (c) => {
+      const body = c.req.valid('json');
+      return c.json(service.say(key(c), c.req.valid('param').id, body.text, body.to), 200);
+    },
   );
 
   app.openapi(
@@ -225,16 +243,28 @@ export function createRestApi(service: ApiService, events: EventLog, auth: Middl
       method: 'get',
       path: '/avatars/{id}/messages',
       summary: 'Unread chat',
-      description: 'Chat heard by this avatar since the last call (or since `since`).',
+      description:
+        'Chat this avatar has not read yet, oldest first, private lines to and from it included; beyond `limit` the rest stay unread for the next call. ' +
+        'With `since`, the latest lines heard after that time instead, read or not, which marks nothing as read. Private lines sent to it while it was away are kept for it until then.',
       request: { params: IdParam, query: SinceQuery },
-      responses: { 200: json(z.object({ avatar: z.string(), messages: z.array(ChatMessage.extend({ self: z.boolean() })) }), 'Messages'), ...AVATAR_ERRORS },
+      responses: {
+        200: json(z.object({ avatar: z.string(), messages: z.array(ChatMessage.extend({ self: z.boolean() })), unread: Unread }), 'Messages, and what is still unread'),
+        ...AVATAR_ERRORS,
+      },
     }),
     (c) => c.json(service.readMessages(key(c), c.req.valid('param').id, c.req.valid('query')), 200),
   );
 
   app.openapi(
-    createRoute({ method: 'get', path: '/chat', summary: 'Recent chat', request: { query: SinceQuery }, responses: { 200: json(z.object({ messages: z.array(ChatMessage) }), 'Recent messages'), ...COMMON_ERRORS } }),
-    (c) => c.json({ messages: [...service.chatLog(c.req.valid('query'))] }, 200),
+    createRoute({
+      method: 'get',
+      path: '/chat',
+      summary: 'Recent chat',
+      description: "Lines for everyone, and the private lines this key's avatars aboard sent or got.",
+      request: { query: SinceQuery },
+      responses: { 200: json(z.object({ messages: z.array(ChatMessage) }), 'Recent messages'), ...COMMON_ERRORS },
+    }),
+    (c) => c.json({ messages: service.chatLog(key(c), c.req.valid('query')) }, 200),
   );
 
   app.openapi(
@@ -243,7 +273,8 @@ export function createRestApi(service: ApiService, events: EventLog, auth: Middl
       path: '/events',
       summary: 'Live event stream',
       description:
-        'Server-Sent Events: join, leave, chat, door, weather, drone and elevator, each with an id. Reconnect with Last-Event-ID to replay what you missed; ' +
+        'Server-Sent Events: join, leave, chat, door, weather, drone and elevator, each with an id. A private chat line is sent only to the keys whose avatars it is between. ' +
+        'Reconnect with Last-Event-ID to replay what you missed; ' +
         'ids only grow, also across a restart of the server. Once nobody (person or avatar) has been aboard for AGENT_IDLE_MINUTES the stream is closed, and ' +
         'opening one answers 204 until someone is aboard again.',
       responses: {
@@ -255,12 +286,16 @@ export function createRestApi(service: ApiService, events: EventLog, auth: Middl
     (c) => {
       if (!events.accepting()) return c.body(null, 204) as never;
       const last = Number(c.req.header('last-event-id') ?? c.req.query('lastEventId') ?? 0) || 0;
+      const keyId = key(c);
+      // Judged as each event comes: the key's avatars may join or leave while the stream is open.
+      const sees = (e: LoggedEvent) => visibleTo(e, service.avatarIds(keyId));
       return streamSSE(c, async (stream) => {
-        const queue: Array<{ id: number; type: string; data: unknown }> = [...events.since(last)];
+        const queue: LoggedEvent[] = events.since(last).filter(sees);
         let wake: (() => void) | null = null;
         let ended = false;
         const unsubscribe = events.subscribe(
           (e) => {
+            if (!sees(e)) return;
             queue.push(e);
             wake?.();
           },

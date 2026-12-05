@@ -17,6 +17,14 @@ const CORNER_REACHED = 0.35;
 const FINAL_REACHED = 0.3;
 const STUCK_MS = 1500;
 const MAX_REPLANS = 3;
+/** Chat lines an agent keeps, unless more of them are unread private lines. */
+const INBOX_CAP = 200;
+
+/** A chat line an agent heard, and whether read_messages has handed it over. */
+interface Heard {
+  entry: ChatEntry;
+  read: boolean;
+}
 
 export type TaskStatus =
   | 'arrived'
@@ -118,9 +126,8 @@ export class Agent {
   /** Simulated time (ms) advanced by step(), so stuck detection is independent of wall-clock. */
   private clock = 0;
   private lastResult: TaskResult | null = null;
-  /** Chat lines heard since the agent joined (newest last). */
-  readonly inbox: ChatEntry[] = [];
-  private readCursor = 0;
+  /** Chat lines heard since the agent joined (newest last), after the private ones still unread from before. */
+  private readonly inbox: Heard[] = [];
   /** Id of the last world event handed to this avatar by wait_for_events, or of the latest when it joined. */
   eventCursor = 0;
   private readonly leaving = new AbortController();
@@ -143,6 +150,8 @@ export class Agent {
     for (let i = 0; i < 20; i++) this.motor.step(this.idle(), AGENT_DT);
     this.sync();
     world.on('door', this.onDoor);
+    // Back under the same id (same key, same name): what was said to it privately while it was away.
+    for (const e of world.unreadChat(this.id)) this.hear(e);
   }
 
   get id() {
@@ -187,26 +196,49 @@ export class Agent {
     this.lastActivity = Date.now();
   }
 
-  hear(e: ChatEntry) {
-    this.inbox.push(e);
-    if (this.inbox.length > 200) {
-      const drop = this.inbox.length - 200;
-      this.inbox.splice(0, drop);
-      this.readCursor = Math.max(0, this.readCursor - drop);
+  /** A line waits for the agent until read_messages hands it over; its own lines never wait. */
+  private waiting(h: Heard) {
+    return !h.read && h.entry.from !== this.id;
+  }
+
+  hear(entry: ChatEntry) {
+    this.inbox.push({ entry, read: false });
+    // Over the cap the oldest lines go: first those already read (and the agent's own), then
+    // unread lines for everyone. An unread private line is never dropped.
+    this.dropOldest((h) => !this.waiting(h));
+    this.dropOldest((h) => !h.entry.to);
+  }
+
+  /** Drops the oldest lines `may` allows until the inbox is down to its cap. */
+  private dropOldest(may: (h: Heard) => boolean) {
+    let over = this.inbox.length - INBOX_CAP;
+    for (let i = 0; over > 0 && i < this.inbox.length; ) {
+      if (may(this.inbox[i])) {
+        this.inbox.splice(i, 1);
+        over--;
+      } else i++;
     }
   }
 
-  /** Messages not yet read (or all since `since`, if given). */
+  /** Lines heard that read_messages has not handed over yet, not counting the agent's own; `private` of them are private. */
+  get unread() {
+    const waiting = this.inbox.filter((h) => this.waiting(h));
+    return { messages: waiting.length, private: waiting.filter((h) => h.entry.to).length };
+  }
+
+  /**
+   * The lines not read yet, oldest first, which are read from then on (beyond `limit` they stay
+   * unread for the next call); or, given `since`, the latest lines heard after that server
+   * time, read or not, which leaves them as they were.
+   */
   readMessages(opts: { since?: number; limit?: number } = {}): ChatEntry[] {
     const limit = Math.max(1, Math.min(opts.limit ?? 50, 200));
-    let list: ChatEntry[];
-    if (opts.since !== undefined) {
-      list = this.inbox.filter((e) => e.t > opts.since!);
-    } else {
-      list = this.inbox.slice(this.readCursor);
-      this.readCursor = this.inbox.length;
-    }
-    return list.slice(-limit);
+    const since = opts.since;
+    if (since !== undefined) return this.inbox.filter((h) => h.entry.t > since).slice(-limit).map((h) => h.entry);
+    const handed = this.inbox.filter((h) => !h.read).slice(0, limit);
+    for (const h of handed) h.read = true;
+    this.world.markChatRead(handed.filter((h) => h.entry.to?.id === this.id).map((h) => h.entry.id));
+    return handed.map((h) => h.entry);
   }
 
   private idle(): MoveInput {

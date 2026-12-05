@@ -93,7 +93,7 @@ export interface WorldEvents {
 type Refusal<C extends string> = { ok: false; code: C; message: string };
 
 export type DoorResult = { ok: true; changed: boolean } | Refusal<'unknown-door' | 'too-far' | 'held-open'>;
-export type ChatResult = { ok: true; entry: ChatEntry } | Refusal<'rate-limited' | 'empty'>;
+export type ChatResult = { ok: true; entry: ChatEntry } | Refusal<'rate-limited' | 'empty' | 'unknown-recipient'>;
 export type BoardResult = { ok: true; seat: number } | Refusal<'not-here' | 'airborne' | 'too-far' | 'full'>;
 export type UnboardResult = { ok: true; position: Vec3 } | Refusal<'not-aboard' | 'airborne'>;
 export type ElevatorResult = { ok: true } | Refusal<'too-far'>;
@@ -131,6 +131,16 @@ export function colorFor(name: string) {
 }
 
 const sanitize = (text: string) => text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+
+/** Who may see a chat line: the two a private line is between, or everyone (undefined). */
+export function chatAudience(e: ChatEntry): readonly string[] | undefined {
+  return e.to ? [e.from, e.to.id] : undefined;
+}
+
+/** Whether any of `viewers` (player ids) is in `audience` (undefined: everyone is). */
+export function inAudience(audience: readonly string[] | undefined, viewers: readonly string[]) {
+  return !audience || audience.some((id) => viewers.includes(id));
+}
 
 /** `v` to the nearest 1/`per`. */
 const rounded = (v: number, per: number) => Math.round(v * per) / per;
@@ -355,7 +365,7 @@ export class World extends Emitter<WorldEvents> {
         this.onPose(current, m, now);
         return current;
       case 'chat':
-        this.onChat(current, m.text, now);
+        this.onChat(current, m.text, m.to, now);
         return current;
       case 'door':
         this.onDoor(current, m.id, m.open);
@@ -431,7 +441,7 @@ export class World extends Emitter<WorldEvents> {
       weather: this.currentWeather(now),
       players: this.online().map((p) => p.info),
       doors: Object.fromEntries(this.doors),
-      chat: this.chat,
+      chat: this.chatFor([player.info.id]),
       drone: this.drone.state,
       crew: [...this.crew.seats],
       elevator: this.elevator.state,
@@ -501,29 +511,52 @@ export class World extends Emitter<WorldEvents> {
     p.conn?.send({ type: 'correct', seq: -1, p: r.position, reason });
   }
 
-  private onChat(p: Player, raw: string, now: number) {
-    const r = this.say(p, raw, now);
-    if (!r.ok && r.code === 'rate-limited') p.conn?.send({ type: 'error', code: r.code, message: r.message });
+  private onChat(p: Player, raw: string, to: string | undefined, now: number) {
+    const r = this.say(p, raw, to, now);
+    if (!r.ok && r.code !== 'empty') p.conn?.send({ type: 'error', code: r.code, message: r.message });
   }
 
-  /** Posts a chat line from a player or agent. */
-  say(p: Player, raw: string, now = Date.now()): ChatResult {
+  /**
+   * Posts a chat line from a player or agent: for everyone, or, given `to` (a player id), a
+   * private line that only that one person or agent aboard and the sender see.
+   */
+  say(p: Player, raw: string, to?: string, now = Date.now()): ChatResult {
     p.chatTimes = p.chatTimes.filter((t) => now - t < 10_000);
     if (p.chatTimes.length >= 5) return { ok: false, code: 'rate-limited', message: 'Slow down a little.' };
     const text = sanitize(raw).slice(0, NET.chatMaxLength);
     if (!text) return { ok: false, code: 'empty', message: 'Nothing to say.' };
+    const target = to === undefined ? null : this.online().find((q) => q.info.id === to && q !== p);
+    if (target === undefined) {
+      return { ok: false, code: 'unknown-recipient', message: to === p.info.id ? 'You cannot send a private message to yourself.' : 'They are not aboard.' };
+    }
     p.chatTimes.push(now);
     const entry: ChatEntry = { id: crypto.randomUUID(), from: p.info.id, name: p.info.name, text, t: now };
+    if (target) entry.to = { id: target.info.id, name: target.info.name };
     this.chat.push(entry);
     while (this.chat.length > NET.chatHistory) this.chat.shift();
-    this.opts.store.addChat(entry);
-    this.broadcast({ type: 'chat', entry });
+    // An agent's private lines wait in the store until it reads them, also across its leaving
+    // and a restart; people get theirs on the socket and in the history when they come back.
+    this.opts.store.addChat(entry, target?.agent ?? false);
+    const json = JSON.stringify({ type: 'chat', entry } satisfies ServerMessage);
+    const audience = chatAudience(entry);
+    for (const q of this.online()) if (inAudience(audience, [q.info.id])) q.conn?.sendRaw(json);
     this.emit('chat', entry);
     return { ok: true, entry };
   }
 
-  recentChat(): readonly ChatEntry[] {
-    return this.chat;
+  /** The recent chat that any of `viewers` (player ids) may see: every line for everyone, and the private lines they sent or got. */
+  chatFor(viewers: readonly string[]): ChatEntry[] {
+    return this.chat.filter((e) => inAudience(chatAudience(e), viewers));
+  }
+
+  /** The private lines to `id` still unread: an agent's, kept while it is away. */
+  unreadChat(id: string) {
+    return this.opts.store.unreadChat(id);
+  }
+
+  /** An agent's read_messages handed these private lines over. */
+  markChatRead(ids: readonly string[]) {
+    if (ids.length) this.opts.store.markChatRead(ids);
   }
 
   private onDoor(p: Player, id: string, open: boolean) {
@@ -588,12 +621,13 @@ export class World extends Emitter<WorldEvents> {
 
   // ---------- AI agents ----------
 
-  /** Brings a server-simulated avatar aboard. Browsers see it as a normal avatar. */
-  addAgent(name: string, position: Vec3, yaw: number): Player {
+  /** Brings a server-simulated avatar aboard. Browsers see it as a normal avatar. An agent
+   * that comes back under the same `id` finds its unread private lines again. */
+  addAgent(name: string, position: Vec3, yaw: number, id = crypto.randomUUID().slice(0, 8)): Player {
     const clean = sanitize(name).slice(0, NET.nameMaxLength) || 'Agent';
     const now = Date.now();
     const player: Player = {
-      info: { id: crypto.randomUUID().slice(0, 8), name: clean, color: colorFor(`agent:${clean}`), kind: 'agent' },
+      info: { id, name: clean, color: colorFor(`agent:${clean}`), kind: 'agent' },
       conn: null,
       agent: true,
       pose: { p: position, t: now, yaw, pitch: 0, speed: 0, grounded: true },

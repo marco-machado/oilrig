@@ -1,0 +1,125 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { afterAll, describe, expect, it } from 'vitest';
+import type { ChatEntry } from '@oilrig/shared';
+import { AgentManager } from '../../apps/server/src/agents/manager.ts';
+import { EventLog } from '../../apps/server/src/api/events.ts';
+import { ApiService } from '../../apps/server/src/api/service.ts';
+import { Database } from '../../apps/server/src/db/database.ts';
+import { SqlWorldStore } from '../../apps/server/src/db/world-store.ts';
+import { makeWorld } from './helpers.ts';
+
+// What keeps an agent from missing a private line: the store keeps it until the agent reads
+// it, and the agent's inbox never lets it be pushed out by other chat.
+
+const dirs: string[] = [];
+afterAll(() => {
+  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+});
+function dataDir() {
+  const d = mkdtempSync(path.join(tmpdir(), 'oilrig-chat-'));
+  dirs.push(d);
+  return d;
+}
+
+const AGENT = { id: 'a1b2c3d4e5f6', name: 'Agent' };
+const line = (n: number, to?: ChatEntry['to']): ChatEntry => ({ id: `line-${n}`, from: 'p000000000000001', name: 'Someone', text: `Line ${n}`, t: 1000 + n, ...(to ? { to } : {}) });
+
+describe('the chat store', () => {
+  it('keeps an unread private line through pruning and reopening, until it is marked read', () => {
+    const dir = dataDir();
+    let db = new Database(dir);
+    let store = new SqlWorldStore(db);
+    store.addChat(line(0, AGENT), true);
+    // A private line to a person is stored read: they get it on the socket and in the history.
+    store.addChat(line(1, { id: 'p000000000000002', name: 'Person' }), false);
+    for (let n = 2; n < 1300; n++) store.addChat(line(n), false);
+    const kept = store.recentChat(5000).map((e) => e.id);
+    expect(kept).not.toContain('line-1');
+    expect(kept).not.toContain('line-2');
+    expect(kept.at(-1)).toBe('line-1299');
+    expect(store.unreadChat(AGENT.id)).toEqual([line(0, AGENT)]);
+    expect(store.unreadChat('p000000000000002')).toEqual([]);
+    db.close();
+
+    db = new Database(dir);
+    store = new SqlWorldStore(db);
+    expect(store.unreadChat(AGENT.id)).toEqual([line(0, AGENT)]);
+    store.markChatRead(['line-0']);
+    db.close();
+
+    db = new Database(dir);
+    store = new SqlWorldStore(db);
+    expect(store.unreadChat(AGENT.id)).toEqual([]);
+    db.close();
+  });
+
+  it('opens a database from before private lines, keeps its chat and takes private lines from then on', () => {
+    const dir = dataDir();
+    const old = new DatabaseSync(path.join(dir, 'oilrig.db'));
+    old.exec('CREATE TABLE chat (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, player_id TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, t REAL NOT NULL)');
+    old.prepare('INSERT INTO chat (id, player_id, name, text, t) VALUES (?, ?, ?, ?, ?)').run('old-1', 'p000000000000003', 'Old', 'Said long ago.', 5);
+    old.close();
+
+    const db = new Database(dir);
+    const store = new SqlWorldStore(db);
+    store.addChat(line(1, AGENT), true);
+    expect(store.recentChat(10)).toEqual([{ id: 'old-1', from: 'p000000000000003', name: 'Old', text: 'Said long ago.', t: 5 }, line(1, AGENT)]);
+    expect(store.unreadChat(AGENT.id)).toEqual([line(1, AGENT)]);
+    db.close();
+  });
+});
+
+describe("an agent's inbox", () => {
+  it('never lets other chat push out an unread private line: read lines go first, then the oldest unread ones for everyone', async () => {
+    const world = await makeWorld();
+    const agents = await AgentManager.create(world);
+    const reader = agents.spawn('key', 'Reader');
+    const teller = world.addAgent('Teller', world.layout.spawn.position, 0);
+    let now = Date.now();
+    const say = (text: string, to?: string) => {
+      now += 3000; // slower than the chat's rate limit
+      expect(world.say(teller, text, to, now).ok).toBe(true);
+    };
+    for (let i = 0; i < 3; i++) say(`secret ${i}`, reader.id);
+    for (let i = 0; i < 250; i++) say(`public ${i}`);
+    expect(reader.unread).toEqual({ messages: 200, private: 3 });
+
+    // Reading with since hands nothing over.
+    expect(reader.readMessages({ since: 0 })).toHaveLength(50);
+    expect(reader.unread).toEqual({ messages: 200, private: 3 });
+    // Oldest first, and what is beyond the limit stays unread for the next read.
+    expect(reader.readMessages({ limit: 2 }).map((e) => e.text)).toEqual(['secret 0', 'secret 1']);
+    expect(reader.unread).toEqual({ messages: 198, private: 1 });
+    expect(reader.readMessages({ limit: 200 }).map((e) => e.text)).toEqual(['secret 2', ...Array.from({ length: 197 }, (_, i) => `public ${53 + i}`)]);
+    expect(reader.unread).toEqual({ messages: 0, private: 0 });
+
+    // Everything read: new lines push out read ones, and every new one is kept.
+    for (let i = 0; i < 10; i++) say(`later ${i}`);
+    expect(reader.readMessages().map((e) => e.text)).toEqual(Array.from({ length: 10 }, (_, i) => `later ${i}`));
+    // The agent's own lines are never unread.
+    expect(world.say(reader.player, 'My own line.', undefined, now + 3000).ok).toBe(true);
+    expect(reader.unread).toEqual({ messages: 0, private: 0 });
+    agents.stop();
+  });
+});
+
+describe("an agent's identity", () => {
+  it('is the same for the same key and name: two joins under one name at once bring one avatar aboard', async () => {
+    const world = await makeWorld();
+    const agents = await AgentManager.create(world);
+    // The check of the name against people's takes a while, as a database lookup would.
+    let answer!: (taken: boolean) => void;
+    const checked = new Promise<boolean>((r) => (answer = r));
+    const service = new ApiService(world, agents, new EventLog(world), () => checked);
+    const both = Promise.all([service.join('key', 'Twin'), service.join('key', 'twin ')]);
+    answer(false);
+    const [one, two] = await both;
+    expect([one.created, two.created].sort()).toEqual([false, true]);
+    expect(two.avatar.id).toBe(one.avatar.id);
+    expect(world.online().filter((p) => p.info.id === one.avatar.id)).toHaveLength(1);
+    agents.stop();
+  });
+});

@@ -28,9 +28,10 @@ async function watcher(display: string) {
 }
 
 type Result = Awaited<ReturnType<Client['callTool']>>;
-const text = (r: Result) => (r.content as Array<{ type: string; text: string }>).map((c) => c.text).join('\n');
-/** The JSON payload that follows the one-line summary. */
-const data = (r: Result) => JSON.parse(text(r).slice(text(r).indexOf('\n') + 1));
+const blocks = (r: Result) => (r.content as Array<{ type: string; text: string }>).map((c) => c.text);
+const text = (r: Result) => blocks(r).join('\n');
+/** The JSON payload that follows the one-line summary (in the first block: a line about unread chat may follow it). */
+const data = (r: Result) => JSON.parse(blocks(r)[0].slice(blocks(r)[0].indexOf('\n') + 1));
 
 describe('MCP server', () => {
   it('refuses clients without an API key', async () => {
@@ -163,7 +164,7 @@ describe('MCP server', () => {
     // The avatar's cursor has moved past that line: the next wait has nothing, and says so once its time is up.
     const t0 = Date.now();
     const quiet = data(await client.callTool({ name: 'wait_for_events', arguments: { types: ['chat'], timeout_seconds: 1, avatar_id: id } }));
-    expect(quiet).toEqual({ events: [], cursor: heard.cursor });
+    expect(quiet).toEqual({ events: [], cursor: heard.cursor, unread: { messages: 1, private: 0 } });
     expect(Date.now() - t0).toBeGreaterThanOrEqual(950);
     // A long wait ends as soon as its avatar leaves, though its own leaving is not what it waits for.
     const other = await connect();

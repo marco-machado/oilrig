@@ -1,4 +1,4 @@
-import type { World } from '../world/world.ts';
+import { type World, chatAudience, inAudience } from '../world/world.ts';
 
 // Numbered log of world events for the SSE stream and the agents' wait_for_events. Clients
 // that reconnect with Last-Event-ID get what they missed from a short ring buffer.
@@ -16,6 +16,13 @@ export interface LoggedEvent {
   type: WorldEventType;
   t: number;
   data: unknown;
+  /** The player ids that may see it (a private chat line's two), or everyone if absent. */
+  audience?: readonly string[];
+}
+
+/** Whether an event may be shown to whoever drives `viewers` (player ids): the one rule for the stream and for wait_for_events. */
+export function visibleTo(e: LoggedEvent, viewers: readonly string[]) {
+  return inAudience(e.audience, viewers);
 }
 
 const KEEP = 500;
@@ -35,17 +42,18 @@ export class EventLog {
   constructor(world: World) {
     world.on('join', (p) => this.push('join', p));
     world.on('leave', (p) => this.push('leave', p));
-    world.on('chat', (e) => this.push('chat', e));
+    world.on('chat', (e) => this.push('chat', e, chatAudience(e)));
     world.on('door', (d) => this.push('door', d));
     world.on('weather', (w) => this.push('weather', w));
     world.on('drone', (s) => this.push('drone', { phase: s.phase, since: s.t0, until: Number.isFinite(s.until) ? s.until : null, bearing: Math.round(s.bearing) }));
     world.on('elevator', (s) => this.push('elevator', { from: s.from, to: s.to, since: s.t0 }));
   }
 
-  private push(type: WorldEventType, data: unknown) {
+  private push(type: WorldEventType, data: unknown, audience?: readonly string[]) {
     const t = Date.now();
     this.seq = Math.max(this.seq + 1, t);
     const e: LoggedEvent = { id: this.seq, type, t, data };
+    if (audience) e.audience = audience;
     this.ring.push(e);
     if (this.ring.length > KEEP) this.ring.shift();
     for (const s of [...this.subs.keys()]) s(e);

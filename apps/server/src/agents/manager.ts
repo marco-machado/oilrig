@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import type { Vec3 } from '@oilrig/shared';
-import type { World } from '../world/world.ts';
+import { type Player, type World, chatAudience, inAudience } from '../world/world.ts';
 import { AGENT_DT, Agent, type TaskResult, yawOfHeading } from './agent.ts';
 import { NavigationMesh, type RecastImpl } from './navmesh.ts';
 import { type Perception, type PerceptionContext, Sight, perceivables, perceive } from './perception.ts';
@@ -21,6 +22,12 @@ export class AgentError extends Error {
   }
 }
 
+/** Chat lines an avatar has not read yet (its own not counted), and how many of them are private. */
+export interface Unread {
+  messages: number;
+  private: number;
+}
+
 export interface AvatarStatus {
   id: string;
   name: string;
@@ -29,6 +36,13 @@ export interface AvatarStatus {
   task: string | null;
   lastResult: TaskResult | null;
   joinedAt: number;
+  unread: Unread;
+}
+
+/** An agent's player id: the same for the same key and name (any case), so that one that
+ * leaves and joins again finds the private lines it has not read. */
+export function agentId(keyId: string, name: string) {
+  return createHash('sha256').update(`${keyId}\n${name.trim().toLowerCase()}`).digest('hex').slice(0, 12);
 }
 
 /** Runs every AI agent: spawning, the fixed-rate simulation loop, idle clean-up. */
@@ -48,7 +62,8 @@ export class AgentManager {
     this.limits = limits;
     this.ctx = { world, sight: new Sight(world), objects: perceivables(world.layout) };
     world.on('chat', (e) => {
-      for (const a of this.agents.values()) a.hear(e);
+      const audience = chatAudience(e);
+      for (const a of this.agents.values()) if (inAudience(audience, [a.id])) a.hear(e);
     });
     world.on('drone', (s) => {
       if (s.phase === 'landed') this.nav.setDrone({ position: s.from, yaw: s.padYaw });
@@ -139,7 +154,7 @@ export class AgentManager {
     }
     // Do not spawn inside someone: step aside along a small spiral if needed.
     const spot = this.freeSpot(at);
-    const player = this.world.addAgent(name, spot, layout.spawn.yaw);
+    const player = this.world.addAgent(name, spot, layout.spawn.yaw, agentId(keyId, name));
     const agent = new Agent(this.world, this.nav, player, keyId);
     this.agents.set(agent.id, agent);
     return agent;
@@ -158,19 +173,26 @@ export class AgentManager {
     return at;
   }
 
+  /** The key's avatar by id, or its most recent one when no id is given, if it is aboard. */
+  find(keyId: string, id?: string): Agent | undefined {
+    if (!id) return this.forKey(keyId).at(-1);
+    const a = this.agents.get(id);
+    return a?.keyId === keyId ? a : undefined;
+  }
+
   /** The key's avatar by id, or its most recent one when no id is given. */
   get(keyId: string, id?: string): Agent {
-    if (id) {
-      const a = this.agents.get(id);
-      if (!a || a.keyId !== keyId) throw new AgentError('unknown-avatar', `No avatar ${id} belongs to this key.`, 404);
-      a.touch();
-      return a;
-    }
-    const mine = this.forKey(keyId);
-    const a = mine[mine.length - 1];
+    const a = this.find(keyId, id);
+    if (!a && id) throw new AgentError('unknown-avatar', `No avatar ${id} belongs to this key.`, 404);
     if (!a) throw new AgentError('not-joined', 'You have no avatar aboard. Call join_world first.', 404);
     a.touch();
     return a;
+  }
+
+  /** Whoever is aboard, person or agent, by id or by name (any case). */
+  aboard(idOrName: string): Player | undefined {
+    const name = idOrName.toLowerCase();
+    return this.world.online().find((q) => q.info.id === idOrName || q.info.name.toLowerCase() === name);
   }
 
   remove(a: Agent) {
@@ -190,11 +212,13 @@ export class AgentManager {
       task: a.currentTask,
       lastResult: a.previousResult,
       joinedAt: a.created,
+      unread: a.unread,
     };
   }
 
-  perceive(a: Agent): Perception {
-    return perceive(this.ctx, { id: a.id, position: a.position, yaw: a.yaw }, { name: a.name, task: a.currentTask, surface: a.motor.groundSurface() ?? null });
+  perceive(a: Agent): Perception & { unread: Unread } {
+    const seen = perceive(this.ctx, { id: a.id, position: a.position, yaw: a.yaw }, { name: a.name, task: a.currentTask, surface: a.motor.groundSurface() ?? null });
+    return { ...seen, unread: a.unread };
   }
 
   /** Resolves a move target: a place id, an object id (furniture, door, landmark), an avatar, or coordinates. */
@@ -208,7 +232,7 @@ export class AgentManager {
       return this.resolveTarget(a, { object: target.place });
     }
     if (target.avatar) {
-      const p = this.world.online().find((q) => q.info.id === target.avatar || q.info.name.toLowerCase() === target.avatar!.toLowerCase());
+      const p = this.aboard(target.avatar);
       if (!p) throw new AgentError('unknown-avatar', `Nobody called "${target.avatar}" is aboard.`, 404);
       return { point: p.pose.p, label: p.info.name };
     }
@@ -228,7 +252,7 @@ export class AgentManager {
     const o = this.ctx.objects.find((q) => q.id === id);
     if (o) return o.points[0];
     if (id === 'drone') return this.world.dronePose().position;
-    const p = this.world.online().find((q) => q.info.id === id || q.info.name.toLowerCase() === id.toLowerCase());
+    const p = this.aboard(id);
     if (p) return p.pose.p;
     const place = this.world.layout.places.find((q) => q.id === id);
     return place?.position ?? null;

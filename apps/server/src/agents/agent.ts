@@ -1,14 +1,17 @@
 import {
   CharacterMotor,
   type ChatEntry,
+  DIMS,
   type MoveInput,
   PLAYER,
   type Vec3,
+  elevatorPose,
   exitSpots,
   inCar,
 } from '@oilrig/shared';
 import type { BoardResult, Player, UnboardResult, World, WorldEvents } from '../world/world.ts';
 import type { NavigationMesh } from './navmesh.ts';
+import { CALL_EVERY_MS, RIDE_WAIT_MS, type Ride, type RideStage, type Stop, carPoint, nearestStop, standsOpen, stopName } from './ride.ts';
 
 // One AI avatar, simulated on the server with the same character motor players use.
 // Movement commands become tasks; the motor steps them at a fixed rate.
@@ -60,15 +63,20 @@ interface TaskBase {
 
 interface MoveTask extends TaskBase {
   kind: 'move_to';
+  /** The final goal, and what to call it. */
   target: Vec3;
   label: string;
   run: boolean;
+  /** Where the walking leg under way ends: the target, or on a ride the call button or the car. */
+  leg: Vec3;
   path: Vec3[];
   idx: number;
   complete: boolean;
   best: number;
   bestAt: number;
   replans: number;
+  /** Present when the move rides the elevator to the target's level. */
+  ride?: Ride;
 }
 
 interface WalkTask extends TaskBase {
@@ -207,7 +215,7 @@ export class Agent {
     return this.leaving.signal;
   }
 
-  /** Remaining path corners of the current move, for status reports. */
+  /** Remaining path corners of the current move's walking leg, for status reports. */
   get route(): Vec3[] {
     return this.task?.kind === 'move_to' ? this.task.path.slice(this.task.idx) : [];
   }
@@ -299,21 +307,42 @@ export class Agent {
     return Promise.resolve(r);
   }
 
-  moveTo(target: Vec3, label: string, run = false): Promise<TaskResult> {
-    const path = this.nav.path(this.position, target);
-    if (!path) return this.settle('move_to', 'unreachable', `There is no walkable route to ${label}.`);
-    return this.begin<MoveTask>({
-      kind: 'move_to',
-      target,
-      label,
-      run,
-      path: path.points,
-      idx: path.points.length > 1 ? 1 : 0,
-      complete: path.complete,
-      best: Infinity,
-      bestAt: this.clock,
-      replans: 0,
-    });
+  /**
+   * Walks to `target`. Given `callSpots` (where to stand to reach each stop's call button), a
+   * target on the other level is reached by the elevator instead of the stairs: to the button,
+   * call the car, step in, ride, step out.
+   */
+  moveTo(target: Vec3, label: string, run = false, callSpots?: readonly [Vec3, Vec3]): Promise<TaskResult> {
+    const ride = callSpots ? this.planRide(target) : undefined;
+    const t: Omit<MoveTask, keyof TaskBase> = { kind: 'move_to', target, label, run, leg: target, path: [], idx: 0, complete: true, best: Infinity, bestAt: this.clock, replans: 0, ride };
+    if (ride?.stage === 'to-button' && !this.planLeg(t, callSpots![ride.from])) return this.settle('move_to', 'unreachable', 'There is no walkable route to the elevator.');
+    if (!ride && !this.planLeg(t, target)) return this.settle('move_to', 'unreachable', `There is no walkable route to ${label}.`);
+    return this.begin<MoveTask>(t);
+  }
+
+  /** How a move to `target` rides the elevator, if it does: from the stop nearer the agent to the one nearer the target, or on from inside the car. */
+  private planRide(target: Vec3): Ride | undefined {
+    const to = nearestStop(target[1]);
+    const ride = (from: Stop, stage: RideStage): Ride => ({ from, to, stage, since: this.clock, called: -Infinity });
+    if (inCar(this.world.sw.elevatorCarY, this.position)) {
+      return standsOpen(elevatorPose(this.world.elevator.state, Date.now()), to) ? undefined : ride(to === 0 ? 1 : 0, 'riding');
+    }
+    const from = nearestStop(this.position[1]);
+    return from === to ? undefined : ride(from, 'to-button');
+  }
+
+  /** Starts a walking leg to `to`, with fresh stuck detection. False if there is no route. */
+  private planLeg(t: Pick<MoveTask, 'leg' | 'path' | 'idx' | 'complete' | 'best' | 'bestAt' | 'replans'>, to: Vec3): boolean {
+    const path = this.nav.path(this.position, to);
+    if (!path) return false;
+    t.leg = to;
+    t.path = path.points;
+    t.idx = path.points.length > 1 ? 1 : 0;
+    t.complete = path.complete;
+    t.best = Infinity;
+    t.bestAt = this.clock;
+    t.replans = 0;
+    return true;
   }
 
   walk(o: { forward: number; right: number; distance?: number; seconds?: number; run?: boolean }): Promise<TaskResult> {
@@ -397,7 +426,7 @@ export class Agent {
     } else if (t?.kind === 'walk') {
       input = { forward: t.forward, right: t.right, run: t.run, jump: false, yaw: t.yaw };
     } else if (t?.kind === 'move_to') {
-      input = this.steer(t, dt);
+      input = t.ride ? this.rideStep(t, t.ride, dt) : this.steer(t, dt);
     }
     this.motor.step(input, dt);
     const after = this.position;
@@ -429,6 +458,88 @@ export class Agent {
     if (t.stillFor > 0.75) this.finish('blocked', `Something is in the way after ${t.travelled.toFixed(1)} m.`);
   }
 
+  /**
+   * One step of a move that rides the elevator. Walking stages follow their leg; at the button
+   * and in the car the agent stands still and asks for the car until it stands open where it
+   * is wanted, then plans the next leg.
+   */
+  private rideStep(t: MoveTask, r: Ride, dt: number): MoveInput {
+    const car = elevatorPose(this.world.elevator.state, Date.now());
+    switch (r.stage) {
+      case 'to-button':
+      case 'leaving':
+        return this.steer(t, dt);
+      case 'boarding':
+        if (standsOpen(car, r.from) || inCar(this.world.sw.elevatorCarY, this.position)) return this.steer(t, dt);
+        this.enter(t, r, 'calling'); // it left, or is closing, before the agent got in
+        return this.idle();
+      case 'calling':
+        if (!standsOpen(car, r.from)) return this.waitForCar(r, r.from);
+        if (!this.planLeg(t, carPoint(DIMS.ELEVATOR.stops[r.from]))) {
+          this.finish('blocked', `There is no way into the elevator at the ${stopName(r.from)}.`);
+          return this.idle();
+        }
+        this.enter(t, r, 'boarding');
+        return this.steer(t, dt);
+      case 'riding':
+        if (!standsOpen(car, r.to)) return this.waitForCar(r, r.to);
+        if (!this.planLeg(t, t.target)) {
+          this.finish('unreachable', `There is no walkable route to ${t.label}.`);
+          return this.idle();
+        }
+        this.enter(t, r, 'leaving');
+        return this.steer(t, dt);
+    }
+  }
+
+  /** The next stage of a ride, from now. A stage spent standing has no leg to walk. */
+  private enter(t: MoveTask, r: Ride, stage: RideStage) {
+    r.stage = stage;
+    r.since = this.clock;
+    r.called = -Infinity;
+    if (stage === 'calling' || stage === 'riding') {
+      t.path = [];
+      t.idx = 0;
+    }
+  }
+
+  /** Stands still and asks for the car at `stop` about once a second, until it gives up. */
+  private waitForCar(r: Ride, stop: Stop): MoveInput {
+    if (this.clock - r.since > RIDE_WAIT_MS) {
+      const s = RIDE_WAIT_MS / 1000;
+      this.finish(
+        'blocked',
+        r.stage === 'calling'
+          ? `Waited ${s} s at the ${stopName(stop)} for the elevator, and it did not come.`
+          : `Waited ${s} s in the elevator, and it did not take ${this.name} to the ${stopName(stop)}.`,
+      );
+      return this.idle();
+    }
+    if (this.clock - r.called >= CALL_EVERY_MS) {
+      r.called = this.clock;
+      const called = this.world.callElevator(this.player, stop, Date.now());
+      if (!called.ok) this.finish('blocked', `Could not call the elevator to the ${stopName(stop)}: ${called.message}`);
+    }
+    return this.idle();
+  }
+
+  /** The walking leg is done: the move ends, or the ride goes on to its next stage. */
+  private legDone(t: MoveTask) {
+    const r = t.ride;
+    if (r?.stage === 'to-button') return this.enter(t, r, 'calling');
+    if (r?.stage === 'boarding') return this.enter(t, r, inCar(this.world.sw.elevatorCarY, this.position) ? 'riding' : 'calling');
+    const by = r ? ' by the elevator' : '';
+    this.finish(
+      t.complete ? 'arrived' : 'nearest',
+      t.complete ? `Arrived at ${t.label}${by}.` : `Got as close as possible to ${t.label}${by} (${this.distanceTo(t.target).toFixed(1)} m away).`,
+    );
+  }
+
+  /** What the walking leg under way leads to, for a sentence. */
+  private legName(t: MoveTask) {
+    return t.ride && t.ride.stage !== 'leaving' ? 'the elevator' : t.label;
+  }
+
   private steer(t: MoveTask, dt: number): MoveInput {
     const [x, y, z] = this.position;
     let corner = t.path[t.idx];
@@ -438,10 +549,7 @@ export class Agent {
     const level = Math.abs(corner[1] - y) < (last ? 0.8 : 1.2);
     if (dist < (last ? FINAL_REACHED : CORNER_REACHED) && level) {
       if (last) {
-        this.finish(
-          t.complete ? 'arrived' : 'nearest',
-          t.complete ? `Arrived at ${t.label}.` : `Got as close as possible to ${t.label} (${this.distanceTo(t.target).toFixed(1)} m away).`,
-        );
+        this.legDone(t);
         return this.idle();
       }
       t.idx += 1;
@@ -465,21 +573,12 @@ export class Agent {
   }
 
   private replan(t: MoveTask): boolean {
-    if (t.replans >= MAX_REPLANS) {
-      this.finish('blocked', `The way to ${t.label} is blocked.`);
+    const replans = t.replans + 1;
+    if (replans > MAX_REPLANS || !this.planLeg(t, t.leg)) {
+      this.finish('blocked', `The way to ${this.legName(t)} is blocked.`);
       return false;
     }
-    t.replans += 1;
-    const path = this.nav.path(this.position, t.target);
-    if (!path) {
-      this.finish('blocked', `The way to ${t.label} is blocked.`);
-      return false;
-    }
-    t.path = path.points;
-    t.idx = path.points.length > 1 ? 1 : 0;
-    t.complete = path.complete;
-    t.best = Infinity;
-    t.bestAt = this.clock;
+    t.replans = replans;
     return true;
   }
 

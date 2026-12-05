@@ -271,4 +271,77 @@ describe('an agent in the elevator', () => {
       agents.remove(a);
     }
   });
+
+  describe('move_to with elevator', () => {
+    /** Long enough for a walk to the button, a call to the other stop, the ride and a walk out. */
+    const long = { timeoutMs: 300_000 };
+    /** Whether the watched agent stood in the car in any frame since `riding` was emptied. */
+    const wasInCar = () => riding.length > 0;
+    afterAll(() => void (watched = null));
+
+    it('rides down from the main deck to the boat landing, calling the car up first, and back up again', async () => {
+      // The call button's test left the car down at the boat landing.
+      expect(car()).toMatchObject({ stop: 0, phase: 'open' });
+      const a = agents.spawn(KEY, 'Commuter', 'terrace');
+      watched = a;
+      try {
+        riding = [];
+        const down = await run(a, { type: 'move_to', place: 'boat-landing', elevator: true }, long);
+        expect(down.status).toBe('arrived');
+        expect(down.message).toMatch(/by the elevator/);
+        expect(a.position[1]).toBeCloseTo(stops[0], 1);
+        expectCarried(1, 0);
+
+        riding = [];
+        const up = await run(a, { type: 'move_to', place: 'terrace', elevator: true }, long);
+        expect(up).toMatchObject({ status: 'arrived', message: expect.stringMatching(/by the elevator/) });
+        expect(Math.abs(a.position[1] - stops[1])).toBeLessThan(0.3); // the terrace, a step above the stop
+        expectCarried(0, 1);
+      } finally {
+        agents.remove(a);
+      }
+    });
+
+    it('with elevator, a target on its own level is a plain walk; without it, the way down is the stairs', async () => {
+      const a = agents.spawn(KEY, 'Stairwalker', 'terrace');
+      watched = a;
+      try {
+        riding = [];
+        const same = await run(a, { type: 'move_to', place: 'elevator-deck', elevator: true }, long);
+        expect(same).toMatchObject({ status: 'arrived', message: 'Arrived at Elevator (main deck).' });
+        expect(wasInCar()).toBe(false);
+
+        const down = await run(a, { type: 'move_to', place: 'boat-landing' }, long);
+        expect(down).toMatchObject({ status: 'arrived', message: expect.not.stringMatching(/elevator/) });
+        expect(a.position[1]).toBeCloseTo(stops[0], 1);
+        expect(wasInCar()).toBe(false);
+      } finally {
+        agents.remove(a);
+      }
+    });
+
+    it('stopped on the way, it stands in the car; move_to with elevator again finishes the trip', async () => {
+      const a = agents.spawn(KEY, 'Hesitant', 'elevator-landing');
+      watched = a;
+      try {
+        const going = await run(a, { type: 'move_to', place: 'terrace', elevator: true }, { wait: false });
+        expect(going.status).toBe('moving');
+        // Past the call button and into the car, and on the way up.
+        const carried = () => car().phase === 'travel' && inCar(world.sw.elevatorCarY, a.position);
+        for (let i = 0; i < 3600 && !carried(); i++) frame();
+        expect(carried()).toBe(true);
+        expect(service.status(KEY, a.id).task).toBe('move_to');
+        await run(a, { type: 'stop' });
+        expect(a.previousResult).toMatchObject({ task: 'move_to', status: 'interrupted' });
+        expect(inCar(world.sw.elevatorCarY, a.position)).toBe(true);
+        expect(service.status(KEY, a.id).task).toBeNull();
+
+        const on = await run(a, { type: 'move_to', place: 'terrace', elevator: true }, long);
+        expect(on).toMatchObject({ status: 'arrived', message: expect.stringMatching(/by the elevator/) });
+        expect(Math.abs(a.position[1] - stops[1])).toBeLessThan(0.3);
+      } finally {
+        agents.remove(a);
+      }
+    });
+  });
 });

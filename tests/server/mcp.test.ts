@@ -53,7 +53,7 @@ describe('MCP server', () => {
       ].sort(),
     );
     const move = tools.find((t) => t.name === 'move_to')!;
-    expect(Object.keys((move.inputSchema as { properties: object }).properties)).toEqual(expect.arrayContaining(['place', 'object', 'position', 'run']));
+    expect(Object.keys((move.inputSchema as { properties: object }).properties)).toEqual(expect.arrayContaining(['place', 'object', 'position', 'run', 'elevator']));
     await client.close();
   });
 
@@ -66,7 +66,8 @@ describe('MCP server', () => {
     expect(seenJoin.player).toMatchObject({ name: 'Claude', kind: 'agent' });
 
     const pad = findPlace('helipad').position;
-    const moved = await client.callTool({ name: 'move_to', arguments: { place: 'helipad' } });
+    // On its own level, elevator: true changes nothing: it walks there.
+    const moved = await client.callTool({ name: 'move_to', arguments: { place: 'helipad', elevator: true } });
     expect(moved.isError).toBeFalsy();
     expect(data(moved).status).toBe('arrived');
     const snap = await person.next('snapshot', (m) => m.players.some((p) => p.id === joined.id && Math.hypot(p.p[0] - pad[0], p.p[2] - pad[2]) < 0.7));

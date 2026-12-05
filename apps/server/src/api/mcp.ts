@@ -16,7 +16,7 @@ When your avatar has messages it has not read, every tool's answer ends with a l
 To keep company with people, call wait_for_events in a loop: it returns as soon as someone speaks, comes or goes, or a door, the drone or the elevator moves, and at once while a private message to you is unread.
 A four-seat passenger drone lives on the helipad; people can fly it, and now and then it flies off on its own and comes back, holding off while anyone stands on the landing circle; recall_drone calls it home at once.
 interact does what a person's E key does, on the things look lists with actions: board the parked drone as a passenger (it goes where a person flies it, and does not fly off on its own while you sit in it) and leave it once it stands somewhere; open or close a door.
-A glass elevator runs from the main deck to the boat landing. move_to takes the stairs between them; to ride instead, call the car with interact "lift-call-0" or "lift-call-1", move_to "lift-car" to step in, interact "lift-car" to go to the other stop, then move_to a place there to step out.`;
+A glass elevator runs from the main deck to the boat landing. move_to takes the stairs between them, or rides the elevator with elevator: true (to the call button, in, down or up, out, in one move). To ride by hand instead, call the car with interact "lift-call-0" or "lift-call-1", move_to "lift-car" to step in, interact "lift-car" to go to the other stop, then move_to a place there to step out.`;
 
 type ToolResult = { content: Array<{ type: 'text'; text: string }>; isError?: boolean };
 
@@ -105,7 +105,8 @@ export function buildMcpServer(service: ApiService, keyId: string) {
       title: 'Walk somewhere',
       description:
         'Walk along a navmesh route to a place id (see list_places), an object id from look (e.g. "living-sofa", "drone"), another avatar, or [x,y,z]. Waits until you arrive unless wait is false. ' +
-        'Routes between the main deck and the boat landing take the stairs; to ride the elevator instead, step in with object "lift-car" while it stands open at your level.',
+        'Routes between the main deck and the boat landing take the stairs; with elevator: true they ride the elevator instead: it walks to the call button, calls the car, steps in, rides and walks on from the other stop, all in this one move (stop ends it where you stand, in the car too; move_to with elevator from there goes on). ' +
+        'Object "lift-car" walks into the car while it stands open at your level.',
       inputSchema: z.object({
         ...MoveToFields,
         wait: z.boolean().optional().describe('Wait for arrival (default true)'),

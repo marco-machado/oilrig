@@ -178,7 +178,7 @@ export function createRestApi(service: ApiService, events: EventLog, auth: Middl
       path: '/avatars/{id}/actions',
       summary: 'Act',
       description:
-        'move_to walks a navmesh route (the sliding doors open by themselves on the way); walk steps in a direction; turn rotates; stop cancels; ' +
+        'move_to walks a navmesh route (the sliding doors open by themselves on the way), taking the stairs between the boat landing and the main deck, or with elevator true riding the elevator in the same move; walk steps in a direction; turn rotates; stop cancels; ' +
         'interact does what a person\'s E key does on a thing perception lists with actions: board or leave the drone (seated, move_to, walk and turn are refused), press an elevator button (lift-call-0, lift-call-1, or lift-car from inside), or open or close a door by hand; ' +
         'recall_drone calls the drone home to the helipad (away, it sets out at once; leaving, it turns round; parked elsewhere with nobody aboard, it flies back). ' +
         'By default the call waits until the movement finishes, or until the elevator stands open where a button sent it.',

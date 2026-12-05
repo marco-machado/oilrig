@@ -6,8 +6,9 @@ import { DIMS, PLAYER, type StaticWorld, type Vec3, droneBodyBoxes, staticTriang
 // controller collides with. Doorways are left open (agents open doors as they reach
 // them), and the parked drone is a dynamic obstacle. The elevator car has a floor at each
 // stop and its gates are left open, so a route can end in the car or start from it; no route
-// goes from one stop to the other, so routes between the decks take the stairs. Where the
-// car is not, its closed gate is a collider: an agent sent there stops at the gate.
+// goes from one stop to the other, so routes between the decks take the stairs (a move_to with
+// elevator rides instead, as legs that end in the car and start from it). Where the car is
+// not, its closed gate is a collider: an agent sent there stops at the gate.
 
 const CS = 0.1;
 const CH = 0.05;

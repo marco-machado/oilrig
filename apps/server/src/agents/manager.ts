@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { DIMS, type Vec3, carPanel, elevatorPose, inCar } from '@oilrig/shared';
+import { type Vec3, carPanel, elevatorPose, inCar } from '@oilrig/shared';
 import { type Player, type World, agentName, chatAudience, inAudience } from '../world/world.ts';
 import { AGENT_DT, Agent, type Body, type TaskResult, yawOfHeading } from './agent.ts';
 import { NavigationMesh, type RecastImpl } from './navmesh.ts';
 import { DRONE_NAME, LIFT_CAR_NAME, type Perception, type PerceptionContext, Sight, type ViewerSelf, perceivables, perceive } from './perception.ts';
+import { type Stop, carPoint, nearestStop, standsOpen, stopName } from './ride.ts';
 
 export interface AgentLimits {
   perKey: number;
@@ -236,9 +237,10 @@ export class AgentManager {
 
   /**
    * Resolves a move target: a place id, an object id (furniture, door, landmark), an avatar, or
-   * coordinates. `blocked`: there is no going there now, and why.
+   * coordinates. `blocked`: there is no going there now, and why. `car`: the target is the
+   * elevator car, which a move walks into and never rides to.
    */
-  resolveTarget(a: Agent, target: { place?: string; position?: Vec3; object?: string; avatar?: string }): { point: Vec3; label: string; blocked?: string } {
+  resolveTarget(a: Agent, target: { place?: string; position?: Vec3; object?: string; avatar?: string }): { point: Vec3; label: string; blocked?: string; car?: true } {
     const layout = this.world.layout;
     if (target.position) return { point: target.position, label: `(${target.position.map((v) => v.toFixed(1)).join(', ')})` };
     if (target.place) {
@@ -261,29 +263,39 @@ export class AgentManager {
     if (target.object) {
       const o = this.ctx.objects.find((q) => q.id === target.object);
       if (!o) throw new AgentError('unknown-target', `No place or object called "${target.object}".`, 404);
-      const p = o.points[0];
-      return { point: this.beside([p[0], p[1] - 0.5, p[2]]), label: o.name };
+      return { point: this.besideObject(o), label: o.name };
     }
     throw new AgentError('no-target', 'Give a place, object, avatar or position.', 422);
   }
 
   /**
-   * Into the car, if it stands open at the agent's level (or opens there); move_to never
-   * plans a ride, so anywhere else it is blocked, with what to press.
+   * Into the car, if it stands open at the agent's level (or opens there). A move to the car
+   * never rides it (move_to with elevator rides to a place instead), so anywhere else it is
+   * blocked, with what to press.
    */
-  private intoCar(a: Agent): { point: Vec3; label: string; blocked?: string } {
-    const { stops, stopNames, x0, x1, z0, z1 } = DIMS.ELEVATOR;
+  private intoCar(a: Agent): { point: Vec3; label: string; blocked?: string; car: true } {
     const pose = elevatorPose(this.world.elevator.state, Date.now());
-    const label = LIFT_CAR_NAME;
-    const point: Vec3 = [(x0 + x1) / 2, pose.y, (z0 + z1) / 2 + 0.2];
-    if (inCar(pose.y, a.position)) return { point, label, blocked: pose.stop === null ? 'Already in the elevator, which is moving.' : undefined };
-    const level = Math.abs(a.position[1] - stops[0]) < Math.abs(a.position[1] - stops[1]) ? 0 : 1;
-    const here = stopNames[level].toLowerCase();
-    if (pose.stop === level && (pose.phase === 'open' || pose.phase === 'opening')) return { point, label };
+    const into = { point: carPoint(pose.y), label: LIFT_CAR_NAME, car: true as const };
+    if (inCar(pose.y, a.position)) return { ...into, blocked: pose.stop === null ? 'Already in the elevator, which is moving.' : undefined };
+    const level = nearestStop(a.position[1]);
+    if (standsOpen(pose, level)) return into;
+    const here = stopName(level);
     const call = `interact with "lift-call-${level}" to call it, and move_to "lift-car" once it is here.`;
-    if (pose.stop === level) return { point, label, blocked: `The elevator doors are closing at the ${here}: ${call}` };
-    const where = pose.stop === null ? 'moving' : `at the ${stopNames[pose.stop].toLowerCase()}`;
-    return { point, label, blocked: `The elevator is ${where}, not at the ${here}: ${call}` };
+    if (pose.stop === level) return { ...into, blocked: `The elevator doors are closing at the ${here}: ${call}` };
+    const where = pose.stop === null ? 'moving' : `at the ${stopName(pose.stop as Stop)}`;
+    return { ...into, blocked: `The elevator is ${where}, not at the ${here}: ${call}` };
+  }
+
+  /** Where move_to "lift-call-0" and "lift-call-1" take an agent: within reach of each stop's call button. */
+  liftCallSpots(): [Vec3, Vec3] {
+    const spot = (stop: Stop) => this.besideObject(this.ctx.objects.find((q) => q.id === `lift-call-${stop}`)!);
+    return [spot(0), spot(1)];
+  }
+
+  /** Where to stand to be at an object: beside the floor under its first point. */
+  private besideObject(o: { points: readonly Vec3[] }): Vec3 {
+    const p = o.points[0];
+    return this.beside([p[0], p[1] - 0.5, p[2]]);
   }
 
   /** Where to stand to be beside something whose floor is at `floor`: the closest walkable point within a couple of metres. */

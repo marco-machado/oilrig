@@ -202,7 +202,8 @@ export class ApiService {
       }
       case 'move_to': {
         const target = this.agents.resolveTarget(a, action);
-        const task = target.blocked ? a.settle('move_to', 'blocked', target.blocked) : a.moveTo(target.point, target.label, action.run);
+        const callSpots = action.elevator && !target.car ? this.agents.liftCallSpots() : undefined;
+        const task = target.blocked ? a.settle('move_to', 'blocked', target.blocked) : a.moveTo(target.point, target.label, action.run, callSpots);
         return this.await(a, task, wait, timeoutMs, outcome, `Walking to ${target.label}.`);
       }
       case 'walk': {

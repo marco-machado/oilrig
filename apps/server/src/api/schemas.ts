@@ -162,6 +162,12 @@ export const MoveToFields = {
   avatar: z.string().optional().describe('Walk up to another avatar (id or name)'),
   position: Vec3.optional(),
   run: z.boolean().optional(),
+  elevator: z
+    .boolean()
+    .optional()
+    .describe(
+      'true: a trip between the boat landing and the decks above rides the elevator: walk to the call button, call the car, step in, ride, step out and walk on. Without it, move_to takes the stairs',
+    ),
 };
 export const WalkFields = {
   direction: z.enum(['forward', 'backward', 'left', 'right']).optional().describe('Relative to where the avatar faces; default forward'),

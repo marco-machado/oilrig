@@ -4,7 +4,7 @@ import { AGENT_DT, type Agent, headingOf } from '../../apps/server/src/agents/ag
 import { AgentManager } from '../../apps/server/src/agents/manager.ts';
 import { EventLog } from '../../apps/server/src/api/events.ts';
 import type { Action } from '../../apps/server/src/api/schemas.ts';
-import { ApiService } from '../../apps/server/src/api/service.ts';
+import { type ActionOutcome, ApiService } from '../../apps/server/src/api/service.ts';
 import type { World } from '../../apps/server/src/world/world.ts';
 import { makeWorld, who } from './helpers.ts';
 
@@ -446,6 +446,28 @@ describe('an agent in the elevator', () => {
     } finally {
       agents.remove(a);
       agents.remove(b);
+    }
+  });
+
+  it('a move_to that is blocked stops the move under way: the avatar stands still, and that move ends interrupted', async () => {
+    carAt(0);
+    const a = agents.spawn(KEY, 'Changer', 'elevator-deck');
+    try {
+      let first: ActionOutcome | null = null;
+      void service.act(KEY, a.id, { type: 'move_to', place: 'helipad' }).then((r) => (first = r));
+      for (let i = 0; i < 20; i++) frame();
+      expect(a.currentTask).toBe('move_to');
+      // The car is down at the boat landing: a move into it is blocked at once.
+      const blocked = await run(a, { type: 'move_to', object: 'lift-car' });
+      expect(blocked).toMatchObject({ status: 'blocked', avatar: { task: null } });
+      // It comes to rest within a step or so, where a walk goes on for metres.
+      const at = a.position;
+      for (let i = 0; i < 60; i++) frame();
+      await new Promise((r) => setImmediate(r));
+      expect(flat(a.position, at)).toBeLessThan(0.2);
+      expect(first).toMatchObject({ status: 'interrupted', message: 'Interrupted by a new command.' });
+    } finally {
+      agents.remove(a);
     }
   });
 });

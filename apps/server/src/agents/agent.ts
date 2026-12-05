@@ -303,8 +303,10 @@ export class Agent {
     return d.done;
   }
 
-  /** A task that ends before it begins, without moving: its result, which becomes the latest. */
+  /** A task that ends before it begins, without moving: its result, which becomes the latest. It
+   * replaces whatever the agent was doing, as a task that begins does. */
   settle(kind: Task['kind'], status: TaskStatus, message: string): Promise<TaskResult> {
+    this.stop('Interrupted by a new command.');
     const r = this.result({ kind, travelled: 0, doorsOpened: [] }, status, message);
     this.lastResult = r;
     return Promise.resolve(r);

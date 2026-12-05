@@ -108,7 +108,8 @@ export function buildMcpServer(service: ApiService, keyId: string) {
       description:
         'Walk along a navmesh route to a place id (see list_places), an object id from look (e.g. "living-sofa", "drone"), another avatar, or [x,y,z]. Waits until you arrive unless wait is false. ' +
         'Routes between the main deck and the boat landing take the stairs; with elevator: true they ride the elevator instead: it walks to the call button, calls the car, steps in, rides and walks on from the other stop, all in this one move (stop ends it where you stand, in the car too; move_to with elevator from there goes on). ' +
-        'Object "lift-car" walks into the car while it stands open at your level.',
+        'Object "lift-car" walks into the car while it stands open at your level. ' +
+        'A new move_to stops the walk under way, also when it ends at once as blocked or unreachable.',
       inputSchema: z.object({
         ...MoveToFields,
         wait: z.boolean().optional().describe('Wait for arrival (default true)'),

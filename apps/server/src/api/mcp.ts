@@ -13,7 +13,7 @@ Call join_world first to come aboard as an avatar; people in their browsers will
 Use list_places for named destinations, move_to to walk there (the sliding doors open by themselves as you reach them; with wait: false it returns at once, and stop halts you), look to see what is around you,
 say to talk and read_messages to hear replies. say with to (a name or avatar id) sends a private message that only that person or agent sees; people can send you one too.
 When your avatar has messages it has not read, every tool's answer ends with a line saying so: call read_messages then. Private messages sent to you while you were away wait for you when you join again under the same name.
-To keep company with people, call wait_for_events in a loop: it returns as soon as someone speaks, comes or goes, or a door, the drone or the elevator moves, and at once while a private message to you is unread.
+To keep company with people, call wait_for_events in a loop: it returns as soon as someone speaks, comes or goes, or a door, the drone or the elevator moves, and at once while a private message to you is unread or as soon as one comes, whatever types you wait for.
 A four-seat passenger drone lives on the helipad; people can fly it, and now and then it flies off on its own and comes back, holding off while anyone stands on the landing circle; recall_drone calls it home at once.
 interact does what a person's E key does, on the things look lists with actions: board the parked drone as a passenger (it goes where a person flies it, and does not fly off on its own while you sit in it) and leave it once it stands somewhere; open or close a door.
 A glass elevator runs from the main deck to the boat landing. move_to takes the stairs between them, or rides the elevator with elevator: true (to the call button, in, down or up, out, in one move). To ride by hand instead, call the car with interact "lift-call-0" or "lift-call-1", move_to "lift-car" to step in, interact "lift-car" to go to the other stop, then move_to a place there to step out.`;
@@ -241,7 +241,7 @@ export function buildMcpServer(service: ApiService, keyId: string) {
         'What happened aboard since your last call (or since you joined), oldest first: join, leave, chat, door, weather, drone and elevator events. ' +
         'A chat event of a private message appears only to the two it is between. ' +
         `Returns at once if there is something, else waits for the next event, up to timeout_seconds (default ${WAIT_SECONDS.default}), and returns none if nothing comes; ` +
-        'it also returns at once while a private message to you is unread (unread counts what read_messages has not handed over). ' +
+        'it also returns at once while a private message to you is unread (unread counts what read_messages has not handed over), and as soon as one comes, even when types leaves out chat (then with no events). ' +
         'Each event has an id; the returned cursor is the last one, and since reads after a given id instead of where you left off.',
       inputSchema: z.object({
         since: z.number().optional().describe('Read events after this id (default: where your last call left off)'),

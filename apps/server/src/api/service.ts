@@ -148,7 +148,8 @@ export class ApiService {
    * What happened aboard after event `since`, or after the avatar's own cursor (where its last
    * call left off, or when it joined), which then moves on past what is returned. Waits up to
    * `timeoutSeconds` for something if nothing has happened yet, unless private lines to the
-   * avatar wait unread: then it answers at once, so they cannot go unnoticed.
+   * avatar wait unread: then it answers at once, and as soon as one comes, whatever `types`
+   * asks for, so they cannot go unnoticed.
    */
   async waitEvents(
     keyId: string,
@@ -160,7 +161,10 @@ export class ApiService {
     const types = o.types?.length ? new Set(o.types) : null;
     const seconds = Math.min(WAIT_SECONDS.max, Math.max(WAIT_SECONDS.min, o.timeoutSeconds ?? WAIT_SECONDS.default));
     const timeoutMs = a.unread.private > 0 ? 0 : seconds * 1000;
-    const events = await this.events.wait(after, (e) => visibleTo(e, [a.id]) && (!types || types.has(e.type)), timeoutMs, a.gone);
+    const accept = (e: LoggedEvent) => visibleTo(e, [a.id]) && (!types || types.has(e.type));
+    // Judged by the event, not by `a.unread`: the agent may not have heard the line yet when the log has it.
+    const privateLine = (e: LoggedEvent) => e.type === 'chat' && (e.data as ChatEntry).to?.id === a.id;
+    const events = await this.events.wait(after, accept, timeoutMs, a.gone, (e) => accept(e) || privateLine(e));
     a.touch();
     const cursor = events.at(-1)?.id ?? after;
     // Two waits at once for the same avatar: the one that ends with nothing must not move it back.

@@ -72,9 +72,11 @@ export class EventLog {
 
   /**
    * Events after `lastId` that `accept` takes: at once if any are in the buffer, else as soon as
-   * one is logged. None if `timeoutMs` passes first, `signal` aborts or the log ends.
+   * an event `wake` takes is logged (by default, one `accept` takes; `wake` may end the wait on
+   * an event it does not return, so the answer can be empty). None if `timeoutMs` passes first,
+   * `signal` aborts or the log ends.
    */
-  wait(lastId: number, accept: (e: LoggedEvent) => boolean, timeoutMs: number, signal?: AbortSignal): Promise<LoggedEvent[]> {
+  wait(lastId: number, accept: (e: LoggedEvent) => boolean, timeoutMs: number, signal?: AbortSignal, wake = accept): Promise<LoggedEvent[]> {
     const ready = this.since(lastId).filter(accept);
     if (ready.length || signal?.aborted) return Promise.resolve(ready);
     return new Promise((resolve) => {
@@ -87,7 +89,7 @@ export class EventLog {
       const none = () => finish([]);
       const waiter = (e: LoggedEvent | null) => {
         if (!e) none();
-        else if (accept(e)) finish(this.since(lastId).filter(accept));
+        else if (wake(e)) finish(this.since(lastId).filter(accept));
       };
       const timer = setTimeout(none, timeoutMs);
       this.waiters.add(waiter);

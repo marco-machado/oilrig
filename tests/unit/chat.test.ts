@@ -106,6 +106,30 @@ describe("an agent's inbox", () => {
   });
 });
 
+describe("an agent's wait for events", () => {
+  it('ends when a private line to it comes, whatever kinds of event it waits for; one it sends does not end it', async () => {
+    const world = await makeWorld();
+    const agents = await AgentManager.create(world);
+    const service = new ApiService(world, agents, new EventLog(world));
+    const waiter = agents.spawn('key', 'Waiter');
+    const teller = world.addAgent('Teller', world.layout.spawn.position, 0);
+    const within = <T>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), ms))]);
+
+    let t0 = Date.now();
+    const own = service.waitEvents('key', waiter.id, { types: ['elevator'], timeoutSeconds: 1 });
+    service.say('key', waiter.id, 'Only for you.', teller.info.id);
+    expect(await own).toMatchObject({ events: [], unread: { messages: 0, private: 0 } });
+    expect(Date.now() - t0).toBeGreaterThan(900);
+
+    t0 = Date.now();
+    const waiting = service.waitEvents('key', waiter.id, { types: ['elevator'], timeoutSeconds: 30 });
+    expect(world.say(teller, 'Psst.', waiter.id).ok).toBe(true);
+    expect(await within(waiting, 2000)).toMatchObject({ events: [], unread: { messages: 1, private: 1 } });
+    expect(Date.now() - t0).toBeLessThan(1000);
+    agents.stop();
+  });
+});
+
 describe("an agent's identity", () => {
   it('is the same for the same key and name: two joins under one name at once bring one avatar aboard', async () => {
     const world = await makeWorld();

@@ -8,8 +8,8 @@
   },
   "scripts": {
     "dev": "node scripts/dev.ts",
-    "drone:review": "pnpm --filter @oilrig/client exec vite --config vite.drone.config.ts --open /drone.html",
-    "drone:build": "pnpm --filter @oilrig/client exec vite build --config vite.drone.config.ts",
+    "studio": "pnpm --filter @oilrig/client exec vite --config vite.studio.config.ts --open /design-studio.html",
+    "studio:build": "pnpm --filter @oilrig/client exec vite build --config vite.studio.config.ts",
     "build": "pnpm --filter @oilrig/client build",
     "start": "node apps/server/src/main.ts",
     "preview": "pnpm build && pnpm start",

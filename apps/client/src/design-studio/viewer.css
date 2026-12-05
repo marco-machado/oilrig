@@ -21,7 +21,8 @@ header { padding: 12px clamp(16px, 3vw, 52px); border-bottom: 1px solid #ced3ce;
 #mark { display: grid; }
 .identity strong { font-size: 15px; font-weight: 740; letter-spacing: .13em; }
 .divider { height: 17px; width: 1px; background: #cbd0cb; margin: 0 4px; }
-.section-name { font-size: 13px; color: #596565; }
+.section-name { font-size: 13px; color: #596565; white-space: nowrap; }
+.identity .variants { margin-left: 8px; }
 button, select { color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 button { background: transparent; border: 0; }
 button:focus-visible, select:focus-visible, canvas:focus-visible { outline: 2px solid #1d7e8e; outline-offset: 3px; }
@@ -50,25 +51,6 @@ select { padding: 0 6px; font-size: 12px; }
 .tool-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .tool-button[aria-pressed=true] { background: #293b3d; color: white; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-@media (max-width: 770px) {
-  header { padding-block: 9px; }
-  footer { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; row-gap: 10px; padding-block: 10px max(10px, env(safe-area-inset-bottom)); }
-  footer nav { grid-column: 1 / -1; grid-row: 2; width: 100%; border-top: 1px solid #d4d9d2; padding-top: 7px; }
-  nav button { flex: 1; min-height: 38px; }
-  .flightline { gap: 9px; }
-}
-@media (max-width: 410px) {
-  .section-name, .divider { display: none; }
-  .registration { font-size: 10px; }
-  h1 { font-size: 23px; }
-}
-@media (max-height: 500px) and (orientation: landscape) {
-  header, footer { display: flex; padding: 4px 14px; }
-  footer nav { width: auto; border: 0; padding: 0; }
-  nav button { padding: 5px 9px; min-height: 30px; }
-  h1 { font-size: 19px; }
-}
-
 .comparison, .reference-head { display: flex; align-items: center; gap: 14px; }
 #reference-open, .reference-head button { font-size: 12px; padding: 7px 9px; border-radius: 4px; }
 #reference-open:hover, .reference-head button:hover { background: #e4e8e2; }
@@ -77,14 +59,64 @@ select { padding: 0 6px; font-size: 12px; }
 .reference-head { justify-content: space-between; padding: 10px 16px; }
 .reference-head h2 { margin: 0; font: 400 23px 'Instrument Serif', Georgia, serif; }
 #reference-image { display: block; width: 100%; max-height: 80dvh; object-fit: contain; }
-@media(max-width: 600px) {
-  .comparison { gap: 2px; }
-  .section-name, .divider { display: none; }
-  nav button { padding-inline: 6px; }
-}
 
-@media(max-width: 440px) {
-  header { gap: 7px; }
-  .identity { gap: 7px; }
-  .variants button { padding-inline: 9px; }
+:root.night { color-scheme: dark; color: #e5edf5; background: #101924; }
+.night :is(header, footer, footer nav, .variants, select, .tool-button) { border-color: #344557; }
+.night .divider { background: #344557; }
+.night :is(.section-name, .registration, .variants button, nav button) { color: #b7c7d6; }
+.night :is(.variants, nav, .tools) button[aria-pressed=true] { color: #112131; background: #c4dff5; }
+.night :is(button:not([aria-pressed=true]), #reference-open, select):hover { background: #25354a; }
+.night :is(#reference, .loading) { color: #e5edf5; background: #101924; }
+.night main { background: #101924; }
+
+@media (max-width: 1040px) {
+  footer { gap: 10px; }
+  nav button { padding-inline: 8px; }
+}
+@media (max-width: 930px) {
+  header { padding-block: 9px; }
+  footer { display: grid; grid-template-columns: 1fr auto; padding-block: 10px max(10px, env(safe-area-inset-bottom)); }
+  footer nav { grid-column: 1 / -1; grid-row: 2; width: 100%; border-top: 1px solid #d4d9d2; padding-top: 7px; }
+  nav button { flex: 1; min-height: 38px; }
+  .flightline { gap: 9px; }
+}
+@media (max-width: 860px) {
+  header { gap: 8px; }
+  .identity, .comparison { gap: 6px; }
+  .identity .variants { margin-left: 0; }
+  .variants button { padding-inline: 8px; }
+}
+@media (max-width: 740px) {
+  header { flex-wrap: wrap; row-gap: 5px; }
+  .identity, .comparison { width: 100%; }
+  .identity .variants, .comparison .variants:last-child, #reference-open { margin-left: auto; }
+  .identity strong, .divider { display: none; }
+  .variants button { padding: 5px 8px; }
+  .tools { gap: 4px; }
+  select { padding-inline: 3px; }
+  nav button { padding-inline: 2px; font-size: 12px; }
+}
+@media (max-width: 490px) {
+  header, footer { padding-inline: 10px; }
+  #mark { display: none; }
+  .variants button, #reference-open, nav button { font-size: 11px; }
+  .flightline { gap: 6px; }
+  .registration { font-size: 10px; }
+}
+@media (max-width: 400px) {
+  .registration { display: none; }
+  nav button { font-size: 10px; padding-inline: 1px; }
+  .variants button, #reference-open { padding-inline: 5px; }
+  .tools .tool-button { width: 32px; }
+}
+@media (max-width: 350px) {
+  .tools select { max-width: 97px; }
+  h1 { font-size: 20px; }
+  .variants button, #reference-open { padding-inline: 3px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  header, footer { padding: 4px 12px; }
+  footer nav { border: 0; padding: 0; }
+  nav button { min-height: 30px; padding: 5px 3px; }
+  h1 { font-size: 19px; }
 }

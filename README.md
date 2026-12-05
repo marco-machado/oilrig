@@ -57,13 +57,17 @@ Flying the drone (pilot's seat): **W A S D** move relative to where you look, th
 
 **H** (gamepad **Y**) flies it home: the autopilot works the same stick through the same flight model, so it obeys the same limits and colliders. It flies out from under the deck if it is there, climbs to a safe height, crosses to above the helipad, turns nose to the platform and lands; while anyone stands on the landing circle it holds above the pad. Meanwhile the mouse just looks around. In chase view, a pill above the instruments shows what the autopilot is doing and how far it has to go. Move the stick or press **H** again to take over; it hands back the controls once it has landed, or if something stops it.
 
-In the cabin, the curved dashboard shows live flight instruments. Pilots and passengers can press **V** for chase view and its on-screen flight HUD. Run `pnpm drone:review` to inspect the whole aircraft and its cabin in the [standalone viewer](docs/design/drone-cabin/README.md).
+In the cabin, the curved dashboard shows live flight instruments. Pilots and passengers can press **V** for chase view and its on-screen flight HUD.
 
 Gamepads work too: left stick moves, right stick looks, A jumps (climbs in the drone, B descends, or use the triggers), X interacts, LB runs, Y flies the drone home, RB (held) looks around from the pilot's seat, and a click of the right stick switches the view.
 
 ### Time and weather
 
 Esc → **Time & weather**: drag the time of day, pick the speed of the day (paused, real time, a 2-hour day, a 24-minute day, a 6-minute day), and pick the weather (or **Forecast** for the seeded weather model). Online, changes apply to everyone and show up in the chat; a change of weather eases in over about 25 seconds. Offline they are only for you. Under broken cloud the sun still shines between the clouds; as the sky closes (overcast, rain, storm) its direct light and its shadows fade out, and under rain or a storm the grey deck of cloud is the only light there is by day.
+
+## Design Studio
+
+Run `pnpm studio` to inspect Oilrig assets independently of the game. The first models are the OR-04 and Manta. Run `pnpm studio:build` to export a self-contained HTML file. See the [Design Studio guide](docs/design-studio/README.md) for controls and adding models.
 
 ## Accounts
 

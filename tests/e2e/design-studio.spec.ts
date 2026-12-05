@@ -1,0 +1,483 @@
+import { expect, test } from '@playwright/test';
+import { DIMS } from '@oilrig/shared';
+
+test('compares cabins in place and exercises the real drone without a game session', async ({ page }) => {
+  const errors: string[] = [];
+  const gameRequests: string[] = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('websocket', socket => { if (new URL(socket.url()).pathname === '/ws') gameRequests.push(socket.url()); });
+  page.on('request', request => { if (/^\/(auth|api)\//.test(new URL(request.url()).pathname)) gameRequests.push(request.url()); });
+
+  await page.goto('/design-studio.html?inspect&view=cabin');
+  await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
+  const poseAndLens = () => page.evaluate(() => {
+    const { drone, camera } = (window as any).__designStudio;
+    return [drone.group.uuid, ...camera.position.toArray(), ...camera.quaternion.toArray(), camera.fov];
+  });
+  const before = await poseAndLens();
+  await page.getByRole('button', { name: 'Original', exact: true }).click();
+  expect(await page.evaluate(() => {
+    const { drone, original } = (window as any).__designStudio;
+    return [original.visible, drone.cabin.group.visible];
+  })).toEqual([true, false]);
+  expect(await poseAndLens()).toEqual(before);
+  await page.getByRole('button', { name: 'In game', exact: true }).click();
+  expect(await poseAndLens()).toEqual(before);
+  await page.getByRole('button', { name: 'Run rotors' }).click();
+  await page.waitForFunction(() => (window as any).__designStudio.pose.rotor > 0.44);
+  const rotors = () => page.evaluate(() => {
+    const { drone } = (window as any).__designStudio;
+    return drone.airframe.children.filter((o: any) => o.userData.blades).map((o: any) => ({
+      blades: o.userData.blades.visible,
+      disc: o.userData.disc.visible,
+      spinner: o.children.some((m: any) => m.geometry.type === 'SphereGeometry' && m.visible && m.castShadow),
+    }));
+  });
+  expect(await rotors()).toEqual(Array(4).fill({ blades: false, disc: true, spinner: true }));
+  await page.getByRole('button', { name: 'Stop rotors' }).click();
+  await page.waitForFunction(() => (window as any).__designStudio.pose.rotor === 0);
+  expect(await rotors()).toEqual(Array(4).fill({ blades: true, disc: false, spinner: true }));
+  await page.getByRole('button', { name: 'Cutaway' }).click();
+  expect(await page.evaluate(() => {
+    const { clipped, pearl } = (window as any).__designStudio;
+    return [clipped.enabled, pearl.canopy.visible, pearl.group.getObjectByName('Glacier blue bouclé').count];
+  })).toEqual([true, false, DIMS.DRONE.seats.length]);
+  await page.getByLabel('Design Studio environment').selectOption('studio');
+  await page.getByRole('button', { name: 'Pilot', exact: true }).click();
+  const eye = await page.evaluate(() => {
+    const { drone, camera } = (window as any).__designStudio;
+    return drone.group.worldToLocal(camera.position.clone()).toArray().map((v: number) => Number(v.toFixed(3)));
+  });
+  const [x, y, z] = DIMS.DRONE.seats[0];
+  expect(eye).toEqual([x, y + DIMS.DRONE.seatedEye, z]);
+  await page.getByRole('button', { name: 'Reference', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.waitForFunction(() => (document.querySelector('#reference-image') as HTMLImageElement).naturalWidth > 1000);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.reload();
+  await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true');
+  await expect(page.getByRole('button', { name: 'Pilot', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Design Studio environment')).toHaveValue('studio');
+  expect(errors).toEqual([]);
+  expect(gameRequests).toEqual([]);
+});
+
+test('the glazing meets the nose and the interior fittings stay inside the shell', async ({ page }) => {
+  await page.goto('/design-studio.html?inspect&environment=studio');
+  await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
+  const fit = await page.evaluate(async ({ body }) => {
+    const source = '/src/world/drone.ts';
+    const { section, droneCabinEnvelope: hull } = await import(source);
+    const { pearl, drone } = (window as any).__designStudio;
+    let clearance = Infinity;
+    for (let z = body.nose + 0.001; z < hull.glass.aPillar; z += 0.005) {
+      clearance = Math.min(clearance, hull.sillAt(z) - section(z).bottom);
+    }
+    let inset = Infinity;
+    const p = pearl.canopy.getObjectByName('Pearl ceramic lacquer').geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i), z = p.getZ(i);
+      if (y < hull.sillAt(z)) inset = Math.min(inset, hull.halfWidthAt(y, z) - Math.abs(p.getX(i)));
+    }
+    const baseInsets = [];
+    for (const level of pearl.group.getObjectByName('Four moulded passenger seats').levels) {
+      const bases = level.object.getObjectByName('Graphite window seals');
+      const points = bases.geometry.attributes.position;
+      const matrix = drone.group.matrix.clone(), vertex = drone.group.position.clone();
+      let min = Infinity;
+      for (let seat = 0; seat < bases.count; seat++) {
+        bases.getMatrixAt(seat, matrix);
+        for (let i = 0; i < points.count; i++) {
+          const { x, y, z } = vertex.fromBufferAttribute(points, i).applyMatrix4(matrix);
+          min = Math.min(min, hull.halfWidthAt(y, z) - Math.abs(x));
+        }
+      }
+      baseInsets.push(min);
+    }
+    return { tip: section(body.nose).bottom, sill: hull.sillAt(body.nose), clearance, inset, baseInsets };
+  }, DIMS.DRONE);
+  expect(fit.tip).toBeCloseTo(fit.sill, 6);
+  expect(fit.clearance).toBeGreaterThan(0);
+  expect(fit.inset).toBeGreaterThan(0.005);
+  expect(fit.baseInsets).toHaveLength(2);
+  for (const inset of fit.baseInsets) expect(inset).toBeGreaterThan(0);
+});
+
+test('frames every duct on a portrait screen and restores the camera after orbiting', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/design-studio.html?inspect&environment=studio');
+  await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
+  const upholsteryLevel = () => page.evaluate(() =>
+    (window as any).__designStudio.pearl.group.getObjectByName('Four moulded passenger seats').getCurrentLevel());
+  await expect.poll(upholsteryLevel).toBe(1);
+  const fit = await page.evaluate(({ armX, armZ, ductY, ductRadius }) => {
+    const { drone, camera } = (window as any).__designStudio;
+    let maxNDC = 0;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let i = 0; i < 48; i++) {
+      const angle = i * Math.PI / 24;
+      const p = camera.position.clone().set(sx * armX + Math.sin(angle) * (ductRadius + 0.17), ductY, sz * armZ + Math.cos(angle) * (ductRadius + 0.17));
+      drone.group.localToWorld(p).project(camera);
+      maxNDC = Math.max(maxNDC, Math.abs(p.x), Math.abs(p.y));
+    }
+    return maxNDC;
+  }, DIMS.DRONE);
+  expect(fit).toBeLessThan(1);
+  const eye = () => page.evaluate(() => (window as any).__designStudio.camera.position.toArray());
+  const start = await eye();
+  await page.mouse.move(100, 290);
+  await page.mouse.down();
+  await page.mouse.move(230, 350, { steps: 12 });
+  await page.mouse.up();
+  expect(await eye()).not.toEqual(start);
+  await page.getByRole('button', { name: 'Reset camera' }).click();
+  expect(await eye()).toEqual(start);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.getByRole('button', { name: 'Cabin', exact: true }).click();
+  await expect.poll(upholsteryLevel).toBe(0);
+});
+
+test('fits the flight graphics to the physical dimensions of the central insert', async ({ page }) => {
+  await page.goto('/design-studio.html?inspect&environment=studio&view=pilot');
+  await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
+  const panel = await page.evaluate(() => {
+    const { camera, pearl } = (window as any).__designStudio;
+    const screen = pearl.group.getObjectByName('Panoramic flight display');
+    const { position, uv } = screen.geometry.attributes;
+    const point = camera.position.clone();
+    const midRow: typeof point[] = [], midColumn: typeof point[] = [];
+    for (let i = 0; i < position.count; i++) {
+      point.fromBufferAttribute(position, i);
+      if (Math.abs(uv.getY(i) - 0.5) < 0.0001) midRow.push(point.clone());
+      if (Math.abs(uv.getX(i) - 0.5) < 0.0001) midColumn.push(point.clone());
+    }
+    const length = (points: typeof midRow) => points.slice(1).reduce((sum, p, i) => sum + p.distanceTo(points[i]), 0);
+    let textureAspect = 0;
+    screen.material.emissiveNode.traverse((node: any) => {
+      if (node.isTextureNode) textureAspect = node.value.image.width / node.value.image.height;
+    });
+    const lens = camera.clone();
+    const fits = (aspect: number, fov: number) => {
+      lens.aspect = aspect;
+      lens.fov = fov;
+      lens.updateProjectionMatrix();
+      return pearl.displayFits(lens);
+    };
+    return {
+      arc: length(midRow), height: length(midColumn), textureAspect,
+      wide: fits(16 / 9, 55), tight: fits(4 / 3, 55), tablet: fits(4 / 3, 72), portrait: fits(390 / 844, 72),
+    };
+  });
+  // The asymmetric insert ends just beyond the centreline to fit the pilot's 55° view.
+  expect(panel.arc).toBeCloseTo(1.22, 2);
+  expect(panel.height).toBeCloseTo(0.17, 2);
+  expect(Math.abs(panel.arc / panel.height - panel.textureAspect)).toBeLessThan(0.025);
+  expect(panel).toMatchObject({ wide: true, tight: false, tablet: true, portrait: false });
+});
+
+test('clears the pilot sightline and control space with all four seats pointing forward', async ({ page }) => {
+  await page.goto('/design-studio.html?inspect&environment=studio&view=pilot');
+  await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
+  const fit = await page.evaluate(async () => {
+    const { camera, drone, pearl } = (window as any).__designStudio;
+    const source = '/src/world/drone.ts';
+    const { droneCabinEnvelope } = await import(source);
+    const direction = camera.getWorldDirection(camera.position.clone()).applyQuaternion(drone.group.quaternion.clone().invert());
+    const levels = pearl.group.getObjectByName('Four moulded passenger seats').levels;
+    const mounts = levels.map((level: any) => {
+      const shells = level.object.getObjectByName('Pearl ceramic lacquer');
+      return Array.from({ length: shells.count }, (_, i) => {
+        const matrix = drone.group.matrix.clone();
+        shells.getMatrixAt(i, matrix);
+        return matrix.elements.map((n: number) => Number(n.toFixed(4)));
+      });
+    });
+    let frontEdge = Infinity, joystickVertices = 0, mountClearance = Infinity;
+    for (const mesh of pearl.canopy.children) {
+      const p = mesh.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) frontEdge = Math.min(frontEdge, p.getZ(i));
+    }
+    for (const mesh of pearl.group.getObjectByName('Cabin surround').children) {
+      const p = mesh.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        if (x > -1.035 && x < -0.942 && y > 1.338 && y < 1.53 && z > -0.74 && z < -0.55) joystickVertices++;
+      }
+    }
+    const p = drone.rotorArms.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i);
+      if (z < -0.60 && z > -1.45 && Math.abs(x) < 1.22) mountClearance = Math.min(mountClearance, p.getY(i) - droneCabinEnvelope.roofAt(x, z));
+    }
+    return { mounts, frontEdge, joystickVertices, mountClearance, direction: direction.toArray(), fov: camera.fov };
+  });
+  const expected = DIMS.DRONE.seats.map(([x, y, z]) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
+  expect(fit.mounts).toEqual([expected, expected]);
+  expect(fit.frontEdge).toBeGreaterThan(DIMS.DRONE.seats[0][2]);
+  expect(fit.joystickVertices).toBe(0);
+  expect(Number.isFinite(fit.mountClearance)).toBe(true);
+  expect(fit.mountClearance).toBeGreaterThanOrEqual(0);
+  expect(fit.direction[0]).toBeCloseTo(0, 6);
+  expect(fit.direction[1]).toBeCloseTo(Math.sin(DIMS.DRONE.boardingPitch), 6);
+  expect(fit.direction[2]).toBeCloseTo(-Math.cos(DIMS.DRONE.boardingPitch), 6);
+  expect(fit.fov).toBe(72);
+});
+
+test('interior cameras look in the direction of the drag', async ({ page }) => {
+  await page.goto('/design-studio.html?inspect&environment=studio&model=manta&view=pilot');
+  await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
+  const angles = () => page.evaluate(() => {
+    const { camera } = (window as any).__designStudio;
+    const { x, y } = camera.rotation.clone().reorder('YXZ');
+    return { pitch: x, yaw: y };
+  });
+  for (const view of ['Pilot', 'Passenger', 'Cabin', 'Seating']) {
+    await page.getByRole('button', { name: view, exact: true }).click();
+    const before = await angles();
+    await page.mouse.move(600, 350);
+    await page.mouse.down();
+    await page.mouse.move(680, 290);
+    await page.mouse.up();
+    const after = await angles();
+    // In Three.js a right turn decreases yaw, and looking up increases pitch.
+    expect(after.yaw).toBeLessThan(before.yaw);
+    expect(after.pitch).toBeGreaterThan(before.pitch);
+  }
+});
+
+test('Manta is an independent two-seater and preserves both drone cabins', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/design-studio.html?inspect&environment=studio');
+  await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await expect(button('Drone')).toHaveAttribute('aria-pressed', 'true');
+  await expect(button('Passenger')).toBeHidden();
+  await button('Original').click();
+  await button('Manta').click();
+  await expect(button('Original')).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Manta' })).toBeVisible();
+  const fit = await page.evaluate(async () => {
+    const { drone, manta, camera } = (window as any).__designStudio;
+    const source = '/src/design-studio/manta/airframe.ts';
+    const { sill, halfWidthAt } = await import(source);
+    const cockpit = manta.group.getObjectByName('Manta cabin');
+    const screen = cockpit.getObjectByName('Pilot flight display');
+    screen.geometry.computeBoundingBox();
+    const vertex = camera.position.clone();
+    let lowerHullClearance = Infinity;
+    let forwardObstructions = 0;
+    cockpit.updateWorldMatrix(true, true);
+    const inverse = manta.group.matrixWorld.clone().invert();
+    cockpit.traverse((mesh: any) => {
+      if (!mesh.isMesh) return;
+      const p = mesh.geometry.attributes.position;
+      const local = inverse.clone().multiply(mesh.matrixWorld);
+      for (let i = 0; i < p.count; i++) {
+        const { x, y, z } = vertex.fromBufferAttribute(p, i).applyMatrix4(local);
+        if (y < sill(z)) lowerHullClearance = Math.min(lowerHullClearance, halfWidthAt(y, z) - Math.abs(x));
+        // Keep the space above the dashboard ahead of both seats free of posts.
+        if (z < -0.8 && y > 1.49) forwardObstructions++;
+      }
+    });
+    return {
+      lowerHullClearance,
+      forwardObstructions,
+      drone: drone.group.visible,
+      manta: manta.group.visible,
+      fans: manta.rotor.units.length,
+      seats: cockpit.children.filter((o: any) => o.name.endsWith(' seat')).map((o: any) => o.position.x),
+      displayRight: screen.geometry.boundingBox.max.x,
+      displays: cockpit.getObjectsByProperty('name', 'Pilot flight display').length,
+    };
+  });
+  expect(fit).toMatchObject({ drone: false, manta: true, fans: 4, displays: 1 });
+  expect(fit.lowerHullClearance).toBeGreaterThanOrEqual(0);
+  expect(fit.forwardObstructions).toBe(0);
+  expect(fit.seats).toHaveLength(2);
+  expect(fit.seats[0]).toBeLessThan(0);
+  expect(fit.seats[1]).toBe(-fit.seats[0]);
+  expect(fit.displayRight).toBeLessThan(0);
+  await button('Run rotors').click();
+  await page.waitForFunction(() => (window as any).__designStudio.manta.rotor.units.every((u: any) => u.disc.visible && !u.blades.visible));
+  await button('Stop rotors').click();
+  await page.waitForFunction(() => (window as any).__designStudio.manta.rotor.units.every((u: any) => !u.disc.visible && u.blades.visible));
+  await button('Cutaway').click();
+  expect(await page.evaluate(() => (window as any).__designStudio.manta.canopy.visible)).toBe(false);
+  for (const view of ['Cabin', 'Pilot', 'Passenger']) {
+    await button(view).click();
+    expect(await page.evaluate(() => (window as any).__designStudio.manta.canopy.visible)).toBe(true);
+  }
+  const seat = () => page.evaluate(() => {
+    const { manta, camera } = (window as any).__designStudio;
+    return manta.group.worldToLocal(camera.position.clone()).x;
+  });
+  await button('Pilot').click();
+  expect(await seat()).toBeCloseTo(fit.seats[0]);
+  await button('Passenger').click();
+  expect(await seat()).toBeCloseTo(fit.seats[1]);
+  await page.reload();
+  await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true');
+  await expect(button('Manta')).toHaveAttribute('aria-pressed', 'true');
+  await expect(button('Passenger')).toHaveAttribute('aria-pressed', 'true');
+  await button('Reference').click();
+  await page.locator('#reference-image').evaluate((image: HTMLImageElement) => image.decode());
+  await expect(page.locator('#reference-image')).toHaveAttribute('alt', /Manta.*passenger/);
+  await page.keyboard.press('Escape');
+  await button('Drone').click();
+  await expect(button('Original')).toHaveAttribute('aria-pressed', 'true');
+  await expect(button('Pilot')).toHaveAttribute('aria-pressed', 'true');
+  await button('In game').click();
+  const currentId = await page.evaluate(() => (window as any).__designStudio.drone.group.uuid);
+  await button('Manta').click();
+  await button('Aft').click();
+  await button('Drone').click();
+  await expect(button('Aircraft')).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => {
+    const { drone, manta } = (window as any).__designStudio;
+    return [drone.group.uuid, drone.group.visible, drone.cabin.group.visible, manta.group.visible];
+  })).toEqual([currentId, true, true, false]);
+  expect(errors).toEqual([]);
+});
+
+test('Manta has four separate Wishbone rings with clearance for the spinning blades', async ({ page }) => {
+  await page.goto('/design-studio.html?inspect&model=manta&environment=studio');
+  await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
+  const rings = await page.evaluate(() => {
+    const { manta } = (window as any).__designStudio;
+    const guard = manta.group.getObjectByName('Graphite fan guards').geometry.attributes.position;
+    const units = manta.rotor.units;
+    // Measure the actual mesh around each hub, including the full sweep of a blade.
+    const measured = units.map(({ blades, disc }: any) => {
+      const hub = blades.position;
+      const p = blades.children[0].geometry.attributes.position;
+      let reach = disc.geometry.parameters.radius * disc.scale.x;
+      for (let i = 0; i < p.count; i++) {
+        reach = Math.max(reach, Math.hypot(p.getX(i), p.getZ(i)) * blades.scale.x);
+      }
+      const sectors = new Set<number>();
+      let inner = Infinity, outer = 0;
+      for (let i = 0; i < guard.count; i++) {
+        const x = guard.getX(i) - hub.x, z = guard.getZ(i) - hub.z;
+        const r = Math.hypot(x, z);
+        if (units.some(({ blades: other }: any) => other !== blades &&
+          Math.hypot(guard.getX(i) - other.position.x, guard.getZ(i) - other.position.z) < r)) continue;
+        sectors.add(Math.floor((Math.atan2(z, x) / (2 * Math.PI) + 1) * 36) % 36);
+        inner = Math.min(inner, r);
+        outer = Math.max(outer, r);
+      }
+      return { hub, sectors: sectors.size, clearance: inner - reach, width: outer - inner, outer };
+    });
+    return measured.map((ring: any) => {
+      const gap = Math.min(...measured.filter((other: any) => other !== ring)
+        .map((other: any) => ring.hub.distanceTo(other.hub) - ring.outer - other.outer));
+      return { sectors: ring.sectors, clearance: ring.clearance, width: ring.width, gap };
+    });
+  });
+  expect(rings).toHaveLength(4);
+  for (const ring of rings) {
+    expect(ring.sectors).toBe(36);
+    expect(ring.clearance).toBeGreaterThan(0);
+    expect(ring.width).toBeLessThan(0.15);
+    expect(ring.gap).toBeGreaterThan(0);
+  }
+  await page.getByRole('button', { name: 'Reference', exact: true }).click();
+  await page.locator('#reference-image').evaluate((img: HTMLImageElement) => img.decode());
+  await expect(page.locator('#reference-image')).toHaveAttribute('src', /wishbone\.webp/);
+});
+
+test('Design Studio keeps the same camera and lighting across day, night and reload', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto('/design-studio.html?inspect&model=manta');
+  const ready = () => expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const cameraPose = () => page.evaluate(() => {
+    const { camera } = (window as any).__designStudio;
+    return [...camera.position.toArray(), ...camera.quaternion.toArray(), camera.fov];
+  });
+  await ready();
+  await expect(page).toHaveTitle('Manta · Oilrig Design Studio');
+  await expect(page.locator('.section-name')).toHaveText('Design Studio');
+  await expect(button('Day')).toHaveAttribute('aria-pressed', 'true');
+  const initial = await cameraPose();
+  await button('Night').click();
+  await expect(page).toHaveURL(/time=night/);
+  await expect(button('Night')).toHaveAttribute('aria-pressed', 'true');
+  expect(await cameraPose()).toEqual(initial);
+  await page.getByLabel('Design Studio environment').selectOption('studio');
+  await button('Aft').click();
+  await page.reload();
+  await ready();
+  await expect(button('Night')).toHaveAttribute('aria-pressed', 'true');
+  await expect(button('Aft')).toHaveAttribute('aria-pressed', 'true');
+  const light = await page.evaluate(() => {
+    const { manta, scenes } = (window as any).__designStudio;
+    const headlights = manta.group.getObjectsByProperty('isSpotLight', true);
+    const rear = manta.group.getObjectByName('Tail light spill');
+    return {
+      lights: headlights.length,
+      beams: headlights.every((l: any) => l.intensity > 0 && l.target.position.z < l.position.z &&
+        l.target.position.y < l.position.y && l.target.parent === l.parent),
+      red: rear.intensity > 0 && rear.color.r > 10 * rear.color.g,
+      room: scenes.studio.scene.environmentIntensity,
+    };
+  });
+  expect(light).toMatchObject({ lights: 2, beams: true, red: true });
+  await button('Day').click();
+  await expect(page).not.toHaveURL(/time=night/);
+  await expect.poll(() => page.evaluate(() => (window as any).__designStudio.scenes.studio.scene.environmentIntensity))
+    .toBeGreaterThan(light.room);
+  await button('Drone').click();
+  await expect(page).toHaveTitle('OR-04 · Oilrig Design Studio');
+  expect(await page.evaluate(() => {
+    const { scenes, manta } = (window as any).__designStudio;
+    const lamps: string[] = [];
+    scenes.studio.scene.traverseVisible((o: any) => {
+      if (o.isLight && manta.group.getObjectById(o.id)) lamps.push(o.name);
+    });
+    return lamps;
+  })).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('Manta glazing meets the hull at every sill vertex and the red lens spans the tail', async ({ page }) => {
+  await page.goto('/design-studio.html?inspect&environment=studio&model=manta');
+  await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
+  const fit = await page.evaluate(() => {
+    const { manta } = (window as any).__designStudio;
+    const frame = manta.group.getObjectByName('Manta airframe');
+    const hull = frame.getObjectByName('Midnight petrol lacquer').geometry.attributes;
+    const glass = manta.canopy.geometry.attributes;
+    const key = (p: any, i: number) => [p.getX(i), p.getY(i), p.getZ(i)].map(n => Math.round(n * 1e5)).join();
+    const sill = new Set<string>();
+    for (let i = 0; i < hull.position.count; i++) {
+      if (hull.uv.getX(i) === 0 || hull.uv.getX(i) === 1) sill.add(key(hull.position, i));
+    }
+    let matched = 0, gaps = 0;
+    for (let i = 0; i < glass.position.count; i++) {
+      if (glass.uv.getX(i) !== 0 && glass.uv.getX(i) !== 1) continue;
+      if (sill.has(key(glass.position, i))) matched++;
+      else gaps++;
+    }
+    const lens = frame.getObjectByName('Continuous tail light').geometry;
+    const x = lens.attributes.position;
+    const centre = new Set<number>();
+    // The same centre vertices must be used by triangles on both halves.
+    const left = new Set<number>(), right = new Set<number>();
+    for (let i = 0; i < lens.index.count; i += 3) {
+      const tri = [0, 1, 2].map(j => lens.index.getX(i + j));
+      for (const j of tri) {
+        if (Math.abs(x.getX(j)) > 1e-5) continue;
+        if (tri.some(k => x.getX(k) < 0)) left.add(j);
+        if (tri.some(k => x.getX(k) > 0)) right.add(j);
+        if (left.has(j) && right.has(j)) centre.add(j);
+      }
+    }
+    return { matched, gaps, continuous: centre.size };
+  });
+  expect(fit.matched).toBeGreaterThan(0);
+  expect(fit.gaps).toBe(0);
+  expect(fit.continuous).toBeGreaterThan(0);
+});

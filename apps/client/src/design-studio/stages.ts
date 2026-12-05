@@ -13,7 +13,7 @@ import { buildStructure } from '../world/structure.ts';
 
 export interface ReviewStage {
   scene: Scene;
-  update(dt: number, time: number, eye: Vector3, refreshShadows: boolean): void;
+  update(dt: number, time: number, eye: Vector3, refreshShadows: boolean, night: boolean): void;
 }
 
 export function helipadStage(renderer: WebGPURenderer): ReviewStage {
@@ -28,23 +28,34 @@ export function helipadStage(renderer: WebGPURenderer): ReviewStage {
   atmosphere.sun.shadow.radius = 2.5;
   const sea = new Ocean(renderer, { N: 128, rings: compact ? 162 : 200, sectors: compact ? 128 : 176 });
   scene.add(sea.mesh);
-  const sky = celestialAt(Date.UTC(2026, 11, 21, 11, 15));
+  const daySky = celestialAt(Date.UTC(2026, 11, 21, 11, 15));
+  const nightSky = celestialAt(Date.UTC(2026, 11, 24, 1, 30));
+  let previousNight: boolean | undefined;
   const weather = { ...weatherOf('fair', 114), cloudCover: 0.58, windSpeed: 4.1 };
   // Broad deck bounce warms the shadow side of the pearl and neutralises blue skylight in the footwell.
-  scene.add(new HemisphereLight(0xfff1df, 0xe8d2bd, 6.0));
+  const bounce = new HemisphereLight(0xfff1df, 0xe8d2bd, 6.0);
+  scene.add(bounce);
   return {
     scene,
-    update(dt, time, eye, refreshShadows) {
+    update(dt, time, eye, refreshShadows, night) {
+      const changed = night !== previousNight;
+      if (changed) {
+        bounce.color.set(night ? 0xb6d5ff : 0xfff1df);
+        bounce.groundColor.set(night ? 0xffcfaf : 0xe8d2bd);
+        bounce.intensity = night ? 0.24 : 6;
+        weather.cloudCover = night ? 0.17 : 0.58;
+        previousNight = night;
+      }
       atmosphere.sky.hiddenBelow.value = -2;
-      atmosphere.update(dt, eye, sky, weather);
+      atmosphere.update(changed ? 1 : dt, eye, night ? nightSky : daySky, weather);
       sea.update(time + 40, dt, eye, weather.windSpeed, weather.windDirection);
       atmosphere.sky.hiddenBelow.value = sea.coversBelow(eye.y, weather.windSpeed);
-      atmosphere.sun.intensity *= 0.55;
+      atmosphere.sun.intensity *= night ? 1.35 : 0.55;
       atmosphere.sun.shadow.intensity = 0.86;
       atmosphere.sun.shadow.autoUpdate = false;
       atmosphere.sun.shadow.needsUpdate = refreshShadows;
       U.sunIntensity.value = atmosphere.sun.intensity;
-      U.exposure.value *= 0.83;
+      U.exposure.value *= night ? 0.52 : 0.83;
     },
   };
 }
@@ -54,11 +65,12 @@ export function studioStage(renderer: WebGPURenderer): ReviewStage {
   const pmrem = new PMREMGenerator(renderer);
   const room = new RoomEnvironment();
   scene.environment = pmrem.fromScene(room, 0.035).texture;
-  scene.environmentIntensity = 0.96;
   room.dispose();
   pmrem.dispose();
-  scene.background = new Color(0xc7cdce);
-  scene.fog = new Fog(0xc7cdce, 30, 100);
+  const backdrop = new Color(0xc7cdce);
+  const fog = new Fog(0xc7cdce, 30, 100);
+  scene.background = backdrop;
+  scene.fog = fog;
   const pad = new Vector3(...DIMS.DRONE.pad);
   const floor = new Mesh(new CircleGeometry(150, 120), new MeshStandardNodeMaterial({ color: 0xa7aaa6, roughness: 0.66 }));
   floor.rotation.x = -Math.PI / 2;
@@ -80,11 +92,19 @@ export function studioStage(renderer: WebGPURenderer): ReviewStage {
   scene.add(key, key.target, rim, rim.target);
   return {
     scene,
-    update(_dt, _time, _eye, refreshShadows) {
+    update(_dt, _time, _eye, refreshShadows, night) {
+      backdrop.set(night ? 0x0b1421 : 0xc7cdce);
+      fog.color.copy(backdrop);
+      scene.environmentIntensity = night ? 0.21 : 0.96;
+      floor.material.color.set(night ? 0x455365 : 0xa7aaa6);
+      floor.material.roughness = night ? 0.42 : 0.66;
+      key.color.set(night ? 0xaccbff : 0xffecd5);
+      key.intensity = night ? 0.68 : 2.8;
+      rim.intensity = night ? 1.65 : 1;
       key.shadow.autoUpdate = false;
       key.shadow.needsUpdate = refreshShadows;
       U.wetness.value = 0;
-      U.nightLights.value = 0;
+      U.nightLights.value = Number(night);
       U.ambient.value.setScalar(1);
       U.exposure.value = 0.74;
     },

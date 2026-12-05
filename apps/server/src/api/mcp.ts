@@ -209,7 +209,7 @@ export function buildMcpServer(service: ApiService, keyId: string) {
       title: 'Say something',
       description:
         'Speak in the shared chat: people see it in their chat and above your avatar. With to, it is a private message that only that person or agent sees (and you). ' +
-        'A to that is the id of one aboard and the name of another is refused as ambiguous, with how to name each.',
+        'A to that is the id of one aboard and the name of another, or the name of more than one aboard, is refused as ambiguous, with how to name each.',
       inputSchema: z.object({
         text: z.string().trim().min(1).max(280),
         to: z.string().trim().min(1).optional().describe('Name or avatar id of someone aboard, person or agent, to say it to privately'),

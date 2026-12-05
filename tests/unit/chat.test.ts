@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { ChatEntry, ServerMessage } from '@oilrig/shared';
+import { type ChatEntry, DisplayName, type ServerMessage } from '@oilrig/shared';
 import { type AgentError, AgentManager, agentId } from '../../apps/server/src/agents/manager.ts';
 import { EventLog } from '../../apps/server/src/api/events.ts';
 import { ApiService } from '../../apps/server/src/api/service.ts';
@@ -272,6 +272,49 @@ describe('the recipient of a private line', () => {
     expect(target.unread).toEqual({ messages: 1, private: 1 });
     expect(service.say('key', sender.id, 'For the person.', person.info.id)).toMatchObject({ to: { id: person.info.id } });
     expect(heard).toEqual(['For the person.']);
+    agents.stop();
+  });
+
+  it('is the one named, whose whole account name is shown; a name more than one aboard goes by is refused as ambiguous', async () => {
+    const world = await makeWorld();
+    const agents = await AgentManager.create(world);
+    const service = new ApiService(world, agents, new EventLog(world));
+    const listener = () => {
+      const heard: string[] = [];
+      const sendRaw = (json: string) => {
+        const m = JSON.parse(json) as { type: string; entry?: ChatEntry };
+        if (m.type === 'chat' && m.entry) heard.push(m.entry.text);
+        return true;
+      };
+      return { heard, conn: { send: () => undefined, sendRaw, close: () => undefined } };
+    };
+    // Two valid account names of 24 characters that differ only after twelve emoji.
+    const waves = '👋'.repeat(12);
+    const names = [`${waves}abcdefghijkl`, `${waves}mnopqrstuvwx`];
+    for (const n of names) expect(DisplayName.parse(n)).toBe(n);
+    const [one, two] = [listener(), listener()];
+    const first = world.join(one.conn, { userId: 'p000000000000011', name: names[0] });
+    const second = world.join(two.conn, { userId: 'p000000000000012', name: names[1] });
+    expect([first.info.name, second.info.name]).toEqual(names);
+    const sender = agents.spawn('key', 'Sender');
+    expect(service.say('key', sender.id, 'For the second.', names[1])).toMatchObject({ to: { id: second.info.id } });
+    expect(one.heard).toEqual([]);
+    expect(two.heard).toEqual(['For the second.']);
+
+    // A name longer than a display name may be is cut between characters, never inside one.
+    expect(agents.spawn('key', '👋'.repeat(30)).name).toBe('👋'.repeat(24));
+
+    // Two aboard under one name (the world itself does not refuse it): neither gets the line.
+    const twins = [world.addAgent('Twin', world.layout.spawn.position, 0), world.addAgent('twin', world.layout.spawn.position, 0)];
+    let err: AgentError | null = null;
+    try {
+      service.say('key', sender.id, 'Which of you?', 'Twin');
+    } catch (e) {
+      err = e as AgentError;
+    }
+    expect(err).toMatchObject({ code: 'ambiguous', status: 422 });
+    for (const t of twins) expect(err?.message).toContain(t.info.id);
+    expect(world.chatFor(twins.map((t) => t.info.id)).map((e) => e.text)).not.toContain('Which of you?');
     agents.stop();
   });
 });

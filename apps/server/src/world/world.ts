@@ -32,6 +32,7 @@ import {
   altitudeOf,
   atPad,
   buildStaticWorld,
+  clipName,
   displayKey,
   droneClearPath,
   dronePose,
@@ -137,7 +138,7 @@ export function colorFor(name: string) {
 const sanitize = (text: string) => text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
 
 /** The name an agent asked to be called `name` is shown under. */
-export const agentName = (name: string) => sanitize(name).slice(0, NET.nameMaxLength) || 'Agent';
+export const agentName = (name: string) => clipName(sanitize(name)) || 'Agent';
 
 /** Who may see a chat line: the two a private line is between, or everyone (undefined). */
 export function chatAudience(e: ChatEntry): readonly string[] | undefined {
@@ -414,7 +415,7 @@ export class World extends Emitter<WorldEvents> {
   /** Brings someone aboard, or back to where they were. The newest connection wins: an older
    * one for the same person is told why and closed. */
   join(conn: Connection, who: Identity, sparsePoses = false): Player {
-    const name = sanitize(who.name).slice(0, NET.nameMaxLength) || 'Guest';
+    const name = clipName(sanitize(who.name)) || 'Guest';
     const now = Date.now();
     let player = this.players.get(who.userId);
     const wasHere = !!player?.conn;
@@ -895,7 +896,7 @@ export class World extends Emitter<WorldEvents> {
   rename(userId: string, name: string) {
     const p = this.players.get(userId);
     if (!p || p.agent) return;
-    p.info.name = sanitize(name).slice(0, NET.nameMaxLength) || p.info.name;
+    p.info.name = clipName(sanitize(name)) || p.info.name;
     if (p.conn) this.broadcast({ type: 'player', player: p.info });
   }
 

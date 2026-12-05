@@ -196,12 +196,17 @@ export class AgentManager {
   }
 
   /** Whoever is aboard, person or agent, by id or by name (any case). A string that is one's id
-   * and another's name is refused, not guessed at: a private line must not reach the wrong one. */
+   * and another's name, or the name of more than one, is refused, not guessed at: a private line
+   * must not reach the wrong one. */
   aboard(idOrName: string): Player | undefined {
     const online = this.world.online();
     const byId = online.find((q) => q.info.id === idOrName);
     const name = idOrName.toLowerCase();
-    const byName = online.find((q) => q.info.name.toLowerCase() === name);
+    const named = online.filter((q) => q.info.name.toLowerCase() === name);
+    if (named.length > 1) {
+      throw new AgentError('ambiguous', `More than one aboard is called "${idOrName}": use an id instead, ${named.map((q) => q.info.id).join(' or ')}.`, 422);
+    }
+    const byName = named[0];
     if (byId && byName && byId !== byName) {
       throw new AgentError(
         'ambiguous',

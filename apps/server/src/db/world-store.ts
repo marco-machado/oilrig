@@ -67,6 +67,8 @@ export class SqlWorldStore implements WorldStore, KeyStore {
       if (!has.has(column)) db.exec(`ALTER TABLE chat ADD COLUMN ${column} ${type}`);
     }
     db.exec('CREATE INDEX IF NOT EXISTS chat_unread ON chat (to_id) WHERE unread = 1');
+    // markChatRead finds each line by id: without this it scanned every unread line, each time.
+    db.exec('CREATE INDEX IF NOT EXISTS chat_unread_id ON chat (id) WHERE unread = 1');
   }
 
   // ---------- chat ----------

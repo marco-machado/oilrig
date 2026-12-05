@@ -150,6 +150,21 @@ describe("an agent's inbox", () => {
     expect(reader.unread).toEqual({ messages: 0, private: 0 });
     agents.stop();
   });
+
+  it('gets back every private line that waited for it, more than the inbox otherwise keeps, oldest first', async () => {
+    const store = new MemoryWorldStore();
+    const sleeper = { id: agentId('key', 'Sleeper'), name: 'Sleeper' };
+    for (let n = 0; n < 250; n++) store.addChat(line(n, sleeper), true);
+    const world = await makeWorld({ store });
+    const agents = await AgentManager.create(world);
+    const a = agents.spawn('key', 'Sleeper');
+    expect(a.unread).toEqual({ messages: 250, private: 250 });
+    const ids = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => `line-${from + i}`);
+    expect(a.readMessages({ limit: 200 }).map((e) => e.id)).toEqual(ids(0, 200));
+    expect(a.readMessages({ limit: 200 }).map((e) => e.id)).toEqual(ids(200, 250));
+    expect(store.unreadChat(sleeper.id)).toEqual([]);
+    agents.stop();
+  });
 });
 
 describe("an agent's wait for events", () => {

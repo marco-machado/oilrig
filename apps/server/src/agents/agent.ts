@@ -171,8 +171,11 @@ export class Agent {
     this.sync();
     world.on('door', this.onDoor);
     world.on('car', this.onCar);
-    // Back under the same id (same key, same name): what was said to it privately while it was away.
-    for (const e of world.unreadChat(this.id)) this.hear(e);
+    // Back under the same id (same key, same name): what was said to it privately while it was
+    // away. All of it is unread private lines to this agent, which the inbox never drops, so they
+    // go straight in rather than through hear, whose look for something to drop finds nothing
+    // each time and made thousands of them take seconds.
+    for (const entry of world.unreadChat(this.id)) this.inbox.push({ entry, read: false });
   }
 
   get id() {

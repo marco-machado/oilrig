@@ -117,8 +117,13 @@ export class ApiService {
     return this.agents.perceive(a, (thing) => this.things.get(thing)?.actions(a, now));
   }
 
+  /** Which avatar a call acts on: `id` if given, else the key's most recent one aboard (none: undefined). */
+  avatarFor(keyId: string, id?: string): string | undefined {
+    return id ?? this.agents.find(keyId)?.id;
+  }
+
   /** The chat the avatar has not read, or null if the key has no such avatar aboard. */
-  unread(keyId: string, id?: string): { name: string; unread: Unread } | null {
+  unread(keyId: string, id: string): { name: string; unread: Unread } | null {
     const a = this.agents.find(keyId, id);
     return a ? { name: a.name, unread: a.unread } : null;
   }

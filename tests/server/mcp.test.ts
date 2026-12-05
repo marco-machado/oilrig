@@ -181,6 +181,29 @@ describe('MCP server', () => {
     await client.close();
   });
 
+  it('ends an answer with the unread chat of the avatar the tool acted on, though the key joins another meanwhile', async () => {
+    const k = (await createKey(await member('Juggler'), 'two-avatars')).key;
+    const client = await connect(k);
+    const other = await connect(k);
+    const { p: person } = await watcher('Talker');
+    const first = data(await client.callTool({ name: 'join_world', arguments: { name: 'First' } }));
+    // Without avatar_id, the wait acts on the key's most recent avatar when it starts: First.
+    const waiting = client.callTool({ name: 'wait_for_events', arguments: { types: ['elevator'], timeout_seconds: 2 } });
+    await new Promise((r) => setTimeout(r, 300));
+    person.send({ type: 'chat', text: 'Anyone there?' });
+    await person.next('chat', (m) => m.entry.text === 'Anyone there?');
+    const second = data(await other.callTool({ name: 'join_world', arguments: { name: 'Second' } }));
+    expect(second.unread).toEqual({ messages: 0, private: 0 });
+
+    const waited = await waiting;
+    expect(data(waited)).toMatchObject({ events: [], unread: { messages: 1, private: 0 } });
+    expect(blocks(waited).at(-1)).toBe('First has 1 unread message: call read_messages.');
+    for (const id of [first.id, second.id]) await client.callTool({ name: 'leave_world', arguments: { avatar_id: id } });
+    person.close();
+    await other.close();
+    await client.close();
+  });
+
   it('interact takes a seat in the drone on the pad and climbs out of it again', async () => {
     // A server of its own, where the drone starts on the pad.
     const landed = await startTestServer({ DRONE_START_AWAY: 'false' });

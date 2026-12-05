@@ -71,7 +71,8 @@ test('the in-game map stays over the world and returns focus to the menu', async
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(opener).toBeFocused();
-  expect(await enabled()).toBe(true);
+  // The dialog hides and hands focus back at once; its close event, which frees the controls, comes a task later.
+  await expect.poll(enabled).toBe(true);
   await page.keyboard.press('Enter');
   await expect(map.locator('h2')).toHaveText('Swim platform');
   await map.getByRole('button', { name: 'Close map' }).click();

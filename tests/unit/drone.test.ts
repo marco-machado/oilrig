@@ -500,6 +500,28 @@ describe('the drone in the shared world', () => {
     world.stop();
   });
 
+  it('a passenger never takes the pilot\'s seat, and an agent that leaves the world gives its seat back', async () => {
+    const world = await makeWorld({ drone: { startLanded: true } });
+    const near: Vec3 = [PAD[0] - 5, PAD[1], PAD[2] + 2];
+    expect(world.board(world.addAgent('Faraway', world.layout.spawn.position, 0), { pilot: false })).toMatchObject({ ok: false, code: 'too-far' });
+    const riders = ['One', 'Two', 'Three'].map((n) => world.addAgent(n, near, 0));
+    expect(riders.map((r) => world.board(r, { pilot: false }))).toEqual([1, 2, 3].map((seat) => ({ ok: true, seat })));
+    // Passengers alone do not fly it: it stays parked with the pilot's seat free, and nobody else gets in behind.
+    expect(world.drone.state.phase).toBe('landed');
+    expect(world.board(world.addAgent('Four', near, 0), { pilot: false })).toMatchObject({ ok: false, code: 'full' });
+    const a = connection();
+    const pa = world.join(a.conn, who('Pilot'));
+    pa.pose = { ...pa.pose, p: near, t: Date.now() };
+    world.handle(a.conn, pa, { type: 'board' });
+    expect(world.crew.pilot).toBe(pa.info.id);
+    expect(world.drone.state.phase).toBe('piloted');
+    // An agent sent away leaves its seat free, and the people aboard see it go.
+    world.removeAgent(riders[1]);
+    expect(world.crew.seats).toEqual([pa.info.id, riders[0].info.id, null, riders[2].info.id]);
+    expect(a.last('drone')?.crew).toEqual(world.crew.seats);
+    world.stop();
+  });
+
   it('if the pilot drops out under the deck, it flies out from under the platform, climbs and lands on the pad', async () => {
     const world = await makeWorld({ drone: { startLanded: true } });
     const a = connection();

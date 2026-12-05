@@ -1840,7 +1840,7 @@ export class DroneSeat {
       g.net.send({ type: 'board' });
       return;
     }
-    const seat = g.localCrew.board(LOCAL_ID);
+    const seat = g.localCrew.board(LOCAL_ID, { pilot: true });
     if (seat === 0) g.localDrone.takeControl(Date.now());
     this.set(g.localDrone.state, [...g.localCrew.seats], false);
   }

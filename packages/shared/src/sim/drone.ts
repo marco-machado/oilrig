@@ -325,11 +325,12 @@ export class DroneCrew {
     return this.seats.filter(Boolean).length;
   }
 
-  /** Takes the pilot's seat if it is free, else the first free passenger seat. */
-  board(id: string): number | null {
+  /** A pilot takes the pilot's seat if it is free, else the first free passenger seat; a
+   * passenger only ever takes a passenger seat. */
+  board(id: string, o: { pilot: boolean }): number | null {
     const have = this.seatOf(id);
     if (have !== null) return have;
-    const i = this.seats.indexOf(null);
+    const i = this.seats.indexOf(null, o.pilot ? 0 : 1);
     if (i < 0) return null;
     this.seats[i] = id;
     return i;

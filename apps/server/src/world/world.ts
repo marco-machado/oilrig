@@ -87,8 +87,14 @@ export interface WorldEvents {
   displaced: [Player];
 }
 
-export type DoorResult = { ok: true; changed: boolean } | { ok: false; code: 'unknown-door' | 'too-far' | 'held-open'; message: string };
-export type ChatResult = { ok: true; entry: ChatEntry } | { ok: false; code: 'rate-limited' | 'empty'; message: string };
+/** What a person or an agent was refused, and why, in words for them. */
+type Refusal<C extends string> = { ok: false; code: C; message: string };
+
+export type DoorResult = { ok: true; changed: boolean } | Refusal<'unknown-door' | 'too-far' | 'held-open'>;
+export type ChatResult = { ok: true; entry: ChatEntry } | Refusal<'rate-limited' | 'empty'>;
+export type BoardResult = { ok: true; seat: number } | Refusal<'not-here' | 'airborne' | 'too-far' | 'full'>;
+export type UnboardResult = { ok: true; position: Vec3 } | Refusal<'not-aboard' | 'airborne'>;
+export type ElevatorResult = { ok: true } | Refusal<'too-far'>;
 
 export interface WorldOptions {
   rapier: Rapier;
@@ -354,18 +360,24 @@ export class World extends Emitter<WorldEvents> {
       case 'respawn':
         if (this.crew.seatOf(current.info.id) === null) this.respawn(current, 'respawn');
         return current;
-      case 'board':
-        this.board(current, now);
+      case 'board': {
+        const r = this.board(current, { pilot: true }, now);
+        if (!r.ok) current.conn?.send({ type: 'error', code: 'cannot-board', message: r.message });
         return current;
-      case 'unboard':
-        this.unboard(current, m.p as Vec3, now);
+      }
+      case 'unboard': {
+        const r = this.unboard(current, m.p as Vec3, now);
+        if (!r.ok && r.code !== 'not-aboard') current.conn?.send({ type: 'error', code: 'cannot-unboard', message: r.message });
         return current;
+      }
       case 'drone':
         this.onDronePose(current, m, now);
         return current;
-      case 'elevator':
-        this.callElevator(current, m.stop, now);
+      case 'elevator': {
+        const r = this.callElevator(current, m.stop as 0 | 1, now);
+        if (!r.ok) current.conn?.send({ type: 'error', code: r.code, message: r.message });
         return current;
+      }
       case 'setenv':
         this.setEnv(current, m, now);
         return current;
@@ -596,6 +608,7 @@ export class World extends Emitter<WorldEvents> {
 
   removeAgent(p: Player) {
     if (!p.agent || !this.players.has(p.info.id)) return;
+    this.leaveDrone(p, Date.now());
     this.players.delete(p.info.id);
     this.broadcast({ type: 'leave', id: p.info.id });
     this.emit('leave', p.info);
@@ -638,34 +651,43 @@ export class World extends Emitter<WorldEvents> {
     return s.phase === 'piloted' && (this.droneLive?.grounded ?? true);
   }
 
-  private board(p: Player, now: number) {
+  /**
+   * Takes a seat in the drone, for someone within reach of it while it stands somewhere. A
+   * pilot takes the pilot's seat if it is free, and with it the controls; anyone else, or a
+   * pilot who finds that seat taken, takes the first free seat behind.
+   */
+  board(p: Player, o: { pilot: boolean }, now = Date.now()): BoardResult {
     const s = this.drone.state;
-    const fail = (message: string) => p.conn?.send({ type: 'error', code: 'cannot-board', message });
-    if (s.phase !== 'landed' && s.phase !== 'piloted') return fail('The drone is not here.');
-    if (!this.droneGrounded) return fail('The drone is in the air.');
+    if (s.phase !== 'landed' && s.phase !== 'piloted') return { ok: false, code: 'not-here', message: 'The drone is not here.' };
+    if (!this.droneGrounded) return { ok: false, code: 'airborne', message: 'The drone is in the air.' };
     const d = this.dronePose(now);
     const [x, y, z] = p.pose.p;
-    if (Math.hypot(x - d.position[0], z - d.position[2]) > 6 || Math.abs(y - d.position[1]) > 2.5) return fail('Too far from the drone.');
-    const seat = this.crew.board(p.info.id);
-    if (seat === null) return fail('The drone is full.');
+    if (Math.hypot(x - d.position[0], z - d.position[2]) > 6 || Math.abs(y - d.position[1]) > 2.5) return { ok: false, code: 'too-far', message: 'Too far from the drone.' };
+    const seat = this.crew.board(p.info.id, o);
+    if (seat === null) return { ok: false, code: 'full', message: 'The drone is full.' };
     if (seat === 0 && s.phase === 'landed') {
       this.drone.takeControl(now);
       this.droneLive = { p: s.from, v: [0, 0, 0], yaw: s.padYaw, pitch: 0, roll: 0, rotor: 0.4, grounded: true, t: now, reach: DRONE_REACH_CAP };
     }
     this.broadcast(this.droneMessage());
+    return { ok: true, seat };
   }
 
-  private unboard(p: Player, at: Vec3, now: number) {
-    if (this.crew.seatOf(p.info.id) === null) return;
-    const fail = (message: string) => p.conn?.send({ type: 'error', code: 'cannot-unboard', message });
-    if (!this.droneGrounded) return fail('Land first.');
+  /**
+   * Climbs out of the drone once it stands somewhere, at `at` if that is a spot beside it with
+   * a floor under it. Anywhere else, or with no spot given, they come out on the terrace.
+   */
+  unboard(p: Player, at: Vec3 | null, now = Date.now()): UnboardResult {
+    if (this.crew.seatOf(p.info.id) === null) return { ok: false, code: 'not-aboard', message: 'Not aboard the drone.' };
+    if (!this.droneGrounded) return { ok: false, code: 'airborne', message: 'Land first.' };
     const d = this.dronePose(now);
-    const near = Math.hypot(at[0] - d.position[0], at[2] - d.position[2]) < 8 && Math.abs(at[1] - d.position[1]) < 3;
+    const near = at !== null && Math.hypot(at[0] - d.position[0], at[2] - d.position[2]) < 8 && Math.abs(at[1] - d.position[1]) < 3;
     const spot = near && this.validator.standable(at) ? at : null;
     this.leaveDrone(p, now);
     const out = spot ?? this.layout.spawn.position;
     p.pose = { ...p.pose, p: out, t: now, speed: 0, grounded: true };
     if (!spot) p.conn?.send({ type: 'correct', seq: -1, p: out, reason: 'unboard' });
+    return { ok: true, position: out };
   }
 
   /** Frees the seat; a pilot leaving parks the drone where it stands, or sends it home if airborne. */
@@ -733,14 +755,13 @@ export class World extends Emitter<WorldEvents> {
     this.sw.setElevator(pose.y, open);
   }
 
-  private callElevator(p: Player, stop: number, now: number) {
+  /** Presses a button for `stop` (0: the boat landing, 1: the main deck), from inside the car or within reach of a call button. */
+  callElevator(p: Player, stop: 0 | 1, now = Date.now()): ElevatorResult {
     const pose = elevatorPose(this.elevator.state, now);
     const reach = inCar(pose.y, p.pose.p) || elevatorPanels().some((q) => Math.hypot(q.position[0] - p.pose.p[0], q.position[1] - (p.pose.p[1] + 1.2), q.position[2] - p.pose.p[2]) < 4);
-    if (!reach) {
-      p.conn?.send({ type: 'error', code: 'too-far', message: 'Too far from the elevator buttons.' });
-      return;
-    }
+    if (!reach) return { ok: false, code: 'too-far', message: 'Too far from the elevator buttons.' };
     this.elevator.call(stop, now);
+    return { ok: true };
   }
 
   // ---------- environment ----------

@@ -213,7 +213,14 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
     }
     const mode = flightMode(dpose, dpose.grounded, !!seat.flight?.spooling, !!seat.autopilot);
     drone.update(shownPose, dt, under, g.crew.some((c) => c !== null), mode);
-    seat.overlay.set(chase.on && player.seated && seat.mine !== null ? flightReadout(g, dpose, under, mode) : null);
+    // Keep free look unobstructed. Facing forward, the rear seats need a
+    // readout even when the panel projects inside the frame behind a seatback.
+    const seatIndex = player.seated ? seat.mine : null;
+    const aboard = seatIndex !== null;
+    const summary = aboard && !chase.on && Math.abs(seat.viewPitch()) < 0.45
+      && Math.cos(seat.viewYaw(dpose) - dpose.yaw) > 0.8
+      && (seatIndex >= 2 || !drone.cabin.displayFits(camera));
+    seat.overlay.set(aboard && (chase.on || summary) ? flightReadout(g, dpose, under, mode) : null, summary);
     prof.end('drone');
 
     prof.begin('net');
@@ -274,13 +281,13 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
         if (id && id !== g.selfId) seated.set(id, { position: seatPosition(shownPose, i, -DIMS.DRONE.seatedHips), yaw: shownPose.yaw, pitch: shownPose.pitch, roll: shownPose.roll });
       }
       avatars.update(g.now(), dt, seated);
-      const mySeat = player.seated ? seat.mine : null;
+      avatars.arrangeCrewLabels(seated, camera, aboard, chase.on);
       avatars.showSelf(
         g.selfColor,
-        !chase.on || !g.joined || dbg.camera || (mySeat === null && chase.close)
+        !chase.on || !g.joined || dbg.camera || (seatIndex === null && chase.close)
           ? null
-          : mySeat !== null
-            ? { seat: { position: seatPosition(shownPose, mySeat, -DIMS.DRONE.seatedHips), yaw: shownPose.yaw, pitch: shownPose.pitch, roll: shownPose.roll } }
+          : seatIndex !== null
+            ? { seat: { position: seatPosition(shownPose, seatIndex, -DIMS.DRONE.seatedHips), yaw: shownPose.yaw, pitch: shownPose.pitch, roll: shownPose.roll } }
             : selfWalk,
         dt,
       );

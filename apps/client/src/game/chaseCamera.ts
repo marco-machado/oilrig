@@ -1,10 +1,13 @@
 import type { PerspectiveCamera } from 'three/webgpu';
-import type { StaticWorld } from '@oilrig/shared';
+import { DIMS, type StaticWorld } from '@oilrig/shared';
 
 /** How far short of a wall the camera stops (m): more than the near plane sees past. */
 const MARGIN = 0.35;
 /** With the boom shorter than this (m) the camera is in or right behind the figure's head. */
 const CLOSE = 0.5;
+// The circle enclosing all four outer duct rims, at any viewing angle.
+const { armX, armZ, ductRadius } = DIMS.DRONE;
+const AIRFRAME_RADIUS = Math.hypot(armX, armZ) + ductRadius + 0.2;
 
 /**
  * The view from behind (V): the camera hangs on a boom behind what it follows (the player's
@@ -37,6 +40,12 @@ export class ChaseCamera {
    */
   place(camera: PerspectiveCamera, target: { x: number; y: number; z: number }, yaw: number, pitch: number, boom: number, dt: number, aboard: boolean) {
     const { R, world, info } = this.sw;
+    if (aboard) {
+      // Fit the tangent to the outer rim inside 90% of the horizontal field.
+      // Still shorten the boom for obstacles, just as on foot.
+      const tanX = camera.aspect * Math.tan(camera.fov * Math.PI / 360);
+      boom = Math.max(boom, AIRFRAME_RADIUS * Math.hypot(1, 1 / (0.9 * tanX)));
+    }
     const cp = Math.cos(pitch);
     const back = { x: Math.sin(yaw) * cp, y: -Math.sin(pitch), z: Math.cos(yaw) * cp };
     const hit = world.castRay(new R.Ray({ x: target.x, y: target.y, z: target.z }, back), boom + MARGIN, true, undefined, undefined, undefined, undefined, (c) => {

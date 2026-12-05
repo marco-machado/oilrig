@@ -23,6 +23,7 @@ import {
   MeshBasicNodeMaterial,
   MeshPhysicalNodeMaterial,
   MeshStandardNodeMaterial,
+  type PerspectiveCamera,
   PointLight,
   Quaternion,
   RepeatWrapping,
@@ -49,8 +50,11 @@ import {
   mix,
   mx_noise_float,
   normalize,
+  output,
   positionLocal,
   positionWorld,
+  rand,
+  screenCoordinate,
   select,
   sin,
   smoothstep,
@@ -59,6 +63,7 @@ import {
   uv,
   vec2,
   vec3,
+  vec4,
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
@@ -166,15 +171,18 @@ export function section(z: number): Section {
     const t = (u - uw - 0.1) / (1 - uw - 0.1);
     w = B.halfWidth * Math.pow(Math.max(0, 1 - Math.pow(t, 1.75)), 0.6);
   } else w = B.halfWidth;
-  // Side view: the tips sit at cabin mid-height; the roof is level over the cabin, the belly flat under it.
-  const tipY = lerp(1.36, 1.5, u);
+  // Round both halves of the nose into the low windshield sill. A higher tip
+  // puts the sill below the keel, wrapping the glass under the fuselage.
+  const tipY = lerp(1.36, 1.5, u) - (1.36 - GLASS.noseSill) * (1 - smooth01(u / 0.22));
   const tt = Math.max(0, (Math.abs(u - 0.5) - 0.13) / (0.5 - 0.13));
   const top = tipY + (B.roof - tipY) * Math.sqrt(Math.max(0, 1 - tt * tt));
-  const tb = Math.max(0, (Math.abs(u - 0.52) - 0.21) / (0.48 - 0.21));
-  const bottom = B.belly + (tipY - B.belly) * Math.pow(Math.min(1, tb), 2.2);
+  const noseT = Math.max(0, 1 - u / 0.31);
+  const tailT = Math.max(0, (u - 0.73) / 0.27);
+  const bottom = B.belly + (GLASS.noseSill - B.belly) * (1 - Math.sqrt(1 - noseT * noseT))
+    + (tipY - B.belly) * tailT ** 2.2;
   const yc = bottom + (top - bottom) * SHOULDER;
   const tip = smooth01((0.5 - w) / 0.42);
-  return { w: Math.max(w, 0.004), top, bottom, yc, tip };
+  return { w: u === 0 ? 0 : Math.max(w, 0.004), top, bottom, yc, tip };
 }
 
 /** Superellipse exponent at angle φ (−π/2 belly … π/2 roof) for a section. */
@@ -209,6 +217,7 @@ function halfWidthAt(y: number, z: number) {
 /** Height of the roof at (x, z). */
 function roofAt(x: number, z: number) {
   const s = section(z);
+  if (!s.w) return s.top;
   const n = exponentAt(s, Math.PI / 2);
   const t = Math.min(1, Math.abs(x) / s.w);
   return s.yc + (s.top - s.yc) * Math.pow(1 - Math.pow(t, n), 1 / n);
@@ -294,7 +303,9 @@ export function loft(): { body: BufferGeometry; glass: BufferGeometry } {
       const glass = inGlassZ && (seg === 1 || (seg === 2 && zc < GLASS.roofBar));
       const into = glass ? glassIdx : bodyIdx;
       // Outward winding: stations advance towards +z, φ runs counter-clockwise seen from the nose.
-      into.push(a, b, d, b, c, d);
+      // The first station is a single point. Share it across the entire fan.
+      if (i === 0) into.push(0, c, d);
+      else into.push(a, b, d, b, c, d);
     }
   }
   const make = (idx: number[]) => {
@@ -316,20 +327,13 @@ export function loft(): { body: BufferGeometry; glass: BufferGeometry } {
 }
 
 /** A hoop of tube following the shell at station z between two angles, standing `lift` proud of it. */
-export function hoop(z: number, phi0: number, phi1: number, radius: number, lift = 0.012, steps = 28): BufferGeometry[] {
+export function hoop(z: number, phi0: number, phi1: number, radius: number, lift = 0.012, steps = 28) {
   const s = section(z);
-  const out: BufferGeometry[] = [];
   const lifted = { ...s, w: s.w + lift, top: s.top + lift, bottom: s.bottom - lift };
-  const at = (phi: number): Vec3 => {
-    const [x, y] = shellPoint(lifted, phi);
-    return [x, y, z];
-  };
-  for (let k = 0; k < steps; k++) {
-    const a = at(lerp(phi0, phi1, k / steps));
-    const b = at(lerp(phi0, phi1, (k + 1) / steps));
-    out.push(tubeGeometry(a, b, radius, 8));
-  }
-  return out;
+  return piping(t => {
+    const [x, y] = shellPoint(lifted, lerp(phi0, phi1, t));
+    return new Vector3(x, y, z);
+  }, steps, radius);
 }
 
 /** The angle on the shell where the right side reaches height y (upper half). */
@@ -518,6 +522,7 @@ export function cabinFinishes() {
     clearcoat: 0.76, clearcoatRoughness: 0.22, iridescence: 0.10, iridescenceIOR: 1.32,
     side: DoubleSide,
   });
+  pearlHighlights(pearl);
   const pewter = new MeshPhysicalNodeMaterial({
     name: 'Satin champagne alloy', color: 0xc3b5a3, metalness: 0.79, roughness: 0.29, side: DoubleSide,
   });
@@ -787,8 +792,19 @@ function seatLevel(m: CabinFinishes, detailed: boolean, mounts: Matrix4[]) {
     }
   }
 
-  const foot = (profile: number[][]) => new LatheGeometry(profile.map(([r, y]) => new Vector2(r, y)), segments(48)).scale(1, 1, 1.22).translate(0, 0, 0.005);
-  const floor = DIMS.DRONE.body.floor - DIMS.DRONE.seats[0][1];
+  const floor = B.floor - D.seats[0][1];
+  const foot = (profile: number[][]) => {
+    const g = new LatheGeometry(profile.map(([r, y]) => new Vector2(r, y)), segments(48)).scale(1, 1, 1.22).translate(0, 0, 0.005);
+    // All four pedestals share this mesh. Roll the lower flange up at the
+    // outboard edges, leaving the central face embedded in the carpet.
+    const p = g.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const lift = 0.018 * smooth01((Math.abs(p.getX(i)) - 0.12) / 0.08);
+      p.setY(i, p.getY(i) + lift * (1 - smooth01((p.getY(i) - floor) / 0.09)));
+    }
+    g.computeVertexNormals();
+    return g;
+  };
   parts.add(m.graphite, foot([[0.01,floor+0.006], [0.207,floor+0.006], [0.212,floor+0.019], [0.203,floor+0.026]]));
   parts.add(m.pewter, foot([[0.205,floor+0.019], [0.207,floor+0.030], [0.200,floor+0.040]]));
   parts.add(m.pearl, foot([[0.202,floor+0.031], [0.182,floor+0.054], [0.155,-0.340], [0.152,-0.308],
@@ -959,7 +975,8 @@ function glazingTrim(parts: Fittings, overhead: Fittings, m: CabinFinishes) {
       const n = new Vector3(x / 1.22, (y - 1.44) / 0.82, 0).normalize();
       const foot = Math.max(0, 1 - Math.sin(u * Math.PI) / 0.24) ** 2;
       const p = new Vector3(x, y - foot * 0.19, station).addScaledVector(n, -0.039 + Math.cos(a) * 0.030 - inset);
-      p.x += Math.sign(x) * foot * 0.042;
+      // The return descends below the sill, where the shell curves inward.
+      if (foot > 0) p.x = Math.sign(x) * Math.min(Math.abs(p.x), halfWidthAt(p.y, station) - 0.012);
       return p;
     };
     // The side door frames stop at the solid roof's headliner.
@@ -1009,6 +1026,7 @@ function cabinInstruments(parts: Fittings, m: CabinFinishes) {
   const path = new CatmullRomCurve3(Array.from({ length: 49 }, (_, i) => band(blend(from, to, i / 48), 0.5, 0.0079)));
   const length = path.getLength();
   const heightAt = (lo: number, hi: number) => band(0, lo).distanceTo(band(0, hi));
+  const cols = 80, rows = 16;
   const lens = (inset: number, lo: number, hi: number, lift: number) => {
     const width = length - 2 * inset;
     const height = heightAt(lo, hi);
@@ -1018,7 +1036,7 @@ function cabinInstruments(parts: Fittings, m: CabinFinishes) {
       const edge = (radius - Math.sqrt(Math.max(0, radius * radius - dy * dy))) / width;
       return blend(edge, 1 - edge, u);
     };
-    const geometry = surface(80, 16, (u, v) => {
+    const geometry = surface(cols, rows, (u, v) => {
       const point = path.getPointAt((inset + width * roundedU(u, v)) / length);
       return band(Math.atan2(point.x, -point.z), blend(lo, hi, v), lift);
     });
@@ -1035,7 +1053,27 @@ function cabinInstruments(parts: Fittings, m: CabinFinishes) {
   const display = flightDisplay((length - 2 * inset) / heightAt(lo, hi));
   const screen = new Mesh(lens(inset, lo, hi, 0.0079), display.material);
   screen.name = 'Panoramic flight display';
-  return { screen, update: display.update };
+  // Project a few points along both curved edges, including their rounded
+  // ends. The display stays fixed in the cabin, so cache these in local space.
+  const edge: Vector3[] = [];
+  const positions = screen.geometry.getAttribute('position');
+  for (let i = 0; i <= cols; i += cols / 8) {
+    edge.push(new Vector3().fromBufferAttribute(positions, i), new Vector3().fromBufferAttribute(positions, rows * (cols + 1) + i));
+  }
+  const middle = (rows / 2) * (cols + 1);
+  edge.push(new Vector3().fromBufferAttribute(positions, middle), new Vector3().fromBufferAttribute(positions, middle + cols));
+  const projection = new Matrix4();
+  const point = new Vector3();
+  function fits(camera: PerspectiveCamera) {
+    camera.updateMatrixWorld();
+    projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(screen.matrixWorld);
+    for (const p of edge) {
+      point.copy(p).applyMatrix4(projection);
+      if (Math.abs(point.x) > 0.98 || Math.abs(point.y) > 0.98 || point.z > 1 || point.z < -1) return false;
+    }
+    return true;
+  }
+  return { screen, update: display.update, fits };
 }
 
 export function createPearlCabin() {
@@ -1049,7 +1087,7 @@ export function createPearlCabin() {
   group.name = 'Pearl cabin';
   const canopy = overhead.build('Overhead lining');
   group.add(parts.build('Cabin surround'), canopy, cabinSeats(materials), instruments.screen);
-  return { group, canopy, update: instruments.update };
+  return { group, canopy, update: instruments.update, displayFits: instruments.fits };
 }
 
 // ================================================================ exterior
@@ -1104,14 +1142,22 @@ function segDist(z: any, y: any, seg: { z?: number; y?: number; from: number; to
   return vec2(z.sub(seg.z!), over).length();
 }
 
+/** Give the pearl a longer highlight roll-off before bloom. Each channel
+ * retains a gradient even in direct sunset light. Leave shadows unchanged. */
+function pearlHighlights(m: MeshPhysicalNodeMaterial) {
+  const brightness = output.rgb.mul(U.exposure).div(0.38);
+  m.outputNode = vec4(output.rgb.mul(brightness.max(1).pow(-0.68)), output.a);
+}
+
 /**
  * Pearl-white paint with a clearcoat; on the fuselage it also carries the graphite belly, the
  * rig-yellow stripe, the door seams, the rubber seal round the glass, the wordmark, and a
  * cabin liner on its inside faces.
  */
 function paintMaterial(fuselage: boolean) {
-  const m = new MeshPhysicalNodeMaterial({ roughness: 0.24, metalness: 0.04, clearcoat: 1, clearcoatRoughness: 0.08, side: DoubleSide });
-  const pearl = color(0xf1f2ee);
+  const m = new MeshPhysicalNodeMaterial({ roughness: 0.32, metalness: 0.04, clearcoat: 0.7, clearcoatRoughness: 0.2, side: DoubleSide });
+  const pearl = color(0xe0e3df);
+  pearlHighlights(m);
   if (!fuselage) {
     m.colorNode = pearl;
     return m;
@@ -1177,8 +1223,8 @@ function paintMaterial(fuselage: boolean) {
   const inside = mix(color(0x2f3236), color(0xb9b4ab), smoothstep(G.doorTop - 0.3, G.doorTop + 0.1, y));
   m.colorNode = select(frontFacing, outside, inside);
   const dull = max(band, max(belly.mul(0.55), seams));
-  m.roughnessNode = select(frontFacing, mix(float(0.22), float(0.62), dull), float(0.9));
-  m.clearcoatNode = select(frontFacing, float(1).sub(band), float(0));
+  m.roughnessNode = select(frontFacing, mix(float(0.30), float(0.62), dull), float(0.9));
+  m.clearcoatNode = select(frontFacing, float(0.7).mul(band.oneMinus()), float(0));
   m.metalnessNode = select(frontFacing, float(0.04), float(0));
   return m;
 }
@@ -1360,6 +1406,13 @@ export class Drone {
     const paint = paintMaterial(true);
     const ductPaint = paintMaterial(false);
     const carbon = carbonMaterial();
+    // The blades fade into the disc. Dither their shadow coverage at the
+    // same rate so it also fades on renderers with opaque shadow maps.
+    const bladeFinish = carbonMaterial();
+    bladeFinish.transparent = true;
+    bladeFinish.depthWrite = false;
+    bladeFinish.opacityNode = this.discOpacity.oneMinus();
+    bladeFinish.maskShadowNode = rand(screenCoordinate.xy).greaterThanEqual(this.discOpacity);
     const dark = new MeshStandardNodeMaterial({ color: 0x1b1e22, roughness: 0.5, metalness: 0.45 });
     const rubber = new MeshStandardNodeMaterial({ color: 0x0f1113, roughness: 0.92 });
     const trim = new MeshStandardNodeMaterial({ color: 0x9ea3a7, roughness: 0.28, metalness: 0.85 });
@@ -1376,11 +1429,11 @@ export class Drone {
     const frame: BufferGeometry[] = [];
     const sideTop = (z: number) => phiAtHeight(z, G.doorTop);
     const sill = (z: number) => phiAtHeight(z, G.sill);
-    frame.push(...hoop(G.aPillar, sill(G.aPillar), Math.PI - sill(G.aPillar), 0.034, 0.012, 40));
-    frame.push(...hoop(G.roofBar, sideTop(G.roofBar), Math.PI - sideTop(G.roofBar), 0.04, 0.012, 32));
+    frame.push(hoop(G.aPillar, sill(G.aPillar), Math.PI - sill(G.aPillar), 0.034, 0.012, 40));
+    frame.push(hoop(G.roofBar, sideTop(G.roofBar), Math.PI - sideTop(G.roofBar), 0.04, 0.012, 32));
     for (const z of [G.bPillar, G.cPillar]) {
-      frame.push(...hoop(z, sill(z), sideTop(z) + 0.04, 0.03, 0.01, 10));
-      frame.push(...hoop(z, Math.PI - sideTop(z) - 0.04, Math.PI - sill(z), 0.03, 0.01, 10));
+      frame.push(hoop(z, sill(z), sideTop(z) + 0.04, 0.03, 0.01, 10));
+      frame.push(hoop(z, Math.PI - sideTop(z) - 0.04, Math.PI - sill(z), 0.03, 0.01, 10));
     }
     this.body.add(new Mesh(mergeAll(frame), carbon));
 
@@ -1447,9 +1500,9 @@ export class Drone {
         }
         const spinner = new SphereGeometry(0.12, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2);
         spinner.scale(1, 0.8, 1);
-        blades.push(spinner);
-        const bladeMesh = new Mesh(mergeAll(blades), carbon);
-        bladeMesh.castShadow = true;
+        prop.add(new Mesh(spinner, carbon));
+        const bladeMesh = new Mesh(mergeAll(blades), bladeFinish);
+        bladeMesh.renderOrder = 15;
         prop.add(bladeMesh);
         const disc = new CircleGeometry(R - 0.09, 64);
         disc.rotateX(-Math.PI / 2);
@@ -1579,11 +1632,11 @@ export class Drone {
     // Rotors: blades blur into discs as they speed up.
     const rpm = Math.max(0, pose.rotor);
     this.angle += rpm * D.rotorHz * Math.PI * 2 * dt;
-    const blur = Math.min(1, Math.max(0, (rpm - 0.12) / 0.3));
+    const blur = smooth01((rpm - 0.12) / 0.3);
     this.discOpacity.value = blur;
     for (const p of this.props) {
       p.rotation.y = this.angle * p.userData.dir;
-      (p.userData.blades as Mesh).visible = blur < 0.97;
+      (p.userData.blades as Mesh).visible = blur < 1;
       (p.userData.disc as Mesh).visible = blur > 0;
     }
     if (this.cabin.group.visible) this.cabin.update(pose, ground, occupied, mode);
@@ -1715,7 +1768,7 @@ export class DroneSeat {
   mine: number | null = null;
   /** The drone as the last frame drew it. */
   last: ShownDrone | null = null;
-  /** The flight overlay this player sees in the view from behind. */
+  /** Flight readings for chase view and seats with a restricted view of the panel. */
   readonly overlay = new FlightOverlay();
 
   constructor(g: Game) {
@@ -2053,7 +2106,7 @@ export function flightReadout(g: Game, pose: ShownDrone, under: number | null, m
   };
 }
 
-/** Flight overlay for the drone's chase camera (styled by ui/screens.css). A camera switch hides it in the same frame. */
+/** Chase instruments and the compact in-cabin fallback for a clipped or obstructed panel. */
 export class FlightOverlay {
   /** The overlay's element, for the HUD to hold. */
   readonly root = el('div', { class: 'oh-flight' });
@@ -2074,10 +2127,15 @@ export class FlightOverlay {
 
   constructor() {
     this.root.hidden = true;
+    // Wrapped controls and autopilot status change the height independently
+    // of the viewport. Reserve just that much space for the chat above them.
+    new ResizeObserver(([entry]) => {
+      this.root.parentElement?.style.setProperty('--flight-height', `${entry.contentRect.height}px`);
+    }).observe(this.root);
   }
 
   /** The readout to show, or null to hide the overlay. Runs every frame. */
-  set(f: FlightReadout | null) {
+  set(f: FlightReadout | null, summary = false) {
     if (!f) {
       if (!this.root.hidden) this.root.hidden = true;
       return;
@@ -2116,6 +2174,7 @@ export class FlightOverlay {
       this.built = { values, hint, mode: '', ap, apStage, apDistance, horizon, state, rotorBar, attitude: '', rotor: -1, flightState: '' };
     }
     if (this.root.hidden) this.root.hidden = false;
+    this.root.classList.toggle('oh-flight--summary', summary);
     const b = this.built;
     const [alt, agl, spd, vs, hdg] = b.values;
     setText(alt, String(Math.round(f.altitude)));

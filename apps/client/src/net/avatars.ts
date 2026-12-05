@@ -1,4 +1,4 @@
-import { Group } from 'three/webgpu';
+import { Group, type PerspectiveCamera, Vector3 } from 'three/webgpu';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { InterpolationBuffer, NET, type PlayerInfo, type PlayerPose, type StairFlight, type Vec3 } from '@oilrig/shared';
 import { Gait } from '../player/gait.ts';
@@ -12,6 +12,8 @@ interface Avatar extends Figure {
   buffer: InterpolationBuffer;
   gait: Gait;
   label: CSS2DObject;
+  projected: Vector3;
+  tagWidth: number;
   tag: HTMLElement;
   bubble: HTMLElement;
   bubbleUntil: number;
@@ -59,6 +61,8 @@ function stride(a: Figure, s: { p: Vec3; yaw: number; pitch: number }, gait: Gai
 export class Avatars {
   readonly group = new Group();
   private readonly avatars = new Map<string, Avatar>();
+  private readonly crew: Avatar[] = [];
+  private crewLabel?: CSS2DObject;
   /** This browser's own player, drawn only for the view from behind. */
   private self: (Figure & { color: string }) | null = null;
   private preparedBody?: Figure;
@@ -125,6 +129,8 @@ export class Avatars {
       buffer: new InterpolationBuffer(),
       gait: new Gait(this.stairs),
       label,
+      projected: new Vector3(),
+      tagWidth: 0,
       tag: tagEl,
       bubble,
       bubbleUntil: 0,
@@ -137,6 +143,7 @@ export class Avatars {
     if (!a) return;
     a.info = { ...a.info, name };
     a.tag.firstChild!.textContent = name;
+    a.tagWidth = 0;
   }
 
   remove(id: string) {
@@ -150,6 +157,7 @@ export class Avatars {
 
   clear() {
     for (const id of [...this.avatars.keys()]) this.remove(id);
+    if (this.crewLabel) this.crewLabel.visible = false;
   }
 
   snapshot(t: number, poses: PlayerPose[]) {
@@ -179,6 +187,7 @@ export class Avatars {
     const now = performance.now();
     for (const [id, a] of this.avatars) {
       const seat = seated?.get(id);
+      a.label.visible = true;
       if (seat) {
         a.gait.reset();
         sit(a, seat);
@@ -204,6 +213,53 @@ export class Avatars {
       }
       expireBubble(a, now);
     }
+  }
+
+  /** Collapse overlapping seat tags into one count. Speech stays attached to its speaker. */
+  arrangeCrewLabels(seated: Map<string, SeatedPose>, camera: PerspectiveCamera, aboard: boolean, chase: boolean) {
+    if (this.crewLabel) this.crewLabel.visible = false;
+    const crew = this.crew;
+    crew.length = 0;
+    for (const id of seated.keys()) {
+      const a = this.avatars.get(id);
+      if (!a) continue;
+      if (aboard && chase) a.label.visible = !a.bubble.hidden;
+      else crew.push(a);
+    }
+    if (crew.length < 2) return;
+    camera.updateMatrixWorld();
+    let overlap = false;
+    for (const a of crew) {
+      const p = a.label.getWorldPosition(a.projected).project(camera);
+      if (p.z > 1 || p.z < -1) continue;
+      // Cache the measured width once CSS2D has mounted the label.
+      if (!a.tagWidth && a.tag.isConnected && a.label.element.style.display !== 'none') a.tagWidth = a.tag.offsetWidth;
+      for (const b of crew) {
+        if (b === a) break;
+        const q = b.projected;
+        if (q.z > 1 || q.z < -1) continue;
+        const width = (a.tagWidth || 80) + (b.tagWidth || 80) + 12;
+        if (Math.abs(p.x - q.x) * innerWidth < width && Math.abs(p.y - q.y) * innerHeight < 56) overlap = true;
+      }
+    }
+    if (!overlap) return;
+    for (const a of crew) a.label.visible = !a.bubble.hidden;
+    if (aboard || crew.some(a => !a.bubble.hidden)) return;
+    if (!this.crewLabel) {
+      const tag = document.createElement('div');
+      tag.className = 'tag';
+      this.crewLabel = new CSS2DObject(tag);
+      this.crewLabel.center.set(0.5, 1);
+      this.group.add(this.crewLabel);
+    }
+    const label = this.crewLabel;
+    const text = `${crew.length} aboard`;
+    if (label.element.textContent !== text) label.element.textContent = text;
+    label.position.set(0, 0, 0);
+    for (const a of crew) label.position.add(a.root.position);
+    label.position.divideScalar(crew.length);
+    label.position.y += 3.2;
+    label.visible = true;
   }
 
   /**

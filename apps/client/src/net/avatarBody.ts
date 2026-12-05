@@ -114,7 +114,9 @@ function seatedClip(scene: Group, idle: AnimationClip) {
   const mesh = scene.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh;
   const bone = (name: string) => mesh.skeleton.getBoneByName('mixamorig' + name)!;
   for (const side of ['Left', 'Right']) {
-    const thigh = side === 'Left' ? 1.655 : 1.61;
+    // Lift the knees slightly over the curved footwell. The matching bend
+    // at the knee keeps the shins vertical and the soles level.
+    const thigh = side === 'Left' ? 1.705 : 1.66;
     bend(bone(side + 'UpLeg'), -thigh);
     bend(bone(side + 'Leg'), thigh);
     bend(bone(side + 'Arm'), -0.27);

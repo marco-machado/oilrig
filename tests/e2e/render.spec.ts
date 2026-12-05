@@ -282,7 +282,37 @@ test('boarding powers the pearl cabin instruments and flying updates the panel',
   await expect.poll(seatedEye).toEqual([x, Number((y + DIMS.DRONE.seatedEye).toFixed(4)), z]);
   await page.screenshot({ path: testInfo.outputPath('pilot.png') });
 
+  // The physical panel clips in portrait. The fallback and chase HUD must
+  // both keep every reading on screen, including the rightmost heading.
+  const readingsFit = () => overlay.locator('.oh-gauge__value').evaluateAll(values =>
+    values.length === 5 && values.every(value => {
+      const rect = value.getBoundingClientRect();
+      return rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+    }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(overlay).toHaveClass(/oh-flight--summary/);
+  await expect.poll(readingsFit).toBe(true);
+  await expect(overlay.locator('.oh-flight__hint')).toBeHidden();
   await page.keyboard.press('KeyV');
+  await expect(overlay).not.toHaveClass(/oh-flight--summary/);
+  await expect.poll(readingsFit).toBe(true);
+  await expect.poll(() => page.evaluate(({ armX, armZ, ductY, ductRadius }) => {
+    const { camera, drone } = (window as any).__oilrig;
+    let edge = 0;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const rim = camera.position.clone().set(sx * (armX + ductRadius + 0.14), ductY, sz * armZ);
+      edge = Math.max(edge, Math.abs(drone.group.localToWorld(rim).project(camera).x));
+    }
+    return edge;
+  }, DIMS.DRONE)).toBeLessThan(1);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect.poll(readingsFit).toBe(true);
+  await expect.poll(() => page.evaluate(() => {
+    const { camera, drone } = (window as any).__oilrig;
+    const skid = drone.group.localToWorld(camera.position.clone().set(1.1, 0, 1.95)).project(camera);
+    return document.querySelector('.oh-gauges')!.getBoundingClientRect().top - (1 - skid.y) * innerHeight / 2;
+  })).toBeGreaterThan(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
   await expect(overlay).toBeVisible();
   await expect(overlay.locator('.oh-horizon__state')).toHaveText('PARKED');
   await expect(overlay.locator('.oh-flight__hint')).toBeVisible();

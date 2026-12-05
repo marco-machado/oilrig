@@ -250,6 +250,10 @@
   gap: 8px;
 }
 
+.oh-chat:has(~ .oh-flight:not([hidden])) {
+  bottom: calc(var(--flight-height, 0px) + 30px);
+}
+
 .oh-chat__log {
   display: flex;
   flex-direction: column;
@@ -469,6 +473,8 @@
   left: 50%;
   bottom: 20px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: max-content;
   justify-items: center;
   gap: 10px;
   max-width: calc(100vw - 32px);
@@ -671,6 +677,7 @@
   align-items: center;
   gap: 6px 16px;
   min-height: 36px;
+  max-width: 100%;
   padding: 7px 16px;
   border-radius: 999px;
   font-size: 12.5px;
@@ -692,6 +699,153 @@
 .oh-flight__seat {
   color: var(--oh-ink);
   font-weight: 600;
+}
+
+/* In the cabin, supplement the physical panel without repeating the controls. */
+.oh-flight--summary :is(.oh-gauge--horizon, .oh-flight__hint) {
+  display: none;
+}
+
+.oh-flight--summary .oh-gauges {
+  background: var(--oh-glass-strong);
+  padding: 9px 4px;
+}
+
+.oh-flight--summary .oh-gauge {
+  padding: 0 9px;
+  min-width: 80px;
+  gap: 4px;
+}
+
+.oh-flight--summary .oh-gauge__value {
+  font-size: 16px;
+}
+
+.oh-flight--summary .oh-gauge:nth-child(2) {
+  border: 0;
+}
+
+@media (min-width: 761px) {
+  /* Keep the centre of the physical panel clear at narrow fields of view. */
+  .oh-flight--summary {
+    left: 16px;
+    transform: none;
+    animation-name: oh-rise;
+  }
+
+  .oh-flight--summary .oh-gauge {
+    min-width: 60px;
+    padding: 0 5px;
+  }
+
+  .oh-flight--summary .oh-gauge__value {
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 760px), (max-height: 540px) {
+  .oh-flight {
+    bottom: 10px;
+    gap: 6px;
+    max-width: calc(100vw - 20px);
+  }
+
+  .oh-gauges {
+    padding: 8px 4px;
+    background: var(--oh-glass-strong);
+  }
+
+  .oh-gauge {
+    min-width: 76px;
+    padding: 0 8px;
+    gap: 5px;
+  }
+
+  .oh-gauge__value {
+    font-size: 16px;
+  }
+
+  .oh-horizon {
+    width: 38px;
+    height: 38px;
+  }
+
+  .oh-flight__hint {
+    border-radius: 14px;
+    gap: 4px 12px;
+    font-size: 12px;
+    padding: 6px 8px;
+  }
+}
+
+@media (max-width: 600px) {
+  .oh-flight {
+    width: calc(100vw - 20px);
+  }
+
+  .oh-gauges {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    align-items: center;
+    row-gap: 12px;
+  }
+
+  .oh-gauge:nth-child(4) {
+    border: 0;
+  }
+
+  .oh-horizon__side {
+    min-width: 0;
+  }
+
+  .oh-rotor__track {
+    width: 25px;
+  }
+
+  .oh-flight--summary .oh-gauges {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .oh-flight--summary .oh-gauge {
+    padding: 0 2px;
+    min-width: 0;
+  }
+
+  .oh-flight--summary .oh-gauge__value {
+    font-size: clamp(12px, 3.6vw, 16px);
+  }
+
+  .oh-flight--summary .oh-gauge__unit {
+    font-size: 9px;
+    margin-left: 2px;
+  }
+}
+
+@media (max-width: 360px) {
+  .oh-gauge--horizon {
+    padding: 0;
+    gap: 3px;
+  }
+
+  .oh-rotor__label {
+    display: none;
+  }
+}
+
+@media (max-height: 640px) {
+  .oh-flight__hint > span:not(.oh-flight__seat) {
+    display: none;
+  }
+
+  .oh-flight__hint {
+    min-height: 0;
+    padding: 3px 10px;
+  }
+
+  .oh-flight:has(.oh-autopilot:not([hidden])) .oh-flight__hint {
+    display: none;
+  }
 }
 
 /* Autopilot: a status pill above the instruments while the drone flies itself home. */

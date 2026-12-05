@@ -26,8 +26,18 @@ test('compares cabins in place and exercises the real drone without a game sessi
   expect(await poseAndLens()).toEqual(before);
   await page.getByRole('button', { name: 'Run rotors' }).click();
   await page.waitForFunction(() => (window as any).__droneReview.pose.rotor > 0.44);
+  const rotors = () => page.evaluate(() => {
+    const { drone } = (window as any).__droneReview;
+    return drone.airframe.children.filter((o: any) => o.userData.blades).map((o: any) => ({
+      blades: o.userData.blades.visible,
+      disc: o.userData.disc.visible,
+      spinner: o.children.some((m: any) => m.geometry.type === 'SphereGeometry' && m.visible && m.castShadow),
+    }));
+  });
+  expect(await rotors()).toEqual(Array(4).fill({ blades: false, disc: true, spinner: true }));
   await page.getByRole('button', { name: 'Stop rotors' }).click();
   await page.waitForFunction(() => (window as any).__droneReview.pose.rotor === 0);
+  expect(await rotors()).toEqual(Array(4).fill({ blades: true, disc: false, spinner: true }));
   await page.getByRole('button', { name: 'Cutaway' }).click();
   expect(await page.evaluate(() => {
     const { clipped, pearl } = (window as any).__droneReview;
@@ -52,6 +62,47 @@ test('compares cabins in place and exercises the real drone without a game sessi
   await expect(page.getByLabel('Review environment')).toHaveValue('studio');
   expect(errors).toEqual([]);
   expect(gameRequests).toEqual([]);
+});
+
+test('the glazing meets the nose and the interior fittings stay inside the shell', async ({ page }) => {
+  await page.goto('/drone.html?inspect&environment=studio');
+  await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
+  const fit = await page.evaluate(async ({ body }) => {
+    const source = '/src/world/drone.ts';
+    const { section, droneCabinEnvelope: hull } = await import(source);
+    const { pearl, drone } = (window as any).__droneReview;
+    let clearance = Infinity;
+    for (let z = body.nose + 0.001; z < hull.glass.aPillar; z += 0.005) {
+      clearance = Math.min(clearance, hull.sillAt(z) - section(z).bottom);
+    }
+    let inset = Infinity;
+    const p = pearl.canopy.getObjectByName('Pearl ceramic lacquer').geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i), z = p.getZ(i);
+      if (y < hull.sillAt(z)) inset = Math.min(inset, hull.halfWidthAt(y, z) - Math.abs(p.getX(i)));
+    }
+    const baseInsets = [];
+    for (const level of pearl.group.getObjectByName('Four moulded passenger seats').levels) {
+      const bases = level.object.getObjectByName('Graphite window seals');
+      const points = bases.geometry.attributes.position;
+      const matrix = drone.group.matrix.clone(), vertex = drone.group.position.clone();
+      let min = Infinity;
+      for (let seat = 0; seat < bases.count; seat++) {
+        bases.getMatrixAt(seat, matrix);
+        for (let i = 0; i < points.count; i++) {
+          const { x, y, z } = vertex.fromBufferAttribute(points, i).applyMatrix4(matrix);
+          min = Math.min(min, hull.halfWidthAt(y, z) - Math.abs(x));
+        }
+      }
+      baseInsets.push(min);
+    }
+    return { tip: section(body.nose).bottom, sill: hull.sillAt(body.nose), clearance, inset, baseInsets };
+  }, DIMS.DRONE);
+  expect(fit.tip).toBeCloseTo(fit.sill, 6);
+  expect(fit.clearance).toBeGreaterThan(0);
+  expect(fit.inset).toBeGreaterThan(0.005);
+  expect(fit.baseInsets).toHaveLength(2);
+  for (const inset of fit.baseInsets) expect(inset).toBeGreaterThan(0);
 });
 
 test('frames every duct on a portrait screen and restores the camera after orbiting', async ({ page }) => {
@@ -88,7 +139,7 @@ test('frames every duct on a portrait screen and restores the camera after orbit
 });
 
 test('fits the flight graphics to the physical dimensions of the central insert', async ({ page }) => {
-  await page.goto('/drone.html?inspect&environment=studio&view=cabin');
+  await page.goto('/drone.html?inspect&environment=studio&view=pilot');
   await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
   const panel = await page.evaluate(() => {
     const { camera, pearl } = (window as any).__droneReview;
@@ -106,13 +157,23 @@ test('fits the flight graphics to the physical dimensions of the central insert'
     screen.material.emissiveNode.traverse((node: any) => {
       if (node.isTextureNode) textureAspect = node.value.image.width / node.value.image.height;
     });
-    return { arc: length(midRow), faceAspect: length(midRow) / length(midColumn), textureAspect };
+    const lens = camera.clone();
+    const fits = (aspect: number, fov: number) => {
+      lens.aspect = aspect;
+      lens.fov = fov;
+      lens.updateProjectionMatrix();
+      return pearl.displayFits(lens);
+    };
+    return {
+      arc: length(midRow), height: length(midColumn), textureAspect,
+      wide: fits(16 / 9, 55), tight: fits(4 / 3, 55), tablet: fits(4 / 3, 72), portrait: fits(390 / 844, 72),
+    };
   });
-  expect(panel.arc).toBeGreaterThan(1.48);
-  expect(panel.arc).toBeLessThan(1.60);
-  expect(panel.faceAspect).toBeGreaterThan(8.8);
-  expect(panel.faceAspect).toBeLessThan(9.6);
-  expect(Math.abs(panel.faceAspect - panel.textureAspect)).toBeLessThan(0.025);
+  // The asymmetric insert ends just beyond the centreline to fit the pilot's 55° view.
+  expect(panel.arc).toBeCloseTo(1.22, 2);
+  expect(panel.height).toBeCloseTo(0.17, 2);
+  expect(Math.abs(panel.arc / panel.height - panel.textureAspect)).toBeLessThan(0.025);
+  expect(panel).toMatchObject({ wide: true, tight: false, tablet: true, portrait: false });
 });
 
 test('clears the pilot sightline and control space with all four seats pointing forward', async ({ page }) => {

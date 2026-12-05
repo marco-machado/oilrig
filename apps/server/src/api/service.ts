@@ -2,7 +2,7 @@ import { type ChatEntry, DIMS, type Vec3, elevatorPose } from '@oilrig/shared';
 import type { Agent, TaskResult } from '../agents/agent.ts';
 import { AgentError, type AgentManager, type AvatarStatus, type Unread, agentId } from '../agents/manager.ts';
 import { areaAt, timeReport, weatherReport } from '../agents/perception.ts';
-import type { World } from '../world/world.ts';
+import { type World, agentName } from '../world/world.ts';
 import { type EventLog, type LoggedEvent, type WorldEventType, visibleTo } from './events.ts';
 import { type InteractAction, type Interactable, type Outcome, type Waiting, interactables } from './interactables.ts';
 import type { Action } from './schemas.ts';
@@ -85,15 +85,17 @@ export class ApiService {
 
   /** Joins with a new avatar, or returns the key's avatar of the same name if it is already aboard. */
   async join(keyId: string, name: string, place?: string): Promise<{ avatar: AvatarStatus; created: boolean }> {
-    const id = agentId(keyId, name);
-    if (!this.agents.find(keyId, id) && (await this.nameTaken(name))) throw new AgentError('name-taken', `"${name.trim()}" is someone's name here. Pick another.`, 409);
+    // Judged as it will be shown: a name that differs only by what the world strips is the same name.
+    const shown = agentName(name);
+    const id = agentId(keyId, shown);
+    if (!this.agents.find(keyId, id) && (await this.nameTaken(shown))) throw new AgentError('name-taken', `"${shown}" is someone's name here. Pick another.`, 409);
     // Looked up again after the wait: a call for the same name may have brought it aboard meanwhile.
     const same = this.agents.find(keyId, id);
     if (same) {
       same.touch();
       return { avatar: this.agents.status(same), created: false };
     }
-    const a = this.agents.spawn(keyId, name, place);
+    const a = this.agents.spawn(keyId, shown, place);
     a.eventCursor = this.events.lastId;
     return { avatar: this.agents.status(a), created: true };
   }

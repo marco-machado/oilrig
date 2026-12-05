@@ -41,10 +41,10 @@ export interface AvatarStatus {
   body: Body;
 }
 
-/** An agent's player id: the same for the same key and name (any case), so that one that
- * leaves and joins again finds the private lines it has not read. */
+/** An agent's player id: the same for the same key and the name as it is shown (any case), so
+ * that one that leaves and joins again finds the private lines it has not read. */
 export function agentId(keyId: string, name: string) {
-  return createHash('sha256').update(`${keyId}\n${name.trim().toLowerCase()}`).digest('hex').slice(0, 12);
+  return createHash('sha256').update(`${keyId}\n${agentName(name).toLowerCase()}`).digest('hex').slice(0, 12);
 }
 
 /** Runs every AI agent: spawning, the fixed-rate simulation loop, idle clean-up. */

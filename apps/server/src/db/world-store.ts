@@ -3,7 +3,7 @@ import type { ApiKeyRow, KeyStore } from '../api/keys.ts';
 import type { WorldStore } from '../world/store.ts';
 import type { Database } from './database.ts';
 
-/** How many chat lines are kept (the world replays the last 50), besides the unread ones. */
+/** How many chat lines are kept (the world replays the last 50 each viewer may see), besides the unread ones. */
 const CHAT_KEEP = 1000;
 
 /** Columns the chat table gained after it was first made: an older database gets them when it is opened. */
@@ -84,8 +84,18 @@ export class SqlWorldStore implements WorldStore, KeyStore {
     if (++this.chatWrites % 100 === 0) this.db.run('DELETE FROM chat WHERE seq <= (SELECT MAX(seq) FROM chat) - ? AND unread = 0', CHAT_KEEP);
   }
 
-  recentChat(limit: number): ChatEntry[] {
-    return this.db.all<ChatRow>(`${CHAT_SELECT} ORDER BY seq DESC LIMIT ?`, limit).reverse().map(chatEntry);
+  recentChat(limit: number, viewers: readonly string[]): ChatEntry[] {
+    // The rule of chatAudience and inAudience, in SQL, so the limit counts only lines the viewers may see.
+    const ids = JSON.stringify(viewers);
+    return this.db
+      .all<ChatRow>(
+        `${CHAT_SELECT} WHERE to_id IS NULL OR player_id IN (SELECT value FROM json_each(?)) OR to_id IN (SELECT value FROM json_each(?)) ORDER BY seq DESC LIMIT ?`,
+        ids,
+        ids,
+        limit,
+      )
+      .reverse()
+      .map(chatEntry);
   }
 
   unreadChat(playerId: string): ChatEntry[] {

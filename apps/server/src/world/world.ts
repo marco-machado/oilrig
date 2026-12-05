@@ -170,7 +170,6 @@ export class World extends Emitter<WorldEvents> {
   private readonly sparseClients = new WeakMap<Connection, { needsBaseline: boolean }>();
   private readonly doors = new Map<string, boolean>();
   private readonly autoDoors: AutoDoors;
-  private readonly chat: ChatEntry[];
   private readonly opts: WorldOptions;
   private timers: Array<ReturnType<typeof setInterval>> = [];
   /** The configured clock, which a saved clock only replaces if it was set from the same one. */
@@ -196,7 +195,6 @@ export class World extends Emitter<WorldEvents> {
     this.validator = new MovementValidator(sw);
     for (const d of this.layout.doors) this.doors.set(d.id, false);
     this.autoDoors = new AutoDoors(this.layout.doors);
-    this.chat = opts.store.recentChat(NET.chatHistory);
     this.lastWeather = this.currentWeather();
     this.drone = new DroneScheduler({ ...DRONE_DEFAULTS, ...opts.drone }, Date.now(), {
       padOccupied: () => padOccupied(this.online().filter((p) => this.crew.seatOf(p.info.id) === null).map((p) => p.pose.p)),
@@ -547,8 +545,6 @@ export class World extends Emitter<WorldEvents> {
     p.chatTimes.push(now);
     const entry: ChatEntry = { id: crypto.randomUUID(), from: p.info.id, name: p.info.name, text, t: now };
     if (target) entry.to = { id: target.info.id, name: target.info.name };
-    this.chat.push(entry);
-    while (this.chat.length > NET.chatHistory) this.chat.shift();
     // An agent's private lines wait in the store until it reads them, also across its leaving
     // and a restart; people get theirs on the socket and in the history when they come back.
     this.opts.store.addChat(entry, target?.agent ?? false);
@@ -561,7 +557,7 @@ export class World extends Emitter<WorldEvents> {
 
   /** The recent chat that any of `viewers` (player ids) may see: every line for everyone, and the private lines they sent or got. */
   chatFor(viewers: readonly string[]): ChatEntry[] {
-    return this.chat.filter((e) => inAudience(chatAudience(e), viewers));
+    return this.opts.store.recentChat(NET.chatHistory, viewers);
   }
 
   /** The private lines to `id` still unread: an agent's, kept while it is away. */

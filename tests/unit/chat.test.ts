@@ -3,12 +3,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { ChatEntry } from '@oilrig/shared';
+import type { ChatEntry, ServerMessage } from '@oilrig/shared';
 import { type AgentError, AgentManager, agentId } from '../../apps/server/src/agents/manager.ts';
 import { EventLog } from '../../apps/server/src/api/events.ts';
 import { ApiService } from '../../apps/server/src/api/service.ts';
 import { Database } from '../../apps/server/src/db/database.ts';
 import { SqlWorldStore } from '../../apps/server/src/db/world-store.ts';
+import { MemoryWorldStore } from '../../apps/server/src/world/store.ts';
+import type { World } from '../../apps/server/src/world/world.ts';
 import { makeWorld } from './helpers.ts';
 
 // What keeps an agent from missing a private line: the store keeps it until the agent reads
@@ -36,7 +38,7 @@ describe('the chat store', () => {
     // A private line to a person is stored read: they get it on the socket and in the history.
     store.addChat(line(1, { id: 'p000000000000002', name: 'Person' }), false);
     for (let n = 2; n < 1300; n++) store.addChat(line(n), false);
-    const kept = store.recentChat(5000).map((e) => e.id);
+    const kept = store.recentChat(5000, ['p000000000000002']).map((e) => e.id);
     expect(kept).not.toContain('line-1');
     expect(kept).not.toContain('line-2');
     expect(kept.at(-1)).toBe('line-1299');
@@ -66,9 +68,53 @@ describe('the chat store', () => {
     const db = new Database(dir);
     const store = new SqlWorldStore(db);
     store.addChat(line(1, AGENT), true);
-    expect(store.recentChat(10)).toEqual([{ id: 'old-1', from: 'p000000000000003', name: 'Old', text: 'Said long ago.', t: 5 }, line(1, AGENT)]);
+    expect(store.recentChat(10, [AGENT.id])).toEqual([{ id: 'old-1', from: 'p000000000000003', name: 'Old', text: 'Said long ago.', t: 5 }, line(1, AGENT)]);
     expect(store.unreadChat(AGENT.id)).toEqual([line(1, AGENT)]);
     db.close();
+  });
+
+  it('gives each viewer the latest lines they may see, the limit counted after the private lines of others are left out', () => {
+    const db = new Database(':memory:');
+    const store = new SqlWorldStore(db);
+    for (let n = 0; n < 3; n++) store.addChat(line(n), false);
+    for (let n = 3; n < 63; n++) store.addChat(line(n, AGENT), true);
+    const ids = (viewers: string[], limit = 50) => store.recentChat(limit, viewers).map((e) => e.id);
+    const lines = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => `line-${from + i}`);
+    expect(ids([])).toEqual(lines(0, 3));
+    expect(ids(['p000000000000002'])).toEqual(lines(0, 3));
+    expect(ids([AGENT.id])).toEqual(lines(13, 63));
+    // The sender sees what it sent; one viewer of several is enough; oldest first.
+    expect(ids(['p000000000000001'], 2)).toEqual(lines(61, 63));
+    expect(ids(['p000000000000002', AGENT.id], 62)).toEqual(lines(1, 63));
+    db.close();
+  });
+});
+
+describe('the chat history', () => {
+  it('a newcomer gets is not emptied by private lines between two others, also once the world is built again on the same store', async () => {
+    const store = new MemoryWorldStore();
+    const history = (world: World) => {
+      let chat: ChatEntry[] = [];
+      const conn = { send: (m: ServerMessage) => void (m.type === 'welcome' && (chat = m.chat)), sendRaw: () => true, close: () => undefined };
+      const p = world.join(conn, { userId: 'p000000000000003', name: 'Cid' });
+      world.disconnect(p, conn);
+      return chat.map((e) => e.text);
+    };
+    const world = await makeWorld({ store });
+    const ann = world.addAgent('Ann', world.layout.spawn.position, 0);
+    const bob = world.addAgent('Bob', world.layout.spawn.position, 0);
+    let now = Date.now();
+    const say = (text: string, to?: string) => {
+      now += 2500; // slower than the chat's rate limit
+      expect(world.say(ann, text, to, now).ok).toBe(true);
+    };
+    for (let i = 0; i < 3; i++) say(`public ${i}`);
+    for (let i = 0; i < 60; i++) say(`private ${i}`, bob.info.id);
+    const publicLines = ['public 0', 'public 1', 'public 2'];
+    expect(history(world)).toEqual(publicLines);
+    expect(world.chatFor([bob.info.id]).at(-1)?.text).toBe('private 59');
+
+    expect(history(await makeWorld({ store }))).toEqual(publicLines);
   });
 });
 

@@ -1,10 +1,13 @@
 import type { ChatEntry, ClockConfig, WeatherMode } from '@oilrig/shared';
+import { chatAudience, inAudience } from './world.ts';
 
 /** What the world keeps between restarts: the chat log, and what people changed. */
 export interface WorldStore {
   /** `unread`: a private line to an agent, kept until its read_messages hands it over. */
   addChat(e: ChatEntry, unread: boolean): void;
-  recentChat(limit: number): ChatEntry[];
+  /** The latest `limit` lines that any of `viewers` (player ids) may see, oldest first: every
+   * line for everyone, and the private lines they sent or got. */
+  recentChat(limit: number, viewers: readonly string[]): ChatEntry[];
   /** The private lines to `playerId` that are still unread, oldest first. */
   unreadChat(playerId: string): ChatEntry[];
   markChatRead(ids: readonly string[]): void;
@@ -29,8 +32,8 @@ export class MemoryWorldStore implements WorldStore {
     this.chat.push({ entry, unread });
   }
 
-  recentChat(limit: number) {
-    return this.chat.slice(-limit).map((c) => c.entry);
+  recentChat(limit: number, viewers: readonly string[]) {
+    return this.chat.map((c) => c.entry).filter((e) => inAudience(chatAudience(e), viewers)).slice(-limit);
   }
 
   unreadChat(playerId: string) {

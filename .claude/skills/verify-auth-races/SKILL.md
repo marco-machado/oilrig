@@ -38,8 +38,9 @@ Run it when the diff touches any of these (the coverage record):
 | `apps/server/src/db/world-store.ts`, the API key methods | Run for real. |
 | `apps/server/src/server.ts`, the `keys:` object passed to `authRoutes` | Copied into `makeEnv` in the script. Change both together. |
 | `MAX_FAILURES`, `LOCK_MS` in `accounts.ts` | Repeated in the script (they are not exported). |
+| The `nameAboard` hook of `Accounts` (set in `server.ts`) | Not exercised: the script builds `Accounts` without it, so nobody is ever aboard. It must stay synchronous, so that asking it adds no wait. |
 
-Last confirmed against the code at commit `3341f84`. If `git log 3341f84.. -- <those paths>`
+Last confirmed against the code at commit `7f35ed7`. If `git log 7f35ed7.. -- <those paths>`
 shows commits and nobody has moved this line, the check may describe older code: read the diff against the table before trusting a pass. Move
 the commit forward only after you have run the check and confirmed that the table and the
 scenarios still describe the code at the new commit.

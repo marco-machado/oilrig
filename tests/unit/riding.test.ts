@@ -160,6 +160,48 @@ describe('an agent in the drone', () => {
       agents.remove(a);
     }
   });
+
+  it('move_to drone ends beside the hull, parked or with someone at the controls on the pad, and boards from there', async () => {
+    /** Whether `p` stands within the cabin's footprint, the drone standing as it does now. */
+    const inCabin = (p: Vec3) => {
+      const d = world.dronePose();
+      const cabin = droneBodyBoxes(d.position, d.yaw)[0];
+      const dx = p[0] - cabin.center[0];
+      const dz = p[2] - cabin.center[2];
+      const c = Math.cos(d.yaw);
+      const s = Math.sin(d.yaw);
+      return Math.abs(dx * c - dz * s) < cabin.half[0] && Math.abs(dx * s + dz * c) < cabin.half[2];
+    };
+    const a = agents.spawn(KEY, 'Boarder', 'helipad');
+    let pilot: ReturnType<typeof person> | null = null;
+    try {
+      expect(world.drone.state.phase).toBe('landed');
+      expect((await act(a, { type: 'move_to', object: 'drone' })).status).toBe('arrived');
+      expect(inCabin(a.position)).toBe(false);
+      expect((await act(a, { type: 'interact', target: 'drone' })).status).toBe('boarded');
+      expect((await act(a, { type: 'interact', target: 'drone' })).status).toBe('left');
+
+      // Someone sits at the controls on the pad: the drone is no longer an obstacle on the
+      // navmesh, but it stands there all the same.
+      pilot = person('Holder');
+      pilot.p.pose = { ...pilot.p.pose, p: [PAD[0] - 5, PAD[1], PAD[2] + 2], t: Date.now() };
+      world.handle(pilot.conn, pilot.p, { type: 'board' });
+      expect(world.drone.state.phase).toBe('piloted');
+      expect(world.droneGrounded).toBe(true);
+      const moved = await act(a, { type: 'move_to', object: 'drone' });
+      expect(moved.status).toBe('arrived');
+      expect(inCabin(a.position)).toBe(false);
+      expect(flat(a.position, world.dronePose().position)).toBeLessThan(6);
+      const boarded = await act(a, { type: 'interact', target: 'drone' });
+      expect(boarded).toMatchObject({ status: 'boarded', avatar: { body: { kind: 'seated', seat: 1 } } });
+      await act(a, { type: 'interact', target: 'drone' });
+      world.handle(pilot.conn, pilot.p, { type: 'unboard', p: [PAD[0] - 5, PAD[1], PAD[2] + 2] });
+      expect(world.drone.state.phase).toBe('landed');
+    } finally {
+      if (pilot) world.disconnect(pilot.p, pilot.conn);
+      agents.remove(a);
+    }
+  });
 });
 
 describe('an agent in the elevator', () => {

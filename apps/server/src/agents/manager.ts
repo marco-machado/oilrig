@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { type Vec3, carPanel, elevatorPose, inCar } from '@oilrig/shared';
+import { DIMS, type Vec3, carPanel, elevatorPose, exitSpots, inCar } from '@oilrig/shared';
 import { type Player, type World, agentName, chatAudience, inAudience } from '../world/world.ts';
 import { AGENT_DT, Agent, type Body, type TaskResult, yawOfHeading } from './agent.ts';
 import { NavigationMesh, type RecastImpl } from './navmesh.ts';
@@ -273,7 +273,7 @@ export class AgentManager {
     if (target.object === 'drone') {
       if (this.world.drone.state.phase === 'away') throw new AgentError('not-here', 'The drone is away.', 409);
       if (!this.world.droneGrounded) throw new AgentError('airborne', 'The drone is in the air: wait for it to land (move_to "helipad" to meet it there).', 409);
-      return { point: this.beside(this.world.dronePose().position), label: DRONE_NAME };
+      return { point: this.besideDrone(a.position), label: DRONE_NAME };
     }
     if (target.object === 'lift-car') return this.intoCar(a);
     if (target.object) {
@@ -312,6 +312,20 @@ export class AgentManager {
   private besideObject(o: { points: readonly Vec3[] }): Vec3 {
     const p = o.points[0];
     return this.beside([p[0], p[1] - 0.5, p[2]]);
+  }
+
+  /** Where to stand to board the drone: of the spots beside its hull, the nearest to `from` on
+   * the navmesh. Taken from where the drone stands, not from its obstacle on the navmesh, which
+   * a drone with someone at the controls does not leave even on the ground. */
+  private besideDrone(from: Vec3): Vec3 {
+    const pose = this.world.dronePose();
+    let best: Vec3 | null = null;
+    for (const c of DIMS.DRONE.seats.flatMap((_, seat) => exitSpots(pose, seat))) {
+      const p = this.nav.snap(c, 0.6, 1.5);
+      if (!p || Math.hypot(p[0] - c[0], p[2] - c[2]) > 0.6) continue;
+      if (!best || Math.hypot(p[0] - from[0], p[2] - from[2]) < Math.hypot(best[0] - from[0], best[2] - from[2])) best = p;
+    }
+    return best ?? this.beside(pose.position);
   }
 
   /** Where to stand to be beside something whose floor is at `floor`: the closest walkable point within a couple of metres. */

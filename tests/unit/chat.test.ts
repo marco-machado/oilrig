@@ -211,6 +211,37 @@ describe("an agent's inbox", () => {
   });
 });
 
+describe("an agent's read_messages", () => {
+  it('hands nothing over when the store cannot mark the lines read: the next call returns the same lines', async () => {
+    // A store whose write fails once, as a full disk or a locked database would.
+    class FailingOnce extends MemoryWorldStore {
+      failures = 1;
+      override markChatRead(ids: readonly string[]) {
+        if (this.failures-- > 0) throw new Error('disk I/O error');
+        super.markChatRead(ids);
+      }
+    }
+    const store = new FailingOnce();
+    const world = await makeWorld({ store });
+    const agents = await AgentManager.create(world);
+    const reader = agents.spawn('key', 'Reader');
+    const teller = world.addAgent('Teller', world.layout.spawn.position, 0);
+    let now = Date.now();
+    for (const text of ['For you.', 'For all.']) {
+      now += 3000; // slower than the chat's rate limit
+      expect(world.say(teller, text, text === 'For you.' ? reader.id : undefined, now).ok).toBe(true);
+    }
+    expect(reader.unread).toEqual({ messages: 2, private: 1 });
+
+    expect(() => reader.readMessages()).toThrow('disk I/O error');
+    expect(reader.unread).toEqual({ messages: 2, private: 1 });
+    expect(reader.readMessages().map((e) => e.text)).toEqual(['For you.', 'For all.']);
+    expect(reader.unread).toEqual({ messages: 0, private: 0 });
+    expect(store.unreadChat(reader.id)).toEqual([]);
+    agents.stop();
+  });
+});
+
 describe("an agent's wait for events", () => {
   it('ends when a private line to it comes, whatever kinds of event it waits for; one it sends does not end it', async () => {
     const world = await makeWorld();

@@ -267,8 +267,9 @@ export class Agent {
     const since = opts.since;
     if (since !== undefined) return this.inbox.filter((h) => h.entry.t > since).slice(-limit).map((h) => h.entry);
     const handed = this.inbox.filter((h) => !h.read).slice(0, limit);
-    for (const h of handed) h.read = true;
+    // The store first: a write that fails marks nothing, and the next call hands the same lines over.
     this.world.markChatRead(handed.filter((h) => h.entry.to?.id === this.id).map((h) => h.entry.id));
+    for (const h of handed) h.read = true;
     return handed.map((h) => h.entry);
   }
 

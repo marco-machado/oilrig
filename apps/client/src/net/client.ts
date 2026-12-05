@@ -9,20 +9,24 @@ import {
 
 type Msg = ServerMessage;
 
+/** Why the server ended the connection for good: the account joined from elsewhere, is no
+ * longer signed in, or this page is from another version of the game. */
+export type Ending = 'replaced' | 'signed-out' | 'outdated';
+
 export interface NetHandlers {
   onWelcome(w: WelcomeMessage): void;
   onMessage(m: Msg): void;
   /** `unreachable`: the socket never opened, i.e. the server is down or not there. */
   onClose(reason: string, willRetry: boolean, unreachable: boolean): void;
-  /** The server ended the connection for good: the account joined from elsewhere, or is no longer signed in. */
-  onEnded(why: 'replaced' | 'signed-out', message: string): void;
+  /** The server ended the connection for good; `message` says why. */
+  onEnded(why: Ending, message: string): void;
 }
 
 /** WebSocket connection with clock sync and automatic reconnect. Who joins is the signed-in
  * account (the session cookie goes along with the upgrade). */
 export class NetClient {
   private ws: WebSocket | null = null;
-  private ended: { why: 'replaced' | 'signed-out'; message: string } | null = null;
+  private ended: { why: Ending; message: string } | null = null;
   private offset = 0;
   private offsetSamples = 0;
   private pingTimer = 0;
@@ -92,10 +96,12 @@ export class NetClient {
         this.offset += (est - this.offset) / this.offsetSamples;
         return;
       }
-      if (m.type === 'error' && (m.code === 'replaced' || m.code === 'signed-out')) {
-        // The close that follows ends it; no reconnecting.
+      if (m.type === 'error' && (m.code === 'replaced' || m.code === 'signed-out' || m.code === 'outdated')) {
+        // The close ends it, with no reconnecting. The server closes after the first two; an
+        // outdated page closes the socket itself.
         this.ended = { why: m.code, message: m.message };
         this.closedByUser = true;
+        if (m.code === 'outdated') ws.close();
         return;
       }
       if (m.type === 'error' && !this.welcomed) {

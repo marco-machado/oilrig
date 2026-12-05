@@ -9,10 +9,11 @@ export const PROTOCOL_VERSION = 4;
 
 // ---------- client -> server ----------
 
-/** First message on a socket. Who it is comes from the sign-in cookie, not from here. */
+/** First message on a socket. Who it is comes from the sign-in cookie, not from here. Any
+ * version parses, so that a page from another one can be told to reload. */
 export const HelloMsg = z.object({
   type: z.literal('hello'),
-  version: z.literal(PROTOCOL_VERSION),
+  version: z.number().int(),
   /** This client can hold unchanged players between sparse snapshots. */
   sparsePoses: z.literal(true).optional(),
 });

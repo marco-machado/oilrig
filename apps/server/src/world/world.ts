@@ -17,6 +17,7 @@ import {
   type ElevatorState,
   type Layout,
   NET,
+  PROTOCOL_VERSION,
   type PlayerInfo,
   type Rapier,
   type PlayerPose,
@@ -353,6 +354,11 @@ export class World extends Emitter<WorldEvents> {
     if (!current) {
       if (m.type !== 'hello' || !who) {
         conn.send({ type: 'error', code: 'not-joined', message: 'Send hello first.' });
+        return null;
+      }
+      // Pages already open show this sentence as it is, with nothing around it.
+      if (m.version !== PROTOCOL_VERSION) {
+        conn.send({ type: 'error', code: 'outdated', message: 'This page is out of date. Reload it to come aboard.' });
         return null;
       }
       return this.join(conn, who, m.sparsePoses);

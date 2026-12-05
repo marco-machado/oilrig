@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { DIMS, type ServerMessage, type Vec3, droneBodyBoxes, elevatorPose, exitSpots, inCar } from '@oilrig/shared';
+import { DIMS, type ServerMessage, type Vec3, droneBodyBoxes, elevatorPose, exitSpots, inCar, inDoorway } from '@oilrig/shared';
 import { AGENT_DT, type Agent, headingOf } from '../../apps/server/src/agents/agent.ts';
 import { AgentManager } from '../../apps/server/src/agents/manager.ts';
 import { EventLog } from '../../apps/server/src/api/events.ts';
@@ -444,6 +444,41 @@ describe('an agent in the elevator', () => {
       expect(again.status).toBe('not-coming');
       expect(Date.now() - t1).toBeLessThan(DIMS.ELEVATOR.dwellMs + DIMS.ELEVATOR.doorMs + 500);
     } finally {
+      agents.remove(a);
+      agents.remove(b);
+    }
+  });
+
+  it('a call dropped while someone holds the doors open past the dwell answers not-coming within a second or so, not at the deadline', async () => {
+    carAt(1);
+    const a = agents.spawn(KEY, 'Patient', 'elevator-landing');
+    const b = agents.spawn(KEY, 'Presser', 'elevator-deck');
+    const keeper = person('Doorkeeper');
+    try {
+      // Someone stands in the main deck's doorway: the car stays there with its doors open.
+      const { door } = DIMS.ELEVATOR;
+      keeper.p.pose = { ...keeper.p.pose, p: [(door.x0 + door.x1) / 2, stops[1], z0], t: Date.now() };
+      expect(inDoorway(1, keeper.p.pose.p)).toBe(true);
+      const t0 = Date.now();
+      let pressed = 0;
+      const meddle = () => {
+        frame();
+        // Well past the dwell, someone presses the button at the main deck, where the car stands:
+        // the call from the boat landing is dropped, and nothing about the car is announced.
+        if (!pressed && Date.now() - t0 > DIMS.ELEVATOR.dwellMs + 2000) {
+          expect(car()).toMatchObject({ stop: 1, phase: 'open' });
+          expect(world.elevator.pending).toBe(0);
+          pressed = Date.now();
+          expect(world.callElevator(b.player, 1, pressed).ok).toBe(true);
+          expect(world.elevator.pending).toBeNull();
+        }
+      };
+      const r = await act(a, { type: 'interact', target: 'lift-call-0' }, { timeoutMs: 60_000 }, meddle);
+      expect(pressed).toBeGreaterThan(0);
+      expect(r.status).toBe('not-coming');
+      expect(Date.now() - pressed).toBeLessThan(1500);
+    } finally {
+      world.disconnect(keeper.p, keeper.conn);
       agents.remove(a);
       agents.remove(b);
     }

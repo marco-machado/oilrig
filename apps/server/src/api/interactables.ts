@@ -84,6 +84,9 @@ function drone(world: World): Interactable {
 
 const { stopNames, dwellMs, doorMs } = DIMS.ELEVATOR;
 const stopName = (stop: number) => stopNames[stop].toLowerCase();
+/** How often a wait for the car looks again once nothing about it is due: someone in the doorway
+ * holds it past its dwell, and a press where it stands drops the call waiting unannounced. */
+const LOOK_AGAIN_MS = 1000;
 
 /** Whether the car stands at `stop` with its doors fully open. */
 function standsOpen(s: ElevatorState, stop: number, now: number) {
@@ -111,8 +114,8 @@ function comingTo(e: ElevatorController, stop: number) {
  * Whether the car stands open at `stop` by the deadline: `open` once it does, `dropped` as soon
  * as it is no longer coming there, `late` at the deadline or when the agent leaves. It looks
  * again whenever the car's state changes (a trip starts, the doors reopen), when the doors
- * should open, and when the car should set off after its dwell: a call dropped at a standing
- * car changes nothing that is announced.
+ * should open, when the car should set off after its dwell, and every second after that while
+ * it stands there: a call dropped at a standing car changes nothing that is announced.
  */
 function standsOpenBy(world: World, a: Agent, stop: number, deadline: number): Promise<'open' | 'dropped' | 'late'> {
   return new Promise((resolve) => {
@@ -131,7 +134,7 @@ function standsOpenBy(world: World, a: Agent, stop: number, deadline: number): P
       if (now >= deadline) return end('late');
       clearTimeout(timer);
       const at = doorsOpenAt(world.elevator.state);
-      const next = [at, at + dwellMs].find((t) => t > now) ?? deadline;
+      const next = [at, at + dwellMs].find((t) => t > now) ?? now + LOOK_AGAIN_MS;
       timer = setTimeout(check, Math.min(next, deadline) - now + 1);
     }
     world.on('elevator', check);

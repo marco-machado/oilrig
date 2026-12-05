@@ -36,12 +36,14 @@ describe('the chat store', () => {
     let store = new SqlWorldStore(db);
     store.addChat(line(0, AGENT), true);
     // A private line to a person is stored read: they get it on the socket and in the history.
-    store.addChat(line(1, { id: 'p000000000000002', name: 'Person' }), false);
+    const person = { id: 'p000000000000002', name: 'Person' };
+    store.addChat(line(1, person), false);
     for (let n = 2; n < 1300; n++) store.addChat(line(n), false);
-    const kept = store.recentChat(5000, ['p000000000000002']).map((e) => e.id);
+    for (let n = 1300; n < 2500; n++) store.addChat(line(n, person), false);
+    const kept = store.recentChat(5000, [person.id]).map((e) => e.id);
     expect(kept).not.toContain('line-1');
     expect(kept).not.toContain('line-2');
-    expect(kept.at(-1)).toBe('line-1299');
+    expect(kept.at(-1)).toBe('line-2499');
     expect(store.unreadChat(AGENT.id)).toEqual([line(0, AGENT)]);
     expect(store.unreadChat('p000000000000002')).toEqual([]);
     db.close();
@@ -55,6 +57,29 @@ describe('the chat store', () => {
     db = new Database(dir);
     store = new SqlWorldStore(db);
     expect(store.unreadChat(AGENT.id)).toEqual([]);
+    db.close();
+  });
+
+  it('prunes lines for everyone and private lines each beyond a window of their own, so private lines between two others never empty a newcomer’s history', () => {
+    const db = new Database(':memory:');
+    const store = new SqlWorldStore(db);
+    const bob = { id: 'p000000000000002', name: 'Bob' };
+    const seen = (viewer: string) => store.recentChat(5000, [viewer]).map((e) => e.id);
+    store.addChat(line(0), false);
+    for (let n = 1; n <= 1100; n++) store.addChat(line(n, bob), false);
+    expect(store.recentChat(50, ['dave']).map((e) => e.id)).toEqual(['line-0']);
+
+    // Old lines for everyone still go once a window's worth of newer ones is said, and old
+    // private lines once a window's worth of newer private ones is.
+    for (let n = 1101; n < 2400; n++) store.addChat(line(n), false);
+    const dave = seen('dave');
+    expect(dave).not.toContain('line-0');
+    expect(dave.length).toBeLessThan(1100);
+    expect(dave.at(-1)).toBe('line-2399');
+    const bobs = seen(bob.id).filter((id) => Number(id.slice(5)) <= 1100);
+    expect(bobs).not.toContain('line-1');
+    expect(bobs.length).toBeLessThan(1100);
+    expect(bobs.at(-1)).toBe('line-1100');
     db.close();
   });
 

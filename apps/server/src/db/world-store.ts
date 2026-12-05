@@ -3,7 +3,8 @@ import type { ApiKeyRow, KeyStore } from '../api/keys.ts';
 import type { WorldStore } from '../world/store.ts';
 import type { Database } from './database.ts';
 
-/** How many chat lines are kept (the world replays the last 50 each viewer may see), besides the unread ones. */
+/** How many lines for everyone are kept (the world replays the last 50 each viewer may see), and
+ * as many private lines besides, not counting the unread ones. */
 const CHAT_KEEP = 1000;
 
 /** Columns the chat table gained after it was first made: an older database gets them when it is opened. */
@@ -80,8 +81,13 @@ export class SqlWorldStore implements WorldStore, KeyStore {
       e.to?.name ?? null,
       unread ? 1 : 0,
     );
-    // Old lines go, but never a private line its agent has not read yet.
-    if (++this.chatWrites % 100 === 0) this.db.run('DELETE FROM chat WHERE seq <= (SELECT MAX(seq) FROM chat) - ? AND unread = 0', CHAT_KEEP);
+    // Old lines go, but never a private line its agent has not read yet. Lines for everyone and
+    // private lines each keep a window of their own: private lines between two others must not
+    // push the lines for everyone out of a newcomer's history.
+    if (++this.chatWrites % 100 === 0) {
+      this.db.run('DELETE FROM chat WHERE to_id IS NULL AND seq <= (SELECT seq FROM chat WHERE to_id IS NULL ORDER BY seq DESC LIMIT 1 OFFSET ?)', CHAT_KEEP);
+      this.db.run('DELETE FROM chat WHERE to_id IS NOT NULL AND unread = 0 AND seq <= (SELECT seq FROM chat WHERE to_id IS NOT NULL ORDER BY seq DESC LIMIT 1 OFFSET ?)', CHAT_KEEP);
+    }
   }
 
   recentChat(limit: number, viewers: readonly string[]): ChatEntry[] {

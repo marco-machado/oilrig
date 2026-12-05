@@ -377,14 +377,22 @@ export class Agent {
     const r = this.world.board(this.player, { pilot: false }, now);
     if (r.ok) {
       this.stop('Sat down in the drone.');
-      this.world.setAgentPose(this.player, this.world.seatedFeet(r.seat, now), this.yaw, this.pitch, 0, true);
+      this.sit(r.seat, now);
     }
     return r;
   }
 
-  /** Climbs out of the drone once it stands somewhere: beside it if there is room, else where the world puts it. */
+  /** In its seat, wherever the drone is now, facing the way the cabin does: browsers draw it so,
+   * and look reports what it sees from there. */
+  private sit(seat: number, now = Date.now()) {
+    this.yaw = this.world.dronePose(now).yaw;
+    this.world.setAgentPose(this.player, this.world.seatedFeet(seat, now), this.yaw, this.pitch, 0, true);
+  }
+
+  /** Climbs out of the drone once it stands somewhere: beside it if there is room, else where the world puts it, facing the way the cabin did. */
   leaveDrone(now = Date.now()): UnboardResult {
     const seat = this.world.crew.seatOf(this.id);
+    if (seat !== null) this.sit(seat, now);
     const r = this.world.unboard(this.player, seat === null ? null : this.exitSpot(seat, now), now);
     if (r.ok) this.teleport(r.position);
     return r;
@@ -414,7 +422,7 @@ export class Agent {
     const body = this.body;
     if (body.kind === 'seated') {
       // The motor rests where the agent climbed in; the body goes where the drone goes.
-      this.world.setAgentPose(this.player, this.world.seatedFeet(body.seat), this.yaw, this.pitch, 0, true);
+      this.sit(body.seat);
       return;
     }
     const t = this.task;

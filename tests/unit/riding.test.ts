@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DIMS, type ServerMessage, type Vec3, droneBodyBoxes, elevatorPose, exitSpots, inCar } from '@oilrig/shared';
-import { AGENT_DT, type Agent } from '../../apps/server/src/agents/agent.ts';
+import { AGENT_DT, type Agent, headingOf } from '../../apps/server/src/agents/agent.ts';
 import { AgentManager } from '../../apps/server/src/agents/manager.ts';
 import { EventLog } from '../../apps/server/src/api/events.ts';
 import type { Action } from '../../apps/server/src/api/schemas.ts';
@@ -82,10 +82,16 @@ describe('an agent in the drone', () => {
     try {
       await act(a, { type: 'turn', face: 'drone' });
       expect(actionsOf(a, 'drone')).toEqual(['board']);
+      // Turned away from where the parked drone points, it sits down facing the way its cabin
+      // does, as browsers draw it.
+      const parked = Math.round(headingOf(world.dronePose().yaw));
+      const away = (parked + 120) % 360;
+      expect((await act(a, { type: 'turn', heading: away })).avatar.heading).toBe(away);
 
       const boarded = await act(a, { type: 'interact', target: 'drone' });
       expect(boarded.status).toBe('boarded');
       expect(boarded.avatar.body).toEqual({ kind: 'seated', seat: 1 });
+      expect(boarded.avatar.heading).toBe(parked);
       expect(world.crew.seats).toEqual([null, a.id, null, null]);
       expect(world.drone.state.phase).toBe('landed');
       expect(actionsOf(a, 'drone')).toEqual(['leave']);
@@ -117,6 +123,12 @@ describe('an agent in the drone', () => {
       expect(seen.visible.find((o) => o.id === 'drone')?.actions).toEqual(['leave']);
       expect(seen.visible.length).toBeGreaterThan(1);
       expect(seen.drone).toMatchObject({ phase: 'piloted', passengers: 1 });
+      // Its view turns with the drone: what it faces, and the field of view look reports from.
+      expect(seen.self.heading).toBe(Math.round(headingOf(0.3)));
+      world.handle(pilot.conn, pilot.p, { type: 'drone', p: up, v: [0, 0, 0], yaw: 1.3, pitch: 0, roll: 0, rotor: 1, grounded: false });
+      tick();
+      expect(service.status(KEY, a.id).heading).toBe(Math.round(headingOf(1.3)));
+      expect(service.perception(KEY, a.id).self.heading).toBe(Math.round(headingOf(1.3)));
 
       // Not in the air.
       await expect(act(a, { type: 'interact', target: 'drone' })).rejects.toMatchObject({ code: 'airborne' });
@@ -129,6 +141,7 @@ describe('an agent in the drone', () => {
       const left = await act(a, { type: 'interact', target: 'drone' });
       expect(left.status).toBe('left');
       expect(left.avatar.body).toEqual({ kind: 'walking' });
+      expect(left.avatar.heading).toBe(Math.round(headingOf(yaw))); // facing the way the cabin did
       expect(world.crew.seatOf(a.id)).toBeNull();
       const out = a.position;
       expect(flat(left.avatar.position, out)).toBeLessThan(0.05);

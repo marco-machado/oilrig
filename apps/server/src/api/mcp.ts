@@ -168,7 +168,7 @@ export function buildMcpServer(service: ApiService, keyId: string) {
       title: 'Use something',
       description:
         'Does what a person\'s E key does, on a thing look lists with actions (without action, the first of them). ' +
-        'drone: board takes a passenger seat when it stands within 6 m (move_to "drone" first); leave climbs out beside it once it stands somewhere. While seated, look and get_world_status work, move_to, walk and turn are refused, and the drone does not fly off on its own. ' +
+        'drone: board takes a passenger seat when it stands within 6 m (move_to "drone" first); leave climbs out beside it once it stands somewhere. While seated, you face the way the drone does, look and get_world_status work, move_to, walk and turn are refused, and the drone does not fly off on its own. ' +
         'Elevator (press): "lift-call-0" (boat landing) or "lift-call-1" (main deck) calls the car, from within reach of that button; "lift-car" sends the car you stand in to the other stop. ' +
         'It answers once the car stands open there (status here), or with moving after the wait or at once with wait false; inside, you ride with the floor, then move_to a place on that level to step out. ' +
         'Doors (toggle, open, close): the sliding doors are automatic, opening as you come near and closing behind you; this hurries one from within 4 m, and never closes it on anyone.',

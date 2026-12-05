@@ -61,7 +61,8 @@ export function buildMcpServer(service: ApiService, keyId: string) {
     'join_world',
     {
       title: 'Join the world',
-      description: 'Come aboard as an avatar. Returns your avatar id and position. Calling it again with the same name returns the avatar you already have.',
+      description:
+        'Come aboard as an avatar. Returns your avatar id and position. Calling it again with the same name returns the avatar you already have. A name someone else aboard goes by, or a person\'s display name, is refused: pick another.',
       inputSchema: z.object({
         name: z.string().trim().min(1).max(24).describe('Name shown above your avatar'),
         place: z.string().optional().describe('Place id to appear at (default: terrace)'),

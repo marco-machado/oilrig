@@ -61,7 +61,8 @@ export interface RunningServer {
 export async function startServer(cfg: ServerConfig): Promise<RunningServer> {
   const db = new Database(cfg.dataDir);
   const store = new SqlWorldStore(db);
-  const accounts = new Accounts(db);
+  // Asks the world only if it is built: before that nobody is aboard.
+  const accounts = new Accounts(db, (name, exceptId) => runtime?.world.nameAboard(name, exceptId) ?? false);
   const origin = originPolicy(cfg.publicOrigin);
   const started = Date.now();
   const sockets = new Set<Socket>();

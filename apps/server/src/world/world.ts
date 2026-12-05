@@ -31,6 +31,7 @@ import {
   altitudeOf,
   atPad,
   buildStaticWorld,
+  displayKey,
   droneClearPath,
   dronePose,
   elevatorPanels,
@@ -133,6 +134,9 @@ export function colorFor(name: string) {
 }
 
 const sanitize = (text: string) => text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+
+/** The name an agent asked to be called `name` is shown under. */
+export const agentName = (name: string) => sanitize(name).slice(0, NET.nameMaxLength) || 'Agent';
 
 /** Who may see a chat line: the two a private line is between, or everyone (undefined). */
 export function chatAudience(e: ChatEntry): readonly string[] | undefined {
@@ -287,6 +291,12 @@ export class World extends Emitter<WorldEvents> {
 
   player(id: string) {
     return this.players.get(id);
+  }
+
+  /** Whether someone aboard, person or agent, other than `exceptId` goes by `name` (compared as display names are). */
+  nameAboard(name: string, exceptId?: string): boolean {
+    const key = displayKey(name);
+    return this.online().some((p) => p.info.id !== exceptId && displayKey(p.info.name) === key);
   }
 
   private broadcast(m: ServerMessage, except?: Player, droppable = false) {
@@ -623,7 +633,7 @@ export class World extends Emitter<WorldEvents> {
   /** Brings a server-simulated avatar aboard. Browsers see it as a normal avatar. An agent
    * that comes back under the same `id` finds its unread private lines again. */
   addAgent(name: string, position: Vec3, yaw: number, id = crypto.randomUUID().slice(0, 8)): Player {
-    const clean = sanitize(name).slice(0, NET.nameMaxLength) || 'Agent';
+    const clean = agentName(name);
     const now = Date.now();
     const player: Player = {
       info: { id, name: clean, color: colorFor(`agent:${clean}`), kind: 'agent' },

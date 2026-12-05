@@ -4,7 +4,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { ChatEntry } from '@oilrig/shared';
-import { AgentManager } from '../../apps/server/src/agents/manager.ts';
+import { type AgentError, AgentManager } from '../../apps/server/src/agents/manager.ts';
 import { EventLog } from '../../apps/server/src/api/events.ts';
 import { ApiService } from '../../apps/server/src/api/service.ts';
 import { Database } from '../../apps/server/src/db/database.ts';
@@ -120,6 +120,26 @@ describe("an agent's identity", () => {
     expect([one.created, two.created].sort()).toEqual([false, true]);
     expect(two.avatar.id).toBe(one.avatar.id);
     expect(world.online().filter((p) => p.info.id === one.avatar.id)).toHaveLength(1);
+    agents.stop();
+  });
+
+  it('never shares a name with anyone aboard: a spawn under a name already shown there is refused', async () => {
+    const world = await makeWorld();
+    const agents = await AgentManager.create(world);
+    const refusal = (name: string) => {
+      try {
+        agents.spawn('other key', name);
+      } catch (err) {
+        return (err as AgentError).code;
+      }
+      return null;
+    };
+    const first = agents.spawn('key', 'Ana Maria');
+    // Case and spacing, and a control character the world strips before it shows the name.
+    for (const name of ['ana maria', 'ANAMARIA', 'Ana Maria\u0007']) expect(refusal(name), name).toBe('name-taken');
+    expect(world.online()).toHaveLength(1);
+    agents.remove(first);
+    expect(refusal('ana maria')).toBeNull();
     agents.stop();
   });
 });

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { DIMS, type Vec3, carPanel, elevatorPose, inCar } from '@oilrig/shared';
-import { type Player, type World, chatAudience, inAudience } from '../world/world.ts';
+import { type Player, type World, agentName, chatAudience, inAudience } from '../world/world.ts';
 import { AGENT_DT, Agent, type Body, type TaskResult, yawOfHeading } from './agent.ts';
 import { NavigationMesh, type RecastImpl } from './navmesh.ts';
 import { DRONE_NAME, LIFT_CAR_NAME, type Perception, type PerceptionContext, Sight, type ViewerSelf, perceivables, perceive } from './perception.ts';
@@ -146,6 +146,8 @@ export class AgentManager {
       throw new AgentError('too-many-avatars', `This key already has ${this.limits.perKey} avatars aboard. Make one leave first.`, 409);
     }
     if (this.agents.size >= this.limits.total) throw new AgentError('world-full', 'The platform is full of agents right now.', 409);
+    const shown = agentName(name);
+    if (this.world.nameAboard(shown)) throw new AgentError('name-taken', `Someone aboard is called "${shown}". Pick another name.`, 409);
     const layout = this.world.layout;
     let at = layout.spawn.position;
     if (placeId) {

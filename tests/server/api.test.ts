@@ -149,6 +149,18 @@ describe('REST API', () => {
     expect(((await r.json()) as { error: { code: string } }).error.code).toBe('name-taken');
   });
 
+  it('refuses a name another avatar aboard goes by, in any case, until that avatar has left', async () => {
+    const rival = await createKey(await member('Rival'), 'rival');
+    const first = (await (await post('/avatars', { name: 'Lookout' })).json()) as { id: string };
+    const clash = await post('/avatars', { name: 'LOOKOUT' }, rival.key);
+    expect(clash.status).toBe(409);
+    expect(((await clash.json()) as { error: { code: string } }).error.code).toBe('name-taken');
+    expect((await api(`/avatars/${first.id}`, { method: 'DELETE' })).status).toBe(200);
+    const second = await post('/avatars', { name: 'LOOKOUT' }, rival.key);
+    expect(second.status).toBe(201);
+    expect((await api(`/avatars/${((await second.json()) as { id: string }).id}`, { method: 'DELETE', key: rival.key })).status).toBe(200);
+  });
+
   it("revoking a key sends that key's avatars away at once", async () => {
     const k = await createKey(owner, 'revoke me');
     const [person] = await Player.join(await member('Witness'));

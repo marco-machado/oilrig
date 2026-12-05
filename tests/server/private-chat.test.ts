@@ -181,14 +181,16 @@ describe('private lines', () => {
     await h.next('chat', (m) => m.entry.text === 'Come back soon.');
     await client.callTool({ name: 'leave_world', arguments: { avatar_id: first.id } });
 
-    const again = await client.callTool({ name: 'join_world', arguments: { name: 'WANDERER' } });
-    expect(data(again)).toMatchObject({ id: first.id, unread: { messages: 1, private: 1 } });
-    expect(blocks(again).at(-1)).toBe('WANDERER has 1 unread private message: call read_messages.');
-    // Another key's agent of that name is someone else, with nothing waiting.
+    // Another key's agent of that name, aboard while the first is away, is someone else, with nothing waiting.
     const other = await connect(await newKey());
     const namesake = data(await other.callTool({ name: 'join_world', arguments: { name: 'Wanderer' } }));
     expect(namesake.id).not.toBe(first.id);
     expect(namesake.unread).toEqual({ messages: 0, private: 0 });
+    await other.callTool({ name: 'leave_world', arguments: { avatar_id: namesake.id } });
+
+    const again = await client.callTool({ name: 'join_world', arguments: { name: 'WANDERER' } });
+    expect(data(again)).toMatchObject({ id: first.id, unread: { messages: 1, private: 1 } });
+    expect(blocks(again).at(-1)).toBe('WANDERER has 1 unread private message: call read_messages.');
 
     expect(texts(data(await client.callTool({ name: 'read_messages', arguments: { avatar_id: first.id } })))).toEqual(['Come back soon.']);
     await client.callTool({ name: 'leave_world', arguments: { avatar_id: first.id } });
@@ -197,7 +199,6 @@ describe('private lines', () => {
     expect(text(await client.callTool({ name: 'read_messages', arguments: { avatar_id: first.id } }))).toMatch(/No new messages/);
 
     await client.callTool({ name: 'leave_world', arguments: { avatar_id: first.id } });
-    await other.callTool({ name: 'leave_world', arguments: { avatar_id: namesake.id } });
     h.close();
     await client.close();
     await other.close();

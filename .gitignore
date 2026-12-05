@@ -20,3 +20,6 @@ docs/screenshots/*.png
 
 # Uncut footstep takes kept by `pnpm sfx` for `--recut` (8 MB; the packed masters beside them are committed).
 assets/sfx/takes
+
+# Generated pictures and archives from the image and Design Studio work (over 100 MB).
+output

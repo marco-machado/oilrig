@@ -1,4 +1,4 @@
-import { DIMS, type DoorDef, type ElevatorState, doorsOpenAt, elevatorPanels, elevatorPose, travelMs } from '@oilrig/shared';
+import { DIMS, type DoorDef, type ElevatorController, type ElevatorState, doorsOpenAt, elevatorPanels, elevatorPose, travelMs } from '@oilrig/shared';
 import type { Agent } from '../agents/agent.ts';
 import { AgentError } from '../agents/manager.ts';
 import { DRONE_NAME, LIFT_CAR_NAME, liftCallName } from '../agents/perception.ts';
@@ -98,31 +98,45 @@ function openingAt(s: ElevatorState, stop: number, now: number) {
 }
 
 /**
- * Resolves true once the car stands open at `stop`; false at the deadline or when the agent
- * leaves. Worked out from the car's timeline: it looks again whenever the car's state changes
- * (a trip starts, the doors reopen) and when the current state has the doors open.
+ * Whether the car is still coming to `stop`: going or standing there, or with the call for it
+ * waiting. The controller keeps one call at a time, so another one can drop it: a call at a stop
+ * whose doors are closing reopens them there, and one for the stop where the car stands, or
+ * made while it travels, takes the place of the call waiting.
  */
-function standsOpenBy(world: World, a: Agent, stop: number, deadline: number): Promise<boolean> {
+function comingTo(e: ElevatorController, stop: number) {
+  return e.state.to === stop || e.pending === stop;
+}
+
+/**
+ * Whether the car stands open at `stop` by the deadline: `open` once it does, `dropped` as soon
+ * as it is no longer coming there, `late` at the deadline or when the agent leaves. It looks
+ * again whenever the car's state changes (a trip starts, the doors reopen), when the doors
+ * should open, and when the car should set off after its dwell: a call dropped at a standing
+ * car changes nothing that is announced.
+ */
+function standsOpenBy(world: World, a: Agent, stop: number, deadline: number): Promise<'open' | 'dropped' | 'late'> {
   return new Promise((resolve) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const end = (ok: boolean) => {
+    const end = (r: 'open' | 'dropped' | 'late') => {
       clearTimeout(timer);
       world.off('elevator', check);
       a.gone.removeEventListener('abort', gone);
-      resolve(ok);
+      resolve(r);
     };
-    const gone = () => end(false);
+    const gone = () => end('late');
     function check() {
       const now = Date.now();
-      if (standsOpen(world.elevator.state, stop, now)) return end(true);
-      if (now >= deadline) return end(false);
+      if (standsOpen(world.elevator.state, stop, now)) return end('open');
+      if (!comingTo(world.elevator, stop)) return end('dropped');
+      if (now >= deadline) return end('late');
       clearTimeout(timer);
       const at = doorsOpenAt(world.elevator.state);
-      timer = setTimeout(check, Math.min(at > now ? at : deadline, deadline) - now + 1);
+      const next = [at, at + dwellMs].find((t) => t > now) ?? deadline;
+      timer = setTimeout(check, Math.min(next, deadline) - now + 1);
     }
     world.on('elevator', check);
     a.gone.addEventListener('abort', gone);
-    if (a.gone.aborted) return end(false);
+    if (a.gone.aborted) return end('late');
     check();
   });
 }
@@ -153,7 +167,11 @@ function liftButton(world: World, button: 0 | 1 | 'car'): Interactable {
         const s = Math.max(1, Math.round((openingAt(world.elevator.state, r.stop, now) - now) / 1000));
         return { status: 'moving', message: `The elevator is on its way to the ${at}: its doors should open there in about ${s} s.` };
       }
-      if (await standsOpenBy(world, a, r.stop, now + timeoutMs)) return { status: 'here', message: here };
+      const came = await standsOpenBy(world, a, r.stop, now + timeoutMs);
+      if (came === 'open') return { status: 'here', message: here };
+      if (came === 'dropped') {
+        return { status: 'not-coming', message: `Another call took the elevator over: it is no longer coming to the ${at}. Press the button again (interact "${id}") if you still want it there.` };
+      }
       return { status: 'moving', message: `The elevator is still on its way to the ${at} after ${Math.round(timeoutMs / 1000)} s.` };
     },
   };

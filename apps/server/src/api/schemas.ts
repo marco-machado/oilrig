@@ -213,7 +213,7 @@ export const ActionResult = z
     status: z
       .string()
       .describe(
-        'arrived, nearest, blocked, unreachable, done, interrupted, moving (still going); interact: opened, closed, open (a door held open), here (the elevator stands there, doors open), moving (it is on its way), boarded, left; recall_drone: coming, already-coming, here',
+        'arrived, nearest, blocked, unreachable, done, interrupted, moving (still going); interact: opened, closed, open (a door held open), here (the elevator stands there, doors open), moving (it is on its way), not-coming (another call took the elevator over: press again), boarded, left; recall_drone: coming, already-coming, here',
       ),
     message: z.string(),
     result: TaskResult.nullable(),

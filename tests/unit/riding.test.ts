@@ -183,6 +183,13 @@ describe('an agent in the elevator', () => {
   const run = (a: Agent, action: Action, opts: { wait?: boolean; timeoutMs?: number } = {}) => act(a, action, opts, frame);
   const car = () => elevatorPose(world.elevator.state, Date.now());
 
+  /** Calls the car to `stop` and runs the loop until it stands there with its doors open (at once if it already does). */
+  function carAt(stop: 0 | 1) {
+    world.elevator.call(stop, Date.now());
+    for (let i = 0; i < 1200 && !(car().stop === stop && car().phase === 'open'); i++) frame();
+    expect(car()).toMatchObject({ stop, phase: 'open' });
+  }
+
   /** All the way from one stop to the other, the agent's feet stayed on the moving floor. */
   function expectCarried(from: number, to: number) {
     const lo = Math.min(stops[from], stops[to]);
@@ -356,5 +363,48 @@ describe('an agent in the elevator', () => {
         agents.remove(a);
       }
     });
+  });
+
+  it('a call that another call takes over answers not-coming as soon as it is dropped, not after the wait', async () => {
+    carAt(1);
+    const a = agents.spawn(KEY, 'Jilted', 'elevator-landing');
+    const b = agents.spawn(KEY, 'Interloper', 'elevator-deck');
+    try {
+      // As the doors close at the main deck to come down, someone there calls the car back: it
+      // reopens there, and the call from the boat landing is dropped.
+      let called = false;
+      const meddle = () => {
+        frame();
+        if (!called && car().stop === 1 && car().phase === 'closing') {
+          called = true;
+          expect(world.callElevator(b.player, 1, Date.now()).ok).toBe(true);
+        }
+      };
+      const t0 = Date.now();
+      const r = await act(a, { type: 'interact', target: 'lift-call-0' }, { timeoutMs: 60_000 }, meddle);
+      expect(called).toBe(true);
+      expect(r).toMatchObject({ status: 'not-coming', message: expect.stringMatching(/again.*lift-call-0/) });
+      expect(Date.now() - t0).toBeLessThan(DIMS.ELEVATOR.dwellMs + DIMS.ELEVATOR.doorMs + 500);
+      expect(car().stop).toBe(1);
+
+      // Dropped while the car stands open there, before it sets off, which nobody is told of:
+      // the answer comes when the car would have set off.
+      let dropped = false;
+      const meddleOpen = () => {
+        frame();
+        if (!dropped && car().phase === 'open' && world.elevator.pending === 0) {
+          dropped = true;
+          expect(world.callElevator(b.player, 1, Date.now()).ok).toBe(true);
+        }
+      };
+      const t1 = Date.now();
+      const again = await act(a, { type: 'interact', target: 'lift-call-0' }, { timeoutMs: 60_000 }, meddleOpen);
+      expect(dropped).toBe(true);
+      expect(again.status).toBe('not-coming');
+      expect(Date.now() - t1).toBeLessThan(DIMS.ELEVATOR.dwellMs + DIMS.ELEVATOR.doorMs + 500);
+    } finally {
+      agents.remove(a);
+      agents.remove(b);
+    }
   });
 });

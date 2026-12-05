@@ -195,10 +195,21 @@ export class AgentManager {
     return a;
   }
 
-  /** Whoever is aboard, person or agent, by id or by name (any case). */
+  /** Whoever is aboard, person or agent, by id or by name (any case). A string that is one's id
+   * and another's name is refused, not guessed at: a private line must not reach the wrong one. */
   aboard(idOrName: string): Player | undefined {
+    const online = this.world.online();
+    const byId = online.find((q) => q.info.id === idOrName);
     const name = idOrName.toLowerCase();
-    return this.world.online().find((q) => q.info.id === idOrName || q.info.name.toLowerCase() === name);
+    const byName = online.find((q) => q.info.name.toLowerCase() === name);
+    if (byId && byName && byId !== byName) {
+      throw new AgentError(
+        'ambiguous',
+        `"${idOrName}" is the id of ${byId.info.name} and the name of someone else aboard: say "${byId.info.name}" for ${byId.info.name}, or ${byName.info.id} for the one called ${byName.info.name}.`,
+        422,
+      );
+    }
+    return byId ?? byName;
   }
 
   remove(a: Agent) {

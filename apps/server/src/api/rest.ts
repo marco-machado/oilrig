@@ -219,7 +219,7 @@ export function createRestApi(service: ApiService, events: EventLog, auth: Middl
       path: '/avatars/{id}/chat',
       summary: 'Say something',
       description:
-        'A line for everyone aboard; with `to`, a private one that only that person or agent sees (and the avatar). An unknown `to` is refused with the code `unknown-recipient`.',
+        'A line for everyone aboard; with `to`, a private one that only that person or agent sees (and the avatar). An unknown `to` is refused with the code `unknown-recipient`, and one that is the id of one aboard and the name of another with `ambiguous`.',
       request: {
         params: IdParam,
         body: {

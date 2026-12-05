@@ -4,7 +4,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { ChatEntry } from '@oilrig/shared';
-import { type AgentError, AgentManager } from '../../apps/server/src/agents/manager.ts';
+import { type AgentError, AgentManager, agentId } from '../../apps/server/src/agents/manager.ts';
 import { EventLog } from '../../apps/server/src/api/events.ts';
 import { ApiService } from '../../apps/server/src/api/service.ts';
 import { Database } from '../../apps/server/src/db/database.ts';
@@ -140,6 +140,53 @@ describe("an agent's identity", () => {
     expect(world.online()).toHaveLength(1);
     agents.remove(first);
     expect(refusal('ana maria')).toBeNull();
+    agents.stop();
+  });
+});
+
+describe('the recipient of a private line', () => {
+  it('is never guessed: a string that is one aboard’s id and another’s name is refused as ambiguous, and each stays reachable by the other handle', async () => {
+    const world = await makeWorld();
+    const agents = await AgentManager.create(world);
+    const service = new ApiService(world, agents, new EventLog(world));
+    const refusal = async (fn: () => unknown) => {
+      try {
+        await fn();
+      } catch (err) {
+        return err as AgentError;
+      }
+      return null;
+    };
+    // A person who goes by the id the agent Target will have, aboard before it.
+    const heard: string[] = [];
+    const conn = {
+      send: () => undefined,
+      sendRaw: (json: string) => {
+        const m = JSON.parse(json) as { type: string; entry?: ChatEntry };
+        if (m.type === 'chat' && m.entry) heard.push(m.entry.text);
+        return true;
+      },
+      close: () => undefined,
+    };
+    const person = world.join(conn, { userId: 'p000000000000007', name: agentId('key', 'Target') });
+    const target = agents.spawn('key', 'Target');
+    const sender = agents.spawn('key', 'Sender');
+    expect(person.info.name).toBe(target.id);
+
+    const said = await refusal(() => service.say('key', sender.id, 'Which of you?', target.id));
+    expect(said).toMatchObject({ code: 'ambiguous', status: 422 });
+    expect(said?.message).toContain('"Target"');
+    expect(said?.message).toContain(person.info.id);
+    expect(heard).toEqual([]);
+    expect(target.unread).toEqual({ messages: 0, private: 0 });
+    // move_to and turn take an avatar the same way.
+    expect(await refusal(() => service.act('key', sender.id, { type: 'move_to', avatar: target.id }, { wait: false }))).toMatchObject({ code: 'ambiguous' });
+    expect(await refusal(() => service.act('key', sender.id, { type: 'turn', face: target.id }))).toMatchObject({ code: 'ambiguous' });
+
+    expect(service.say('key', sender.id, 'For the agent.', 'target')).toMatchObject({ to: { id: target.id } });
+    expect(target.unread).toEqual({ messages: 1, private: 1 });
+    expect(service.say('key', sender.id, 'For the person.', person.info.id)).toMatchObject({ to: { id: person.info.id } });
+    expect(heard).toEqual(['For the person.']);
     agents.stop();
   });
 });

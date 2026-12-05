@@ -53,6 +53,7 @@ async function boot() {
   document.addEventListener('keydown', (e) => {
     if (!g.joined || ui.overlayVisible) return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    if (ui.cursorFree && e.target instanceof HTMLButtonElement && e.code === 'Enter') return;
     if (e.code === 'KeyT' || e.code === 'Enter') {
       e.preventDefault();
       ui.openChat();

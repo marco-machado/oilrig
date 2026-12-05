@@ -96,6 +96,7 @@ export interface UIHandlers {
   /** Look around alone, without the server. */
   onExploreOffline(): void;
   onResume(): void;
+  onMapChange(open: boolean): void;
   onChat(text: string): void;
   onSettings(s: Settings, qualityChanged: boolean): void;
   onEnv(change: EnvChange): void;
@@ -210,6 +211,7 @@ export class UI {
   private readonly identityMeta = el('span', {});
   private readonly sheets: Record<Section, ReturnType<typeof sheet>>;
   private section: Section | null = null;
+  private readonly mapDialog = el('dialog', { class: 'oh-map', 'aria-label': 'Platform map' });
   private readonly dialog = el('div', { class: 'oh-dialog-backdrop' });
   private readonly dialogBody = el('p', { class: 'oh-dialog__body', id: 'oh-logout-desc' });
   private readonly stayButton = button({ label: 'Stay aboard', variant: 'secondary', onClick: () => this.closeDialog() });
@@ -310,6 +312,7 @@ export class UI {
     document.body.appendChild(this.root);
 
     document.addEventListener('keydown', (e) => {
+      if (this.mapDialog.open) return;
       if (e.code === 'F3') {
         e.preventDefault();
         this.setPerfHud(!this.perfHudOn);
@@ -507,7 +510,7 @@ export class UI {
   }
 
   get overlayVisible() {
-    return shown(this.join);
+    return shown(this.join) || this.mapDialog.open;
   }
 
   /** After leaving (or being sent off): back to the start screen, with a word on why. */
@@ -748,6 +751,27 @@ export class UI {
       this.navItems.set(id, b);
       nav.append(b);
     }
+    const mapButton = el('button', { type: 'button', class: 'oh-nav__item', 'aria-haspopup': 'dialog' },
+      icon('compass'), 'Platform map', el('span', { class: 'oh-nav__meta' }, icon('chev')));
+    nav.append(mapButton);
+    // Only load the chart on demand. Removing the frame releases its WebGL context.
+    const map = this.mapDialog;
+    let lastPlace = '';
+    mapButton.addEventListener('click', () => {
+      const frame = el('iframe', { title: 'Platform map', src: '/map.html' + lastPlace });
+      map.append(frame);
+      map.showModal();
+      this.handlers.onMapChange(true);
+      map.addEventListener('close', () => {
+        lastPlace = frame.contentWindow?.location.hash ?? '';
+        frame.remove();
+        this.handlers.onMapChange(false);
+        if (this.cursorFree) mapButton.focus();
+      }, { once: true });
+    });
+    map.addEventListener('click', e => {
+      if (e.target === map) map.close();
+    });
     const rail = el(
       'nav',
       { class: 'oh-rail oh-glass oh-glass--strong', 'aria-label': 'Menu' },
@@ -762,7 +786,7 @@ export class UI {
       nav,
       el('div', { class: 'oh-rail__foot' }, button({ label: 'Leave', variant: 'quiet-danger', block: true, icon: 'logout', onClick: () => this.openDialog() })),
     );
-    this.menu.append(scrim, rail, ...Object.values(this.sheets).map((s) => s.el), this.dialog);
+    this.menu.append(scrim, rail, map, ...Object.values(this.sheets).map((s) => s.el), this.dialog);
     this.menu.hidden = true;
   }
 
@@ -799,6 +823,7 @@ export class UI {
       reveal(this.menu, true);
       return;
     }
+    this.mapDialog.close();
     if (!this.menu.hidden) reveal(this.menu, false, 220);
     this.closeDialog();
     this.closePanels();

@@ -215,6 +215,7 @@ export async function startServer(cfg: ServerConfig): Promise<RunningServer> {
     };
     app.use('/*', serveStatic(files));
     app.get('/signup', serveStatic({ ...files, path: 'signup.html' }));
+    app.get('/map', serveStatic({ ...files, path: 'map.html' }));
     app.get('/viewer', serveStatic({ ...files, path: 'viewer.html' }));
     // Any other address is the game's page, except a file or an endpoint that does not exist.
     app.get('*', async (c, next) => (NOT_PAGES.test(c.req.path) ? next() : serveStatic({ ...files, path: 'index.html' })(c, next)));

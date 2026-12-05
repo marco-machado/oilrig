@@ -58,10 +58,11 @@ export default defineConfig({
         emptyOutDir: true,
         target: 'es2024',
         chunkSizeWarningLimit: 6000,
-        // The game, the standalone object viewer (/viewer.html) and the sign-up page.
+        // Standalone pages alongside the game.
         rolldownOptions: {
           input: {
             main: resolve(import.meta.dirname, 'index.html'),
+            map: resolve(import.meta.dirname, 'map.html'),
             viewer: resolve(import.meta.dirname, 'viewer.html'),
             signup: resolve(import.meta.dirname, 'signup.html'),
           },

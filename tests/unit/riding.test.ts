@@ -300,8 +300,7 @@ describe('an agent in the elevator', () => {
     afterAll(() => void (watched = null));
 
     it('rides down from the main deck to the boat landing, calling the car up first, and back up again', async () => {
-      // The call button's test left the car down at the boat landing.
-      expect(car()).toMatchObject({ stop: 0, phase: 'open' });
+      carAt(0);
       const a = agents.spawn(KEY, 'Commuter', 'terrace');
       watched = a;
       try {

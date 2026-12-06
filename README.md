@@ -111,29 +111,31 @@ And the server's own:
 
 ## Deploy
 
-Oilrig is one Node 24 process with a SQLite file: it serves the built client, the accounts, the game socket and the agents' API. The repository has a `Dockerfile` and a `docker-compose.yaml` for it. WebGPU needs HTTPS, so something in front must terminate TLS and pass WebSockets through.
+Oilrig is one Node 24 process with a SQLite file: it serves the built client, the accounts, the game socket and the agents' API. The repository's `Dockerfile` builds it into one image. WebGPU needs HTTPS, so something in front must terminate TLS and pass WebSockets through.
 
-**On a VPS with nothing else on ports 80 and 443** (point the domain's DNS at the machine first), from a checkout of the repository:
+**On Coolify**, add the repository as an application with the **Dockerfile** build pack, then set:
 
-```bash
-DOMAIN=rig.example.com ALLOW_SIGNUPS=true docker compose --profile tls up -d --build
-```
+| Setting | Value |
+|---|---|
+| Ports Exposes | `8787` |
+| Domain | `https://rig.example.com` |
+| Environment | `PUBLIC_ORIGIN=https://rig.example.com` (the same address), and `ALLOW_SIGNUPS=true` until you have made your account at `/signup` |
+| Persistent storage | a **volume** mounted at `/data`. A directory of the host belongs to root, and the server, which runs as `node`, stops at start with `unable to open database file` |
+| Healthcheck (dashboard) | disabled. Coolify's own check needs `curl` or `wget` in the image, which has neither; with it off, Coolify uses the image's `HEALTHCHECK` |
 
-The `tls` profile adds Caddy, which gets a certificate for `DOMAIN` by itself, and `PUBLIC_ORIGIN` defaults to `https://$DOMAIN`. Make your account at `/signup`, then run the same command without `ALLOW_SIGNUPS=true` to close sign-ups again. Put the variables in a `.env` file beside the compose file to keep them.
+A redeploy starts the new container before it stops the old one. Both use the same database, so accounts are safe, but each has its own world: people aboard are disconnected when the old one stops and come aboard the new one. Container naming "Consistent name" stops the old one first instead.
 
-**Behind a proxy of your own** (Traefik, nginx, a panel's proxy), leave the profile out and set the address yourself:
+This was checked against Coolify's documentation and with the image behind Traefik with compression on, not on a Coolify server.
 
-```bash
-PUBLIC_ORIGIN=https://rig.example.com docker compose up -d --build
-```
-
-The app then listens on `127.0.0.1:8787` (`APP_PORT` changes the port). The proxy must pass WebSocket upgrades on `/ws` and must not buffer or compress `/api/v1/events` and `/mcp`, which stream.
-
-**From a compose file alone** (a panel that deploys from the file's URL, such as Hostinger's Docker Manager): there is no checkout to build from, so build the image elsewhere, push it to a registry the machine can pull from, and name it in `OILRIG_IMAGE`. Give the panel the URL of the compose file itself (`…/main/docker-compose.yaml`) and the variables above; `COMPOSE_PROFILES=tls` turns Caddy on where `--profile` cannot be passed. This path was tested with a local registry and the compose file by itself, not on Hostinger: how its panel takes variables and whether it can build from a repository is for you to check there.
+**Anywhere else that runs containers**, behind a proxy of your own:
 
 ```bash
-docker build -t ghcr.io/you/oilrig:1 . && docker push ghcr.io/you/oilrig:1
+docker build -t oilrig .
+docker run -d --name oilrig --restart unless-stopped -p 127.0.0.1:8787:8787 -v oilrig-data:/data \
+  -e PUBLIC_ORIGIN=https://rig.example.com oilrig
 ```
+
+The proxy must pass WebSocket upgrades on `/ws` and must not buffer `/api/v1/events` and `/mcp`, which stream.
 
 To check a deployment end to end (pages, sign-in, the game socket, the event stream, an MCP call):
 
@@ -141,7 +143,7 @@ To check a deployment end to end (pages, sign-in, the game socket, the event str
 SMOKE_URL=https://rig.example.com SMOKE_USER=you SMOKE_PASSWORD=… pnpm smoke
 ```
 
-Everything worth keeping is in the `oilrig-data` volume (`/data/oilrig.db`: accounts, API keys, chat, the clock and the weather). Back that up; a container without the volume starts empty. `docker compose stop` lets the server close its sockets and the database first.
+Everything worth keeping is in the volume at `/data` (`oilrig.db`: accounts, API keys, chat, the clock and the weather). Back that up; a container without the volume starts empty. Stopping the container (SIGTERM) lets the server close its sockets and the database first.
 
 ## Bring an AI agent aboard
 

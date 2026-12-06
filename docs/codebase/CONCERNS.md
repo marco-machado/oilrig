@@ -13,7 +13,7 @@ Verified on 2026-12-06 at commit `81739b3`. Production code contains no `TODO`, 
 | med | Single process, state in memory, one SQLite file | `apps/server/src/world/runtime.ts`, `api/keys.ts` `RateLimiter`, `db/database.ts` | No horizontal scaling; a restart drops everyone aboard; the volume is the only copy of the data | Automate a backup of `/data`; accept the single-instance limit explicitly |
 | med | Invariants enforced by review only | CLAUDE.md rule table rows with "Nothing" (store before memory, test independence, light `intensity` only) | The same mistakes can recur (the table cites e313131, cbf6a96, f2d9169) | Enforce per CLAUDE.md's own rule: architecture, then types, then `check.ts` or a test |
 | low | A `check-allow` exception is "approved by pending", valid until 2027-01-31 | `apps/server/src/agents/manager.ts:47` | The exception was never approved by a named person; it starts failing `pnpm check` on 2027-02-01 | Question 2 |
-| low | No HTTP security headers | grep for `Content-Security-Policy`, `X-Frame-Options`, `Strict-Transport`, `secureHeaders` in `apps/server/src`: no matches; the Caddyfile in `docker-compose.yaml` adds none | No CSP, clickjacking or HSTS protection unless a proxy adds it | Add Hono's secure-headers middleware or set them in the proxy (question 3) |
+| low | No HTTP security headers | grep for `Content-Security-Policy`, `X-Frame-Options`, `Strict-Transport`, `secureHeaders` in `apps/server/src`: no matches | No CSP, clickjacking or HSTS protection unless a proxy adds it | Add Hono's secure-headers middleware or set them in the proxy (question 3) |
 
 ### 2) Technical Debt
 
@@ -35,7 +35,7 @@ Test-side debt (not production): no coverage measurement (`vitest.config.ts`); n
 | Risk | OWASP category (if applicable) | Evidence | Current mitigation | Gap |
 |------|--------------------------------|----------|--------------------|-----|
 | Cross-site requests to `/auth` and `/ws` | A01 | `auth/origin.ts`, `server.ts` `upgrade()` | Origin must equal the site's own; cookie is SameSite=Lax, HttpOnly, Secure on https | `same()` accepts a request with no `Origin` header (by design for non-browser clients) |
-| Wrong `PUBLIC_ORIGIN` behind a proxy | A05 | `auth/origin.ts`, `docker-compose.yaml` | Compose derives it from `DOMAIN`; README warns in bold | Unset behind TLS, the cookie is not `Secure` and the origin check goes by `Host` |
+| Wrong `PUBLIC_ORIGIN` behind a proxy | A05 | `auth/origin.ts` | README warns in bold | Unset behind TLS, the cookie is not `Secure` and the origin check goes by `Host` |
 | Password and token storage | A02 | `auth/password.ts`, `api/keys.ts` | PBKDF2-SHA256 600k with constant-time compare; keys and sessions stored as SHA-256 | No password reset, no admin tools (README) |
 | Brute force and abuse | A07 | `db/accounts.ts` (`MAX_FAILURES` 5, `LOCK_MS` 60 s), `api/keys.ts`, `world/budget.ts` | Account lock, per-key rate limit, per-message budgets, 16 KiB message cap | The lock is per account; no per-IP limit on `/auth` or sign-up (sign-ups are closed by default) |
 | Missing security headers | A05 | grep, see Top Risks | none | CSP, frame and HSTS headers |
@@ -87,5 +87,5 @@ Churn is commits touching the file in the last 90 days (the repository has 94 co
 - scan.py output: "TODO / FIXME / HACK", "HIGH-CHURN FILES", "SECURITY & COMPLIANCE", "CODE METRICS"
 - `CLAUDE.md` (rule table, "Rendering rules"), `docs/postmortem-stutter.md`, `docs/startup-shader-compile.md`, `docs/performance.md`
 - `apps/server/src/server.ts`, `auth/origin.ts`, `auth/password.ts`, `api/keys.ts`, `api/rest.ts`, `db/accounts.ts`, `db/world-store.ts`, `agents/manager.ts`
-- `packages/shared/src/config.ts`, `apps/client/src/net/auth.ts`, `.gitignore`, `Dockerfile`, `docker-compose.yaml`, `.github/workflows/check.yml`
+- `packages/shared/src/config.ts`, `apps/client/src/net/auth.ts`, `.gitignore`, `Dockerfile`, `.github/workflows/check.yml`
 - Terminal: `git log` counts, `git worktree list`, `du -sh`, `wc -l` per file, greps for security headers and `NET.*` uses

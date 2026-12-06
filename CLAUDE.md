@@ -22,7 +22,7 @@ pnpm test:auth                    # Playwright: accounts end to end
 pnpm perf                         # frame times from six viewpoints (PERF_QUALITY=ultra for another preset)
 pnpm screenshots                  # writes PNG captures to docs/screenshots (gitignored; the README uses .webp copies)
 pnpm bench timing --build new=apps/client/dist/client   # frame pacing of a built client; docs/performance.md has the suites
-docker compose up -d --build      # the container (README "Deploy"; `--profile tls` adds Caddy)
+docker build -t oilrig .          # the container image (README "Deploy" has the Coolify settings)
 SMOKE_URL=https://… pnpm smoke    # checks a running deployment end to end
 ```
 

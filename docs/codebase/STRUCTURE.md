@@ -19,7 +19,7 @@ Verified on 2026-12-06 at commit `81739b3`. 391 tracked files.
 | `assets/` | Sound masters (`assets/sfx`), encoded by `pnpm sfx --encode` into `apps/client/public/sfx` | `README.md`, `scripts/sfx.ts` |
 | `.github/workflows/check.yml` | CI: `pnpm check` on PRs and pushes to main | the file |
 | `.claude/` | Agent settings, the dev-server guard hook, launch configs, skills (ten `threejs-*` skills pinned in `skills-lock.json`, plus `verify-auth-races`) | `.claude/settings.json`, `skills-lock.json` |
-| `Dockerfile`, `docker-compose.yaml` | The container and its optional Caddy TLS profile | the files |
+| `Dockerfile` | The container image | the file |
 | `CLAUDE.md`, `AGENTS.md`, `README.md` | Agent rules; Codex browser-test notes; features, API, deploy | the files |
 
 Not source (gitignored): `node_modules`, `dist`, `bench-results/` (1.1 GB), `output/` (106 MB), `test-results/`, `apps/server/data*`, `apps/client/.wrangler/` (61 MB, leftover), `.idea/`. `.claude/worktrees/` (1.5 GB, three git worktrees) is excluded locally through `.git/info/exclude`, not `.gitignore`.

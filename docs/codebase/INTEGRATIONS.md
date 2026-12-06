@@ -15,7 +15,6 @@ The running server calls no external service. Its only outbound dependency is th
 | `/auth` | HTTP JSON (inbound) | Sign-up, sign-in, account panel, API keys | `oilrig_session` cookie (HttpOnly, SameSite=Lax, Secure on https) | high | `apps/server/src/auth/routes.ts` |
 | REST + SSE `/api/v1` | HTTP (inbound) | AI agents; OpenAPI 3.1 at `/api/v1/openapi.json` | `Authorization: Bearer ork_<id>_<secret>` | med | `apps/server/src/api/rest.ts` |
 | MCP `/mcp` | Streamable HTTP (inbound), 14 tools | AI agents through MCP clients | Same bearer key | med | `apps/server/src/api/mcp.ts` |
-| Caddy 2 (optional `tls` profile) | Reverse proxy | TLS certificate for `DOMAIN`, proxy to `app:8787` | n/a | deployment only | `docker-compose.yaml` |
 | ElevenLabs sound generation | External API, dev tool only | `pnpm sfx` generates sound effects (`https://api.elevenlabs.io/v1/sound-generation`) | `ELEVENLABS_API_KEY` env var | low (offline asset step) | `scripts/sfx.ts` |
 | FFmpeg | Local binary, dev tool only | Encodes footsteps and loops (`pnpm sfx --encode`) | n/a | low | `scripts/sfx.ts`, `README.md` |
 | GitHub Actions | CI | `pnpm check` on PRs and pushes to main | Repository default | med | `.github/workflows/check.yml` |
@@ -30,7 +29,7 @@ The running server calls no external service. Its only outbound dependency is th
 | Process memory | World state, agents, rate-limit buckets, event log, sockets | `World`, `AgentManager`, `RateLimiter`, `EventLog` | Lost on restart; single instance only | `apps/server/src/world/runtime.ts` |
 | Browser `localStorage` | Client settings (keys `oilrig.*`, migrated from `ocean-home.*`) | `readStored` | n/a | `apps/client/src/storage.ts` |
 
-File database settings: `PRAGMA journal_mode = WAL; synchronous = NORMAL`. `DATA_DIR=:memory:` keeps nothing. Backups: the README says to back up the `oilrig-data` volume; no backup automation is in the repo.
+File database settings: `PRAGMA journal_mode = WAL; synchronous = NORMAL`. `DATA_DIR=:memory:` keeps nothing. Backups: the README says to back up the volume at `/data`; no backup automation is in the repo.
 
 ### 3) Secrets and Credentials Handling
 
@@ -57,5 +56,5 @@ File database settings: `PRAGMA journal_mode = WAL; synchronous = NORMAL`. `DATA
 - `apps/server/src/server.ts`, `apps/server/src/config.ts`
 - `apps/server/src/db/database.ts`, `db/accounts.ts`, `db/world-store.ts`
 - `apps/server/src/auth/routes.ts`, `auth/password.ts`, `auth/origin.ts`, `api/keys.ts`, `api/rest.ts`, `api/mcp.ts`
-- `scripts/sfx.ts`, `scripts/smoke.ts`, `docker-compose.yaml`, `Dockerfile`, `.github/workflows/check.yml`
+- `scripts/sfx.ts`, `scripts/smoke.ts`, `Dockerfile`, `.github/workflows/check.yml`
 - Terminal: grep for `https?://` across `apps/*/src`, `packages/shared/src`, `scripts`

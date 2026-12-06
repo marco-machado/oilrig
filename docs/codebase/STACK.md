@@ -55,22 +55,22 @@ pnpm check                   # scripts/check.ts + typecheck + vitest + verify:au
 pnpm typecheck               # tsc for root, client, server, tests/unit, tests/server
 pnpm test                    # vitest run (both projects)
 pnpm test:render             # Playwright render suite (needs a GPU)
-docker compose up -d --build # the container
+docker build -t oilrig .     # the container image
 ```
 
 ### 5) Environment and Config
 
-- Config sources: environment variables only, parsed in `apps/server/src/config.ts`. No `.env.example` exists; `.env` is gitignored and docker-compose reads one if present.
+- Config sources: environment variables only, parsed in `apps/server/src/config.ts`. No `.env.example` exists; `.env` is gitignored.
 - Required env vars: none (every variable has a default). `PUBLIC_ORIGIN` is required in practice behind a TLS-terminating proxy.
 - World variables: `ALLOW_SIGNUPS`, `DAY_LENGTH_MINUTES`, `REAL_TIME`, `TIME_OFFSET_HOURS`, `WEATHER_SEED`, `DRONE_AWAY_MINUTES`, `DRONE_STAY_MINUTES`, `DRONE_FIRST_ARRIVAL_MINUTES`, `DRONE_START_AWAY`, `AGENTS_PER_KEY`, `MAX_AGENTS`, `AGENT_IDLE_MINUTES`.
 - Server variables: `PORT` (8787), `HOST` (`localhost`; image sets `0.0.0.0`), `DATA_DIR` (`apps/server/data` or `:memory:`), `STATIC_DIR`, `PUBLIC_ORIGIN`.
 - Dev and tooling variables: `CLIENT_PORT`, `SERVER_PORT` (`scripts/dev.ts`); `PW_BASE_URL`, `PW_CLOSED_URL`, `PERF`, `PERF_QUALITY`, `TRACE*`, `SHOTS` (Playwright); `SMOKE_*` (`scripts/smoke.ts`); `BOT_*` (`scripts/bot.ts`); `ELEVENLABS_API_KEY`, `FFMPEG`, `TAKES`, `CLARITY` (`scripts/sfx.ts`).
-- Deployment/runtime constraints: one process, one SQLite file on a volume at `/data`; runs as user `node`; healthcheck on `/healthz`; WebGPU needs HTTPS, so a proxy (optional Caddy profile) terminates TLS and must pass WebSockets and not buffer `/api/v1/events` and `/mcp`.
+- Deployment/runtime constraints: one process, one SQLite file on a volume at `/data`; runs as user `node`; healthcheck on `/healthz`; WebGPU needs HTTPS, so a proxy (Coolify's, or your own) terminates TLS and must pass WebSockets and not buffer `/api/v1/events` and `/mcp`.
 
 ### 6) Evidence
 
 - `package.json`, `pnpm-workspace.yaml`, `apps/client/package.json`, `apps/server/package.json`, `packages/shared/package.json`
 - `tsconfig.base.json`, `tsconfig.json`, `apps/client/tsconfig.json`, `apps/server/tsconfig.json`
 - `apps/server/src/config.ts`, `apps/client/vite.config.ts`, `scripts/dev.ts`
-- `Dockerfile`, `docker-compose.yaml`, `.github/workflows/check.yml`
+- `Dockerfile`, `.github/workflows/check.yml`
 - Terminal: `node -v` -> v24.22.1, `pnpm -v` -> 12.11.2

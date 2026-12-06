@@ -101,7 +101,7 @@ When the operator corrects a mistake, fix it and add its rule here. A rule alrea
 | Lights change `intensity`, never `visible` / `castShadow` in the game's own render | Nothing: judgment. Bake passes hide lights on purpose and the drone's clustered lights come and go with it, so a runtime guard refuses correct code (see "Rendering rules") |
 | Use the person's running dev server; don't start another or run the browser suites unless they asked | `.claude/hooks/dev-server-guard.ts` asks them first while 5173 answers; `.claude/launch.json` `running` attaches to it |
 | Find the root cause before fixing, and check current sources online, not only memory; never hide the symptom | Nothing: judgment (corrected five times) |
-| Do only what was asked: answer a question without changing files, gather before editing when told to, one thing at a time, and say before an action whose side effects they may not expect | Nothing: judgment (corrected four times) |
+| Do only what was asked: answer a question without changing files, gather before editing when told to, one thing at a time (asked for questions and then a plan, wait for the answers before writing the plan), and say before an action whose side effects they may not expect | Nothing: judgment (corrected five times) |
 | No AI attribution in commits, PRs, issues or code | `.claude/settings.json`; the `commit-msg` hook only in cloud sessions; PR and issue text by hand |
 
 ## Conventions

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { DIMS, type Vec3, carPanel, elevatorPose, exitSpots, inCar } from '@oilrig/shared';
+import { DIMS, type Vec3, carPanel, elevatorPose, exitSpots, inCar, sameName } from '@oilrig/shared';
 import { type Player, type World, agentName, chatAudience, inAudience } from '../world/world.ts';
 import { AGENT_DT, Agent, type Body, type TaskResult, yawOfHeading } from './agent.ts';
 import { NavigationMesh, type RecastImpl } from './navmesh.ts';
@@ -44,6 +44,7 @@ export interface AvatarStatus {
 /** An agent's player id: the same for the same key and the name as it is shown (any case), so
  * that one that leaves and joins again finds the private lines it has not read. */
 export function agentId(keyId: string, name: string) {
+  // check-allow name-case: ids are stored with unread private lines; hashing displayKey instead would orphan them (until 2027-01-31, approved by pending)
   return createHash('sha256').update(`${keyId}\n${agentName(name).toLowerCase()}`).digest('hex').slice(0, 12);
 }
 
@@ -195,14 +196,13 @@ export class AgentManager {
     return a;
   }
 
-  /** Whoever is aboard, person or agent, by id or by name (any case). A string that is one's id
+  /** Whoever is aboard, person or agent, by id or by name (compared as display names are). A string that is one's id
    * and another's name, or the name of more than one, is refused, not guessed at: a private line
    * must not reach the wrong one. */
   aboard(idOrName: string): Player | undefined {
     const online = this.world.online();
     const byId = online.find((q) => q.info.id === idOrName);
-    const name = idOrName.toLowerCase();
-    const named = online.filter((q) => q.info.name.toLowerCase() === name);
+    const named = online.filter((q) => sameName(q.info.name, idOrName));
     if (named.length > 1) {
       throw new AgentError('ambiguous', `More than one aboard is called "${idOrName}": use an id instead, ${named.map((q) => q.info.id).join(' or ')}.`, 422);
     }

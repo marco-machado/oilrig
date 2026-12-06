@@ -305,6 +305,18 @@ describe("an agent's identity", () => {
 });
 
 describe('the recipient of a private line', () => {
+  it('is found under any form of the name that spawn would refuse as taken: case, spacing, compatibility forms', async () => {
+    const world = await makeWorld();
+    const agents = await AgentManager.create(world);
+    const service = new ApiService(world, agents, new EventLog(world));
+    const target = agents.spawn('key', 'Ana Maria');
+    const sender = agents.spawn('key', 'Sender');
+    for (const handle of ['ana maria', 'ANAMARIA', 'Ａｎａ Ｍａｒｉａ']) {
+      expect(service.say('key', sender.id, `For ${handle}.`, handle), handle).toMatchObject({ to: { id: target.id } });
+    }
+    agents.stop();
+  });
+
   it('is never guessed: a string that is one aboard’s id and another’s name is refused as ambiguous, and each stays reachable by the other handle', async () => {
     const world = await makeWorld();
     const agents = await AgentManager.create(world);

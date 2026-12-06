@@ -26,6 +26,11 @@ export function displayKey(name: string) {
   return name.normalize('NFKC').toLowerCase().replace(/[\p{Cf}\s]+/gu, '');
 }
 
+/** Whether two display names are the same name. The only comparison of names: `scripts/check.ts` refuses `toLowerCase()` on one. */
+export function sameName(a: string, b: string) {
+  return displayKey(a) === displayKey(b);
+}
+
 /** `name` cut to the length a display name may have, counted in characters (code points) as
  * DisplayName counts it: a valid name is shown whole, and a cut never leaves half of one. */
 export function clipName(name: string) {

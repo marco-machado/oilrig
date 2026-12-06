@@ -1,4 +1,4 @@
-import type { PlayerInfo } from '@oilrig/shared';
+import { type PlayerInfo, sameName } from '@oilrig/shared';
 
 /** What a line typed in the chat box asks for. */
 export type ChatCommand =
@@ -35,7 +35,7 @@ export function parseChat(line: string, aboard: readonly PlayerInfo[], selfId: s
     return { type: 'invalid', message: word ? `Nobody called ${word} is aboard.` : 'Write /w, then a name and your message.' };
   }
   if (found.length > 1) {
-    const names = found.filter((p, i) => found.findIndex((q) => q.name.toLowerCase() === p.name.toLowerCase()) === i);
+    const names = found.filter((p, i) => found.findIndex((q) => sameName(q.name, p.name)) === i);
     if (names.length === 1) return { type: 'invalid', message: `More than one aboard is called ${to.name}.` };
     const list = `${names.slice(0, -1).map((p) => p.name).join(', ')} and ${names.at(-1)!.name}`;
     const forms = names.map((p) => `/w "${p.name}" ${rest.slice(p.name.length).trim()}`.trimEnd());

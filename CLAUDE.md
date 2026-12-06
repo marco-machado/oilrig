@@ -37,7 +37,7 @@ There is no linter: `pnpm typecheck` and `scripts/check.ts` (repo rules types ca
 
 - The server reads its settings from the environment (`apps/server/src/config.ts`): the world's variables (`DRONE_STAY_MINUTES=4 pnpm dev`), plus `PORT`, `HOST`, `DATA_DIR`, `STATIC_DIR` and `PUBLIC_ORIGIN`. The README's "Configuration" lists them.
 - The dev database is `apps/server/data/oilrig.db` (`DATA_DIR`; `:memory:` keeps nothing).
-- A second dev server beside the first needs its own two ports and data directory (`CLIENT_PORT`, `SERVER_PORT`, `DATA_DIR`); `.claude/launch.json` has `client` (5173) and `client-alt` (5180, sign-ups open) set up.
+- A second dev server beside the first needs its own two ports and data directory (`CLIENT_PORT`, `SERVER_PORT`, `DATA_DIR`); `.claude/launch.json` has `running` (attaches to a server already on 5173, usually the person's), `client` (5173) and `client-alt` (5180, sign-ups open) set up.
 - Each file of the `server` Vitest project starts its own server on a free port with a temporary database (`tests/server/helpers.ts`): sign-ups open, weather seed 5, drone away for the whole run.
 - Playwright uses the installed Chrome with WebGPU flags and starts its own dev servers on 5174 (sign-ups open) and 5175 (closed), with in-memory databases. `PW_BASE_URL` (and `PW_CLOSED_URL`) point it at other servers instead.
 - **A test that clicks "Come aboard" moves the machine's real mouse pointer.** The click takes pointer lock, and Chrome, headless or not, then jumps the pointer to a fixed spot and holds it there until the lock is released (about a second each time; measured on macOS). In `pnpm test:render` those are the last two tests, three locks a run; `tests/e2e/auth.spec.ts` makes the same click. A script's own `button.click()` in a headless page takes the lock just the same; a check that only needs to be aboard can refuse it first: `page.addInitScript(() => { Element.prototype.requestPointerLock = () => Promise.reject(new Error('off')); })` (keys still work, mouse look does not). With someone using the machine, tell them before running these, or leave them out when the change does not touch them: `pnpm exec playwright test tests/e2e/render.spec.ts --grep-invert "Esc frees|Leave returns"`.
@@ -99,6 +99,9 @@ When the operator corrects a mistake, fix it and add its rule here. A rule alrea
 | Behaviour for REST and MCP goes in `ApiService` | Architecture: both call `api/service.ts` |
 | Geometry and movement change in `packages/shared` | Architecture: client, server and tests derive from `getLayout()` and `CharacterMotor` |
 | Lights change `intensity`, never `visible` / `castShadow` in the game's own render | Nothing: judgment. Bake passes hide lights on purpose and the drone's clustered lights come and go with it, so a runtime guard refuses correct code (see "Rendering rules") |
+| Use the person's running dev server; don't start another or run the browser suites unless they asked | `.claude/hooks/dev-server-guard.ts` asks them first while 5173 answers; `.claude/launch.json` `running` attaches to it |
+| Find the root cause before fixing, and check current sources online, not only memory; never hide the symptom | Nothing: judgment (corrected five times) |
+| Do only what was asked: answer a question without changing files, gather before editing when told to, one thing at a time, and say before an action whose side effects they may not expect | Nothing: judgment (corrected four times) |
 | No AI attribution in commits, PRs, issues or code | `.claude/settings.json`; the `commit-msg` hook only in cloud sessions; PR and issue text by hand |
 
 ## Conventions

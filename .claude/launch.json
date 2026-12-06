@@ -2,9 +2,15 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "running",
+      "url": "http://localhost:5173"
+    },
+    {
       "name": "client",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["scripts/dev.ts"],
+      "runtimeArgs": [
+        "scripts/dev.ts"
+      ],
       "port": 5173
     },
     {

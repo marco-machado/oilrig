@@ -12,6 +12,7 @@ Oilrig: a first-person multiplayer WebGPU world (a home on an offshore platform)
 pnpm dev                          # scripts/dev.ts: the Node server (8787, restarts on change) + Vite on http://localhost:5173
 ALLOW_SIGNUPS=true pnpm dev       # sign-ups are closed by default; open them to make a local account at /signup
 pnpm preview                      # production build, served by the Node server alone on http://localhost:8787
+pnpm check                        # what CI runs: scripts/check.ts, typecheck, unit + server tests, account race checker (~1 min)
 pnpm typecheck                    # tsc for root, client, server and both test projects
 pnpm test                         # all Vitest projects
 pnpm test:unit                    # shared code and the world, driven directly (tests/unit)
@@ -32,7 +33,7 @@ pnpm vitest run --project unit tests/unit/weather.test.ts -t "physical bounds"
 pnpm exec playwright test tests/e2e/render.spec.ts -g "tender"
 ```
 
-There is no lint script; `pnpm typecheck` is the static check.
+There is no linter: `pnpm typecheck` and `scripts/check.ts` (repo rules types cannot express) are the static checks. `.github/workflows/check.yml` runs `pnpm check` on pull requests and pushes to main.
 
 - The server reads its settings from the environment (`apps/server/src/config.ts`): the world's variables (`DRONE_STAY_MINUTES=4 pnpm dev`), plus `PORT`, `HOST`, `DATA_DIR`, `STATIC_DIR` and `PUBLIC_ORIGIN`. The README's "Configuration" lists them.
 - The dev database is `apps/server/data/oilrig.db` (`DATA_DIR`; `:memory:` keeps nothing).
@@ -84,6 +85,21 @@ So a change to geometry or movement belongs in `shared`, not in the client or se
 ### Client (`apps/client`)
 
 Vite app with three entries: the game (`index.html` → `src/main.ts`), the sign-up page and a standalone object viewer (`viewer.html`). In dev, Vite proxies `/auth`, `/ws`, `/api`, `/mcp` and `/healthz` to the Node server (`changeOrigin: false`, or the server's origin check fails). `main.ts` only wires the game together; its parts are in `src/game/`: `stage.ts` builds the renderer, the scene and the world, `game.ts` (`Game`) holds the state they share (what the server last said, and the local stand-ins offline), `session.ts` is coming aboard, leaving and the UI's handlers, `messages.ts` the server's messages, `interact.ts` the E key, `precompile.ts` the startup precompile and `frame.ts` the frame loop; `state.ts` exports `U`, the global TSL uniforms shared by materials, sky, ocean and weather; `render/pipeline.ts` is the post-processing chain; `debug.ts` parses the debug URL parameters. The drone's client side is one file, `src/world/drone.ts`: the airframe and cabin, the model, the poses a pilot streams (`DronePoses`), boarding and flying (`DroneSeat`), its sound (`DroneSound`) and the flight overlay (`FlightOverlay`); only what others share is elsewhere (the shared `sim/drone.ts`, `DIMS.DRONE`, `game/chaseCamera.ts`, the overlay's styles in `ui/screens.css`).
+
+## Rules and what enforces them
+
+When the operator corrects a mistake, fix it and add its rule here. A rule already here that nothing enforces is a repeat: enforce it in the same change (architecture, then types, then `scripts/check.ts` or a test). Drop a rule once its mistake cannot happen. An exception to a `scripts/check.ts` rule goes on the line: `// check-allow <rule>: <reason> (until YYYY-MM-DD, approved by <person>)`.
+
+| Rule | Enforced by |
+|---|---|
+| Compare display names with `sameName` / `displayKey` (`@oilrig/shared`), never `toLowerCase()` | `scripts/check.ts` `name-case`; `tests/unit/chat.test.ts` |
+| An `/auth` handler that awaits checks the session and re-reads rows just before it writes | `pnpm verify:auth` (in `pnpm check`) |
+| Outside `/auth`, write the store before memory, and move no cursor or state for a request that was dropped | Nothing: review (e313131, cbf6a96) |
+| A test sets up the state it needs instead of relying on the test before it | Nothing: review (f2d9169) |
+| Behaviour for REST and MCP goes in `ApiService` | Architecture: both call `api/service.ts` |
+| Geometry and movement change in `packages/shared` | Architecture: client, server and tests derive from `getLayout()` and `CharacterMotor` |
+| Lights change `intensity`, never `visible` / `castShadow` in the game's own render | Nothing: judgment. Bake passes hide lights on purpose and the drone's clustered lights come and go with it, so a runtime guard refuses correct code (see "Rendering rules") |
+| No AI attribution in commits, PRs, issues or code | `.claude/settings.json`; the `commit-msg` hook only in cloud sessions; PR and issue text by hand |
 
 ## Conventions
 

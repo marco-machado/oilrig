@@ -8,7 +8,19 @@
 import { createConnection } from 'node:net';
 
 const PORT = 5173;
-const STARTS = /\bpnpm\s+(?:run\s+)?(?:dev|preview|start|test:render|test:auth|perf|trace|screenshots|studio)\b|scripts\/dev\.ts|\bvite\b(?!\s+build)|\bplaywright\s+test\b/;
+// A command that only names these (a grep over vite.config.ts, a commit message) must not ask, so
+// each is matched where a command starts: the line's start, after ; & | ( ` {, or in `sh -c '…'`,
+// past any VAR=value and wrappers such as env or `pnpm exec`.
+const AT = String.raw`(?:^|[\n;&|(\x60{]|-c\s+['"])\s*(?:(?:\w+=\S*|env|exec|nohup|time|command)\s+)*`;
+const END = String.raw`(?=\s|$|[;&|)'"\x60])`;
+const SCRIPTS = 'dev|preview|start|test:render|test:auth|perf|trace|screenshots|studio';
+const RUNNER = String.raw`(?:(?:pnpm\s+(?:exec|dlx)|npx)\s+)?`;
+const STARTS = new RegExp(AT + '(?:' + [
+  String.raw`pnpm\b[^\n;&|]*?\s(?:${SCRIPTS})${END}`,
+  String.raw`${RUNNER}(?:\S*/)?vite${END}(?!\s+build\b)`,
+  String.raw`${RUNNER}(?:\S*/)?playwright\s+test\b`,
+  String.raw`(?:node\b[^\n;&|]*?\s)?(?:\./)?scripts/dev\.ts${END}`,
+].join('|') + ')');
 
 const input = JSON.parse(await new Promise<string>((resolve) => {
   let s = '';

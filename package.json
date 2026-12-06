@@ -17,6 +17,8 @@
     "test:unit": "vitest run --project unit",
     "test:server": "vitest run --project server",
     "typecheck": "tsc -p tsconfig.json && tsc -p apps/client && tsc -p apps/server && tsc -p tests/unit && tsc -p tests/server",
+    "check": "node scripts/check.ts && pnpm typecheck && pnpm test && pnpm verify:auth",
+    "verify:auth": "node scripts/verify-auth.ts",
     "test:render": "playwright test tests/e2e/render.spec.ts",
     "test:auth": "playwright test tests/e2e/auth.spec.ts",
     "perf": "PERF=1 playwright test tests/e2e/perf.spec.ts",

@@ -95,6 +95,7 @@ When the operator corrects a mistake, fix it and add its rule here. A rule alrea
 | Rule | Enforced by |
 |---|---|
 | Compare display names with `sameName` / `displayKey` (`@oilrig/shared`), never `toLowerCase()` | `scripts/check.ts` `name-case`; `tests/unit/chat.test.ts` |
+| Ask the person with `confirmDialog()` (`ui/components/dialog.ts`), never the browser's `alert` / `confirm` / `prompt` | `scripts/check.ts` `native-dialog` |
 | An `/auth` handler that awaits checks the session and re-reads rows just before it writes | `pnpm verify:auth` (in `pnpm check`) |
 | Outside `/auth`, write the store before memory, and move no cursor or state for a request that was dropped | Nothing: review (e313131, cbf6a96) |
 | A test sets up the state it needs instead of relying on the test before it | Nothing: review (f2d9169) |

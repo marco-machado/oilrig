@@ -1,4 +1,4 @@
-/* Where the components sit: HUD, menu, section sheets, dialog, sign in, avatar labels. */
+/* Where the components sit: HUD, menu, section sheets, dialog, sign in. */
 
 .oh-hud,
 .oh-menu,
@@ -31,7 +31,9 @@
   animation: oh-drop-in var(--dur-4) var(--ease-out) both;
 }
 
-.oh-status.is-leaving {
+.oh-status.is-leaving,
+.oh-compass.is-leaving,
+.oh-compass-deg.is-leaving {
   animation: oh-fade-out var(--dur-2) var(--ease-in) forwards;
 }
 
@@ -450,9 +452,9 @@
   font-size: 26px;
 }
 
-.oh-perfhud .oh-caption {
-  font: 500 11px/1.2 var(--font-mono);
-  letter-spacing: 0.02em;
+.oh-perfhud .oh-caption--mono {
+  font-size: 11px;
+  line-height: 1.2;
 }
 
 .oh-perf-top {
@@ -1356,6 +1358,23 @@
   margin-top: 8px;
 }
 
+/* ---------- the game cannot run here (no WebGPU, a failed start) ---------- */
+
+.oh-fatal {
+  display: flex;
+  align-items: center;
+  padding: 32px var(--intro-left);
+  overflow: auto;
+  background: var(--still-sea);
+  font: inherit;
+  text-align: left;
+  text-wrap: pretty;
+}
+
+.oh-fatal .oh-intro {
+  animation: oh-rise var(--dur-4) var(--ease-out) both;
+}
+
 /* ---------- sign in ---------- */
 
 .oh-join {
@@ -1388,27 +1407,25 @@
   animation-delay: calc(140ms + var(--i, 0) * 70ms);
 }
 
-.oh-join__col {
-  position: absolute;
-  left: clamp(16px, 7vw, 96px);
-  top: 50%;
-  width: min(424px, calc(100vw - 32px));
+/* The brand column: mark and coordinates, wordmark, tagline and a card. The start screen,
+   the sign-up page and the error screen all open with it; the loader lines up with it. */
+.oh-intro {
   display: grid;
   gap: 16px;
-  transform: translateY(-56%);
+  width: min(424px, calc(100vw - 32px));
 }
 
-.oh-join__brand {
+.oh-intro__brand {
   display: flex;
   align-items: center;
   gap: 14px;
 }
 
-.oh-join .oh-wordmark {
+.oh-intro .oh-wordmark {
   font-size: clamp(56px, 7vw, 84px);
 }
 
-.oh-join__tagline {
+.oh-intro__tagline {
   max-width: 34ch;
   margin: -2px 0 10px;
   font-size: 16px;
@@ -1416,11 +1433,18 @@
   color: var(--oh-ink-2);
 }
 
-.oh-join__card {
+.oh-intro__card {
   display: grid;
   gap: 16px;
   padding: 22px;
   border-radius: var(--r-xl);
+}
+
+.oh-join__col {
+  position: absolute;
+  left: var(--intro-left);
+  top: 50%;
+  transform: translateY(-56%);
 }
 
 .oh-join__status {
@@ -1537,7 +1561,7 @@
 
 .oh-join__foot {
   position: absolute;
-  left: clamp(16px, 7vw, 96px);
+  left: var(--intro-left);
   right: 40px;
   bottom: 30px;
   display: flex;
@@ -1639,95 +1663,6 @@
   to {
     opacity: 0;
     transform: translateX(-50%) translateY(-6px);
-  }
-}
-
-/* ---------- name tags and speech bubbles over avatars ---------- */
-
-.label {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  pointer-events: none;
-}
-
-.tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 10px;
-  border-radius: 999px;
-  background: rgba(6, 13, 19, 0.62);
-  border: 1px solid var(--oh-line);
-  font: 600 12.5px/1 var(--font-ui);
-  color: var(--oh-ink);
-  white-space: nowrap;
-}
-
-.tag .badge {
-  display: inline-grid;
-  place-items: center;
-  height: 15px;
-  padding: 0 4px;
-  border-radius: 4px;
-  font: 600 9px/1 var(--font-mono);
-  letter-spacing: 0.08em;
-  color: #05242b;
-  background: var(--oh-sea);
-}
-
-.bubble {
-  max-width: 220px;
-  margin-bottom: 6px;
-  padding: 7px 11px;
-  border-radius: 12px 12px 12px 4px;
-  background: rgba(244, 248, 250, 0.94);
-  color: #0b1720;
-  font: 500 13px/1.35 var(--font-ui);
-  overflow-wrap: anywhere;
-  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.45);
-}
-
-.bubble[hidden] {
-  display: none;
-}
-
-.bubble {
-  transform-origin: 14px 100%;
-  animation: oh-bubble-in 420ms var(--ease-spring) both;
-}
-
-.bubble.is-leaving {
-  animation: oh-bubble-out 240ms var(--ease-in) forwards;
-}
-
-/* A private line to this browser's player: no one else sees it. */
-.bubble.is-private {
-  background: rgba(222, 247, 250, 0.95);
-  box-shadow:
-    inset 0 0 0 1.5px var(--oh-sea),
-    0 6px 16px -6px rgba(0, 0, 0, 0.45);
-}
-
-@keyframes oh-bubble-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.7);
-  }
-}
-
-@keyframes oh-bubble-out {
-  to {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.92);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bubble,
-  .bubble.is-leaving {
-    animation: none;
   }
 }
 

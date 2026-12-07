@@ -7,6 +7,7 @@ import { QUALITY, type QualityName } from '../render/quality.ts';
 import {
   type IconName,
   badge,
+  confirmDialog,
   bars,
   brandMark,
   button,
@@ -202,7 +203,7 @@ export class UI {
   private readonly hudFps = el('span', { class: 'oh-fps__n' }, '—');
   private readonly hudHealth = pill('idle', 'Measuring');
   private readonly hudGraph = el('canvas', { class: 'oh-graph' });
-  private readonly hudCaption = el('div', { class: 'oh-caption' }, ' ');
+  private readonly hudCaption = el('div', { class: 'oh-caption oh-caption--mono' }, ' ');
   private perfHudOn = false;
   private lastReport: PerfReport | null = null;
   private lastHistory: number[] = [];
@@ -217,9 +218,7 @@ export class UI {
   private readonly sheets: Record<Section, ReturnType<typeof sheet>>;
   private section: Section | null = null;
   private readonly mapDialog = el('dialog', { class: 'oh-map', 'aria-label': 'Platform map' });
-  private readonly dialog = el('div', { class: 'oh-dialog-backdrop' });
-  private readonly dialogBody = el('p', { class: 'oh-dialog__body', id: 'oh-logout-desc' });
-  private readonly stayButton = button({ label: 'Stay aboard', variant: 'secondary', onClick: () => this.closeDialog() });
+  private readonly confirm = confirmDialog();
 
   // Time & weather sheet
   private readonly clockBig = el('div', { class: 'oh-clock__time' }, '--:--');
@@ -256,7 +255,7 @@ export class UI {
   // Performance sheet
   private readonly fpsBig = el('span', { class: 'oh-fps__n' }, '—');
   private readonly healthBig = pill('idle', 'Measuring');
-  private readonly frameLine = el('div', { class: 'oh-caption', style: 'font: 500 12px/1.3 var(--font-mono)' }, ' ');
+  private readonly frameLine = el('div', { class: 'oh-caption oh-caption--mono' }, ' ');
   private readonly graph = el('canvas', { class: 'oh-graph' });
   private readonly stats = statGrid({ cpu: 'CPU', gpu: 'GPU', long: 'Long frames', draws: 'Draw calls', tris: 'Triangles', compute: 'Compute', memory: 'Memory', textures: 'Textures', canvas: 'Canvas' });
   private readonly cpuBars = bars();
@@ -301,7 +300,7 @@ export class UI {
     };
     this.buildHud();
     this.buildJoin();
-    this.accountSheet = buildAccount(this.sheets.account, (a) => {
+    this.accountSheet = buildAccount(this.sheets.account, this.confirm, (a) => {
       this.account = a;
       this.refreshAccount();
       this.handlers.onAccountChanged(a);
@@ -310,7 +309,6 @@ export class UI {
     this.buildSettings();
     this.buildPerf();
     this.buildControls();
-    this.buildDialog();
     this.buildMenu();
     this.refreshAccount();
     this.root.append(this.hud, this.veil, this.menu, this.join);
@@ -324,7 +322,7 @@ export class UI {
       }
       // Esc with the cursor already free closes the dialog, then the open section.
       if (e.code === 'Escape' && this.cursorFree && !this.chatOpen) {
-        if (shown(this.dialog)) this.closeDialog();
+        if (this.confirm.open) this.confirm.dismiss();
         else this.openSection(null);
       }
     });
@@ -363,7 +361,7 @@ export class UI {
     this.signOutLink.addEventListener('click', () => this.handlers.onSignOut());
     const form = el(
       'form',
-      { class: 'oh-join__card oh-glass oh-glass--strong oh-enter', style: '--i: 3', novalidate: '' },
+      { class: 'oh-intro__card oh-glass oh-glass--strong oh-enter', style: '--i: 3', novalidate: '' },
       this.serverLine,
       this.whoLine,
       this.credentials,
@@ -386,10 +384,10 @@ export class UI {
       el('div', { class: 'oh-join__scrim' }),
       el(
         'div',
-        { class: 'oh-join__col' },
-        el('div', { class: 'oh-join__brand oh-enter', style: '--i: 0' }, brandMark(40), el('span', { class: 'oh-eyebrow' }, COORDS)),
+        { class: 'oh-intro oh-join__col' },
+        el('div', { class: 'oh-intro__brand oh-enter', style: '--i: 0' }, brandMark(40), el('span', { class: 'oh-eyebrow' }, COORDS)),
         el('h1', { class: 'oh-wordmark oh-enter', style: '--i: 1' }, 'Oilrig'),
-        el('p', { class: 'oh-join__tagline oh-enter', style: '--i: 2' }, 'A glass pavilion on a converted platform, 20 m above the open ocean.'),
+        el('p', { class: 'oh-intro__tagline oh-enter', style: '--i: 2' }, 'A glass pavilion on a converted platform, 20 m above the open ocean.'),
         form,
       ),
       el('div', { class: 'oh-join__foot oh-enter', style: '--i: 5' }, el('div', { class: 'oh-keys' }, ...essentials.map(([k, l]) => el('span', {}, keys(k), l))), this.conditions),
@@ -797,9 +795,9 @@ export class UI {
         el('p', { class: 'oh-rail__hint' }, 'or click anywhere in the world'),
       ),
       nav,
-      el('div', { class: 'oh-rail__foot' }, button({ label: 'Leave', variant: 'quiet-danger', block: true, icon: 'logout', onClick: () => this.openDialog() })),
+      el('div', { class: 'oh-rail__foot' }, button({ label: 'Leave', variant: 'quiet-danger', block: true, icon: 'logout', onClick: () => this.askLeave() })),
     );
-    this.menu.append(scrim, rail, map, ...Object.values(this.sheets).map((s) => s.el), this.dialog);
+    this.menu.append(scrim, rail, map, ...Object.values(this.sheets).map((s) => s.el), this.confirm.el);
     this.menu.hidden = true;
   }
 
@@ -830,7 +828,8 @@ export class UI {
   setCursorFree(free: boolean) {
     this.cursorFree = free && this.joined;
     this.hud.classList.toggle('is-menu', this.cursorFree);
-    reveal(this.status, !this.cursorFree);
+    // The sheets open across the top of the screen: the status and the compass step aside.
+    for (const e of [this.status, this.compass, this.compassDeg]) reveal(e, !this.cursorFree);
     if (this.cursorFree) {
       this.refreshIdentity();
       reveal(this.menu, true);
@@ -838,46 +837,19 @@ export class UI {
     }
     this.mapDialog.close();
     if (!this.menu.hidden) reveal(this.menu, false, 220);
-    this.closeDialog();
+    this.confirm.dismiss();
     this.closePanels();
   }
 
-  private buildDialog() {
-    const confirm = button({
-      label: 'Leave',
-      variant: 'danger',
+  private async askLeave() {
+    const leave = await this.confirm.ask({
       icon: 'logout',
-      onClick: () => {
-        this.closeDialog();
-        this.handlers.onLeave();
-      },
+      title: 'Leave the platform?',
+      body: this.connected ? 'You’ll go back to the start screen, still signed in. Everyone aboard will see that you left.' : 'You’ll go back to the start screen.',
+      confirm: 'Leave',
+      cancel: 'Stay aboard',
     });
-    this.dialog.append(
-      el(
-        'div',
-        { class: 'oh-dialog oh-glass oh-glass--strong', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'oh-logout-title', 'aria-describedby': 'oh-logout-desc' },
-        el('div', { class: 'oh-dialog__icon' }, icon('logout')),
-        el('h2', { class: 'oh-dialog__title', id: 'oh-logout-title' }, 'Leave the platform?'),
-        this.dialogBody,
-        el('div', { class: 'oh-dialog__actions' }, this.stayButton, confirm),
-      ),
-    );
-    this.dialog.addEventListener('click', (e) => {
-      if (e.target === this.dialog) this.closeDialog();
-    });
-    this.dialog.hidden = true;
-  }
-
-  private openDialog() {
-    this.dialogBody.textContent = this.connected
-      ? 'You’ll go back to the start screen, still signed in. Everyone aboard will see that you left.'
-      : 'You’ll go back to the start screen.';
-    reveal(this.dialog, true);
-    this.stayButton.focus();
-  }
-
-  private closeDialog() {
-    reveal(this.dialog, false, 200);
+    if (leave) this.handlers.onLeave();
   }
 
   // ---------------------------------------------------------------- time & weather
@@ -1104,13 +1076,22 @@ export class UI {
           keyRow('E', 'Climb out once landed'),
         ),
       ),
-      el('p', { class: 'oh-note' }, icon('compass'), el('span', {}, 'The sliding doors open by themselves as you walk up to them. Over open water the drone stays 10 m above the sea.')),
-      el(
-        'p',
-        { class: 'oh-note' },
-        icon('alert'),
-        el('span', {}, 'Gamepad: left stick moves, right stick looks, A jumps, X uses, LB runs, Y flies the drone home, RB looks around in the drone, a click of the right stick switches the view.'),
+      section(
+        'Gamepad',
+        group(
+          keyRow('Left\u00a0stick', 'Move and fly'),
+          keyRow('Right\u00a0stick', 'Look'),
+          keyRow('A', 'Jump'),
+          keyRow('X', 'Use the elevator and the drone'),
+          keyRow('LB', 'Run'),
+          keyRow('RT / A', 'Climb in the drone'),
+          keyRow('LT / B', 'Descend in the drone'),
+          keyRow('RB', 'Hold to look around in the drone'),
+          keyRow('Y', 'Fly home and land on the helipad'),
+          keyRow('Right\u00a0stick\u00a0click', 'Switch the view'),
+        ),
       ),
+      el('p', { class: 'oh-note' }, icon('info'), el('span', {}, 'The sliding doors open by themselves as you walk up to them. Over open water the drone stays 10 m above the sea.')),
     );
   }
 }

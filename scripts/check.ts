@@ -29,6 +29,15 @@ const RULES: Rule[] = [
       'Display names are compared one way everywhere: sameName(a, b) or displayKey(name) from @oilrig/shared ' +
       '(packages/shared/src/protocol/account.ts). toLowerCase() misses spacing, compatibility forms and invisible characters.',
   },
+  {
+    id: 'native-dialog',
+    files: /^apps\/client\/src\/.*\.ts$/,
+    // `confirm(…)`, `window.alert(…)`; not `this.confirm.ask(…)` or `confirmDialog()`.
+    pattern: /(?:^|[^\w.$])(?:window\.)?(?:alert|confirm|prompt)\(/,
+    message:
+      "The browser's own alert, confirm and prompt look like nothing else in the game and stop its frame loop. " +
+      'Ask with confirmDialog() (apps/client/src/ui/components/dialog.ts); the game has one in UI.confirm.',
+  },
 ];
 
 const ALLOW = /\/\/ check-allow ([\w-]+): (.+) \(until (\d{4}-\d{2}-\d{2}), approved by ([^)]+)\)/;

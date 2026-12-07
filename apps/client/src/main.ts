@@ -1,6 +1,7 @@
 import { REVISION } from 'three/webgpu';
 import { U } from './state.ts';
 import { UI } from './ui/ui.ts';
+import { showFatal } from './ui/fatal.ts';
 import { Player } from './player/player.ts';
 import { reportRefused } from './refused.ts';
 import { createPipeline } from './render/pipeline.ts';
@@ -22,7 +23,7 @@ async function boot() {
   const app = document.getElementById('app')!;
   if (!('gpu' in navigator)) {
     hideLoading();
-    app.innerHTML = `<div class="fatal">Oilrig needs WebGPU.<br/>Use a current Chrome or Edge, or Safari 26+.</div>`;
+    showFatal(app, 'Oilrig needs WebGPU.', 'This browser does not offer it. Use a current Chrome or Edge, or Safari 26+.');
     reportRefused('no-api');
     return;
   }
@@ -128,5 +129,5 @@ boot().catch((err) => {
   console.error(err);
   hideLoading();
   const app = document.getElementById('app');
-  if (app) app.innerHTML = `<div class="fatal">Failed to start: ${String(err?.message ?? err)}</div>`;
+  if (app) showFatal(app, 'Oilrig could not start.', String(err?.message ?? err), true);
 });

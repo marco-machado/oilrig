@@ -28,6 +28,7 @@ import { createMaterials } from '../world/materials/index.ts';
 import { buildProps } from '../world/props.ts';
 import { buildStructure } from '../world/structure.ts';
 import { Tender } from '../world/tender.ts';
+import { showFatal } from '../ui/fatal.ts';
 
 /** Sample offsets (m) around a point, for lamplight estimates. */
 export const RING: Array<[number, number]> = [
@@ -66,7 +67,7 @@ export async function buildStage(app: HTMLElement) {
   const [avatars] = await Promise.all([Avatars.create(sw.stairs), init]);
   if (!(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend) {
     hideLoading();
-    app.innerHTML = `<div class="fatal">WebGPU could not be initialised on this device.</div>`;
+    showFatal(app, 'WebGPU could not be initialised on this device.', 'The browser has WebGPU but could not start it on this graphics card. Updating the browser or the graphics driver may help.', true);
     void reportNoWebGPU();
     return null;
   }

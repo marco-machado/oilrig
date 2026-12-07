@@ -2,6 +2,7 @@ import { getLayout, type PlaceDef } from '@oilrig/shared/layout/index.ts';
 import { el, svg } from '../ui/components/dom.ts';
 import { brandMark, icon } from '../ui/components/icons.ts';
 import { COORDS } from '../ui/coords.ts';
+import '../ui/components.css';
 import { createModel, levels, type Level } from './model.ts';
 
 const { places } = getLayout();
@@ -15,7 +16,7 @@ const view = document.querySelector<HTMLButtonElement>('#view')!;
 const home = document.querySelector('header a')!;
 const dialog = window.frameElement?.closest('dialog');
 if (dialog) {
-  const close = el('button', { type: 'button', class: 'close', 'aria-label': 'Close map' },
+  const close = el('button', { type: 'button', class: 'oh-btn oh-btn--secondary oh-btn--sm close', 'aria-label': 'Close map' },
     icon('close'), el('span', {}, 'Close map'));
   home.replaceWith(close);
   close.onclick = () => dialog.close();

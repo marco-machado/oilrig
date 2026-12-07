@@ -20,7 +20,7 @@ import { abs, color, float, fog, fract, fwidth, max, min, mix, positionWorld, ra
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
-import '../ui/style.css';
+import '../ui/components.css';
 import './viewer.css';
 import { U } from '../state.ts';
 import { createMaterials } from '../world/materials/index.ts';

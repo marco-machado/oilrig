@@ -225,17 +225,26 @@ describe("an agent's inbox", () => {
       expect(former).not.toBe(agentId('key', 'Night Owl'));
       store.addChat(line(0, { id: former, name: 'Night Owl' }), true);
       store.addChat({ ...line(1), from: former, name: 'Night Owl' }, false);
+      // It joined under another spelling of the name once, which had an id of its own then.
+      const spaced = formerAgentId('key', 'night  owl');
+      expect(spaced).not.toBe(former);
+      store.addChat(line(3, { id: spaced, name: 'night  owl' }), true);
+      // Another key's agent of the same name is someone else.
+      const theirs = { id: formerAgentId('other', 'Night Owl'), name: 'Night Owl' };
+      store.addChat(line(4, theirs), true);
       const other = { id: agentId('key', 'Sleeper'), name: 'Sleeper' };
       store.addChat(line(2, other), true);
       const world = await makeWorld({ store });
       const agents = await AgentManager.create(world);
       const a = agents.spawn('key', 'Night Owl');
-      expect(a.unread).toEqual({ messages: 1, private: 1 });
-      expect(a.readMessages({ limit: 10 }).map((e) => e.to?.id)).toEqual([a.id]);
+      expect(a.unread).toEqual({ messages: 2, private: 2 });
+      expect(a.readMessages({ limit: 10 }).map((e) => e.to?.id)).toEqual([a.id, a.id]);
       expect(store.unreadChat(former)).toEqual([]);
+      expect(store.unreadChat(spaced)).toEqual([]);
+      expect(store.unreadChat(theirs.id).map((e) => e.id)).toEqual(['line-4']);
       expect(store.unreadChat(a.id)).toEqual([]);
       // What it said before is its own again, and nobody else's lines moved.
-      expect(store.recentChat(10, [a.id]).map((e) => e.id)).toEqual(['line-0', 'line-1']);
+      expect(store.recentChat(10, [a.id]).map((e) => e.id)).toEqual(['line-0', 'line-1', 'line-3']);
       expect(store.unreadChat(other.id).map((e) => e.id)).toEqual(['line-2']);
       agents.stop();
     }

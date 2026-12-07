@@ -49,10 +49,10 @@ export function agentId(keyId: string, name: string) {
   return idOf(keyId, displayKey(agentName(name)));
 }
 
-/** The id the same agent had while ids went by the name's case alone. It differs from `agentId`
- * only for a name with spacing, compatibility forms or invisible characters; `spawn` moves the
- * chat kept under it to the id of today. Remove it with its exception: an unread line is kept
- * 30 days, so by then nothing is left under such an id. */
+/** The id the same agent had while ids went by the name's case alone: one for each spelling of
+ * its name, where `agentId` has one for them all. `spawn` moves the chat kept under them to the
+ * id of today. Remove it with its exception: an unread line is kept 30 days, so by then nothing
+ * is left under such an id. */
 export function formerAgentId(keyId: string, name: string) {
   // check-allow name-case: finds the chat stored under ids made before they went by displayKey (until 2027-01-31, approved by Marco)
   return idOf(keyId, agentName(name).toLowerCase());
@@ -169,8 +169,11 @@ export class AgentManager {
     // Do not spawn inside someone: step aside along a small spiral if needed.
     const spot = this.freeSpot(at);
     const id = agentId(keyId, name);
-    const former = formerAgentId(keyId, name);
-    if (former !== id) this.world.moveChat(former, id);
+    // Every spelling of this name the key joined under before had an id of its own: the chat
+    // says which spellings there were, and the hash that only this key's spelling gives proves it.
+    for (const was of this.world.chatParties()) {
+      if (was.id !== id && sameName(was.name, name) && formerAgentId(keyId, was.name) === was.id) this.world.moveChat(was.id, id);
+    }
     const player = this.world.addAgent(name, spot, layout.spawn.yaw, id);
     const agent = new Agent(this.world, this.nav, player, keyId);
     this.agents.set(agent.id, agent);

@@ -72,7 +72,7 @@ Churn is commits touching the file in the last 90 days (the repository has 94 co
 ### 6) `[ASK USER]` Questions
 
 1. [ASK USER] The browser suites never run in CI. Is running them by hand before merging the intended process, or do you want a GPU runner (or a scheduled local run)?
-2. Answered 2026-12-07: agent ids are hashed from `displayKey`; `spawn` moves the chat kept under the former id (`formerAgentId`, an exception approved until 2027-01-31); `check.ts` refuses a placeholder such as "pending" as an approver.
+2. Answered 2026-12-07: agent ids are hashed from `displayKey`; `spawn` moves the chat kept under the former ids, one for each spelling the name was joined under (`formerAgentId`, an exception approved until 2027-01-31); `check.ts` refuses a placeholder such as "pending" as an approver.
 3. [ASK USER] Should the server set security headers (CSP, `X-Frame-Options`, HSTS) itself, or is that left to the proxy in front of each deployment? Finding: the proxy in front of production adds none today. A CSP has to be tried in a WebGPU browser (WASM, workers) before it is enforced.
 4. [ASK USER] `drone.ts` keeps the drone's behaviour in one 928-line file on purpose (CLAUDE.md), with the Manta's geometry beside it in `world/manta/`. Is there a size at which you want it, `ui.ts` or `world.ts` split, or is one file per feature the rule?
 5. [ASK USER] There is no formatter or linter. Is that deliberate, or should one be added?

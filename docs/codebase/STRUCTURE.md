@@ -22,7 +22,7 @@ Verified on 2026-12-06 at commit `81739b3`. 391 tracked files.
 | `Dockerfile` | The container image | the file |
 | `CLAUDE.md`, `AGENTS.md`, `README.md` | Agent rules; Codex browser-test notes; features, API, deploy | the files |
 
-Not source (gitignored): `node_modules`, `dist`, `bench-results/` (1.1 GB), `output/` (106 MB), `test-results/`, `apps/server/data*`, `apps/client/.wrangler/` (61 MB, leftover), `.idea/`. `.claude/worktrees/` (1.5 GB, three git worktrees) is excluded locally through `.git/info/exclude`, not `.gitignore`.
+Not source (gitignored): `node_modules`, `dist`, `bench-results/` (1.1 GB), `output/` (106 MB), `test-results/`, `apps/server/data*`, `.idea/`. `.claude/worktrees/` (1.5 GB, three git worktrees) is excluded locally through `.git/info/exclude`, not `.gitignore`.
 
 ### 2) Entry Points
 

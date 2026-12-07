@@ -19,7 +19,6 @@ Verified on 2026-12-06 at commit `81739b3`. Production code contains no `TODO`, 
 
 | Debt item | Why it exists | Where | Risk if ignored | Suggested fix |
 |-----------|---------------|-------|-----------------|---------------|
-| Leftovers of the workerd era | The server once ran in Cloudflare workerd | `.gitignore` ("delete the directory and this line"), `apps/client/.wrangler/` (61 MB on disk) | Misleads a reader about the platform | Delete the directory and the ignore line |
 | Unused constant `NET.tickHz` | [TODO] origin unknown | `packages/shared/src/config.ts:25`; grep finds no reader in `apps`, `packages`, `tests` | Suggests a 30 Hz tick that does not exist (agents step at 60 Hz, snapshots at 20 Hz) | Remove it |
 | `NET.sessionTtlMs` (10 min) is a player-memory TTL, not the 30-day auth session | Name predates accounts | `packages/shared/src/config.ts:33`, used at `apps/server/src/world/world.ts:346`; auth uses `SESSION_MS` in `db/accounts.ts` | Confusion between the two "sessions" | Rename (for example `placeTtlMs`) |
 | Ad hoc schema migration | Small schema, one developer | `apps/server/src/db/world-store.ts` (`PRAGMA table_info` + `ALTER TABLE ADD COLUMN`) | Harder to make a change that is not an added column | Add `PRAGMA user_version` steps when the next non-additive change comes |
@@ -79,7 +78,7 @@ Churn is commits touching the file in the last 90 days (the repository has 94 co
 5. [ASK USER] There is no formatter or linter. Is that deliberate, or should one be added?
 6. [ASK USER] Do you want test coverage measured (and a threshold), or are behaviour tests without a coverage number the intent?
 7. [ASK USER] Is there a backup of the production `/data` volume outside this repository? Nothing here automates one.
-8. [ASK USER] Three git worktrees sit under `.claude/worktrees/` (1.5 GB: `code/agent-api-improvements` and `code/pstack-correct-2941d4` are merged into main per `git branch --merged main`; `code/drone-cabin-review` at 6c4fee7 is not). Are any still needed? Also `apps/client/.wrangler/` (61 MB), which `.gitignore` says to delete.
+8. [ASK USER] Three git worktrees sit under `.claude/worktrees/` (1.5 GB: `code/agent-api-improvements` and `code/pstack-correct-2941d4` are merged into main per `git branch --merged main`; `code/drone-cabin-review` at 6c4fee7 is not). Are any still needed?
 9. [ASK USER] Should `docs/codebase/` be committed, and should CLAUDE.md point to it? (`docs/` is tracked; `.dockerignore` already keeps it out of the image.)
 
 ### 7) Evidence

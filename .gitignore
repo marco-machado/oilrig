@@ -9,8 +9,6 @@ bench-results
 playwright-report
 .playwright-cli
 .idea
-# Local state left from when the server ran in workerd; delete the directory and this line.
-.wrangler
 # The dev server's database (DATA_DIR).
 apps/server/data*
 .env

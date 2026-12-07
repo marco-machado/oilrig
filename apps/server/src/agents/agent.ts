@@ -99,7 +99,7 @@ interface TurnTask extends TaskBase {
 
 type Task = MoveTask | WalkTask | TurnTask;
 
-/** What the agent's body is doing: on its feet (riding the elevator included), or sitting in a passenger seat of the drone. */
+/** What the agent's body is doing: on its feet (riding the elevator included), or sitting in the passenger seat of the drone. */
 export type Body = { kind: 'walking' } | { kind: 'seated'; seat: number };
 
 /** Compass heading (degrees clockwise from north) of a layout yaw. */
@@ -375,7 +375,7 @@ export class Agent {
     this.sync();
   }
 
-  /** Sits down in a free passenger seat of the drone, if it stands within reach; whatever the agent was doing stops. */
+  /** Sits down in the passenger seat of the drone, if it is free and the drone stands within reach; whatever the agent was doing stops. */
   board(now = Date.now()): BoardResult {
     const r = this.world.board(this.player, { pilot: false }, now);
     if (r.ok) {

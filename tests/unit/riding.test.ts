@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { DIMS, type ServerMessage, type Vec3, droneBodyBoxes, elevatorPose, exitSpots, inCar, inDoorway } from '@oilrig/shared';
+import { DIMS, type ServerMessage, type Vec3, droneSolids, elevatorPose, exitSpots, inCar, inDoorway } from '@oilrig/shared';
 import { AGENT_DT, type Agent, headingOf } from '../../apps/server/src/agents/agent.ts';
 import { AgentManager } from '../../apps/server/src/agents/manager.ts';
 import { EventLog } from '../../apps/server/src/api/events.ts';
@@ -9,7 +9,7 @@ import type { World } from '../../apps/server/src/world/world.ts';
 import { makeWorld, who } from './helpers.ts';
 
 // Agents ride the drone and the elevator the way people do, through the API's interact: they sit
-// in a passenger seat of the drone, go wherever it goes and climb out beside it; they call the
+// in the passenger seat of the drone, go wherever it goes and climb out beside it; they call the
 // elevator, step in, press its button and are carried with its floor. These tests drive the real
 // world, navmesh and motor through ApiService, stepping the agents as the server's loop does.
 
@@ -76,7 +76,7 @@ describe('an agent in the drone', () => {
     }
   });
   // Last of these: a failure in mid-flight leaves the drone in the air, flying itself home.
-  it('sits in a passenger seat, never the pilot’s, and goes where a person flies the drone', async () => {
+  it('sits in the passenger seat, never the pilot’s, and goes where a person flies the drone', async () => {
     const a = agents.spawn(KEY, 'Rider', 'helipad');
     let pilot: ReturnType<typeof person> | null = null;
     try {
@@ -92,7 +92,7 @@ describe('an agent in the drone', () => {
       expect(boarded.status).toBe('boarded');
       expect(boarded.avatar.body).toEqual({ kind: 'seated', seat: 1 });
       expect(boarded.avatar.heading).toBe(parked);
-      expect(world.crew.seats).toEqual([null, a.id, null, null]);
+      expect(world.crew.seats).toEqual([null, a.id]);
       expect(world.drone.state.phase).toBe('landed');
       expect(actionsOf(a, 'drone')).toEqual(['leave']);
       expect(service.perception(KEY, a.id).self.body).toEqual({ kind: 'seated', seat: 1 });
@@ -108,7 +108,7 @@ describe('an agent in the drone', () => {
       pilot = person('Flyer');
       pilot.p.pose = { ...pilot.p.pose, p: [PAD[0] - 5, PAD[1], PAD[2] + 2], t: Date.now() };
       world.handle(pilot.conn, pilot.p, { type: 'board' });
-      expect(world.crew.seats).toEqual([pilot.p.info.id, a.id, null, null]);
+      expect(world.crew.seats).toEqual([pilot.p.info.id, a.id]);
       expect(world.drone.state.phase).toBe('piloted');
       const up: Vec3 = [PAD[0], PAD[1] + 5, PAD[2]];
       world.handle(pilot.conn, pilot.p, { type: 'drone', p: up, v: [0, 0, 0], yaw: 0.3, pitch: 0, roll: 0, rotor: 1, grounded: false });
@@ -147,8 +147,10 @@ describe('an agent in the drone', () => {
       expect(flat(left.avatar.position, out)).toBeLessThan(0.05);
       const beside = exitSpots({ position: [...PAD], yaw }, 1);
       expect(Math.min(...beside.map((c) => flat(out, c)))).toBeLessThan(0.7);
-      const cabin = droneBodyBoxes([...PAD], yaw)[0];
-      expect(flat(out, cabin.center)).toBeGreaterThan(Math.min(cabin.half[0], cabin.half[2]));
+      // Clear of everything solid of it: the hull, and the fans beside it.
+      for (const solid of droneSolids([...PAD], yaw)) {
+        expect(flat(out, solid.center)).toBeGreaterThan(solid.shape === 'box' ? Math.min(solid.half[0], solid.half[2]) : solid.radius);
+      }
       expect(Math.abs(out[1] - PAD[1])).toBeLessThan(0.1);
       for (let i = 0; i < 60; i++) tick();
       expect(flat(a.position, out)).toBeLessThan(0.05); // stands there, on the deck
@@ -165,7 +167,8 @@ describe('an agent in the drone', () => {
     /** Whether `p` stands within the cabin's footprint, the drone standing as it does now. */
     const inCabin = (p: Vec3) => {
       const d = world.dronePose();
-      const cabin = droneBodyBoxes(d.position, d.yaw)[0];
+      const cabin = droneSolids(d.position, d.yaw)[0];
+      if (cabin.shape !== 'box') throw new Error('the hull comes first, as a box');
       const dx = p[0] - cabin.center[0];
       const dz = p[2] - cabin.center[2];
       const c = Math.cos(d.yaw);

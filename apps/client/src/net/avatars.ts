@@ -38,8 +38,8 @@ export interface SeatedPose {
 }
 
 /**
- * Sitting in the drone: thighs level, shins down to the cabin floor (0.44 below the cushion),
- * hands on the lap. The root is the feet frame; the caller puts it DRONE.seatedHips below the
+ * Sitting in the drone: thighs level, shins down to the cabin floor (as far below the cushion
+ * as DRONE.seats and DRONE.body.floor say), hands on the lap. The root is the feet frame; the caller puts it DRONE.seatedHips below the
  * cushion in the body frame, so the hips rest on the seat whatever the cabin's bank.
  */
 function sit(a: Figure, seat: SeatedPose) {

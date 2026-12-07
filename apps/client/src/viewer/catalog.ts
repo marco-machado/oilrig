@@ -118,7 +118,7 @@ const drone: Entry = {
   name: 'Passenger drone',
   category: 'Vehicles',
   about:
-    'Four-seat electric air taxi with a pearl-white cabin, blue upholstered seats and a curved flight display. Four swept carbon arms carry ducted three-blade rotors. The airframe has landing skids, navigation lights, a beacon, a strobe and a landing light.',
+    'The Manta: a two-seat electric multicopter. A petrol-blue pod under a panoramic canopy, with cognac leather seats side by side and a flight display ahead of the pilot. A wishbone on each side carries two four-blade fans in slim rings at chest height. It stands on two skids, with a band of headlamps across the nose and a red lamp round the tail.',
   source: 'apps/client/src/world/drone.ts',
   inWorld: 'One, based on the helipad. Anyone can fly it; now and then it flies off on its own.',
   view: { dir: [-1, 0.55, -1.25] },

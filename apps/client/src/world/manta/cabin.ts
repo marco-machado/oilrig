@@ -1,12 +1,20 @@
-import { CylinderGeometry, Group, Vector3 } from 'three/webgpu';
-import { Fittings, piping, surface } from '../../world/drone.ts';
+import { CylinderGeometry, Group, type Material, Mesh, Vector3 } from 'three/webgpu';
+import { DIMS } from '@oilrig/shared';
+import { Fittings, piping, surface } from '../fittings.ts';
 import { beam, crown, halfWidthAt, nose, shell, sill } from './airframe.ts';
-import { instrumentGlass, type Finishes } from './finishes.ts';
+import type { Finishes } from './finishes.ts';
+
+// The Manta's cabin: two seats side by side, the pilot on the left with the flight display
+// ahead of them, a centre console, the dash under the canopy and the lining.
 
 const { PI, sin, cos, abs, sqrt } = Math;
 const tau = 2 * PI;
 const signed = (x: number, p: number) => Math.sign(x) * abs(x) ** p;
-export const seatX = 0.455;
+/** How far each seat sits from the centreline. */
+const seatX = DIMS.DRONE.seats[1][0];
+/** The flight display's glass (m): what is drawn on it has this shape. */
+const DISPLAY = { width: 0.53, height: 0.177 } as const;
+export const displayAspect = DISPLAY.width / DISPLAY.height;
 
 // Soft radiused profiles, with separate longitudinal and transverse fullness.
 function pad(x: number, y: number, z: number, w: number, h: number, d: number, tilt = 0, p = 0.44) {
@@ -81,8 +89,10 @@ function fasciaDepth(x: number, y: number) {
   return -1.757 + 0.112 * x * x + 0.196 * x ** 6 + (1.34 - y) * 0.25;
 }
 
-function instruments(parts: Fittings, m: Finishes) {
-  const panel = (w: number, h: number, depth: number) => surface(84, 16, (u, v) => {
+/** The pilot's display in its bezel. Returns the glass, which shows `display`. */
+function instruments(parts: Fittings, m: Finishes, display: Material) {
+  const cols = 84, rows = 16;
+  const panel = (w: number, h: number, depth: number) => surface(cols, rows, (u, v) => {
     const x = (u - 0.5) * w, r = 0.049;
     const edge = Math.max(0, abs(x) - w / 2 + r);
     const y = (v - 0.5) * (h - 2 * (r - sqrt(Math.max(0, r * r - edge * edge))));
@@ -90,10 +100,21 @@ function instruments(parts: Fittings, m: Finishes) {
   });
   parts.add(m.seal, panel(0.551, 0.191, -0.002));
   parts.add(m.alloy, panel(0.543, 0.189, 0));
-  parts.add(instrumentGlass(), panel(0.53, 0.177, 0.003));
+  const glass = panel(DISPLAY.width, DISPLAY.height, 0.003);
+  // The glass's ends are rounded, where its rows draw together: map the picture by height, so
+  // it keeps its proportions there and loses only its corners.
+  const { position, uv } = glass.attributes;
+  for (let i = 0; i < uv.count; i++) uv.setY(i, 0.5 + (position.getY(i) - 1.153) / DISPLAY.height);
+  const screen = new Mesh(glass, display);
+  screen.name = 'Pilot flight display';
+  screen.castShadow = false;
+  screen.receiveShadow = true;
+  // A few points round its edge, for asking whether a camera sees all of it.
+  const rim = [0, cols / 2, cols].flatMap((i) => [0, rows / 2, rows].map((j) => new Vector3().fromBufferAttribute(position, j * (cols + 1) + i)));
+  return { screen, rim };
 }
 
-function dash(parts: Fittings, m: Finishes) {
+function dash(parts: Fittings, m: Finishes, display: Material) {
   // All the inlays follow one double arch, sweeping back into the doors.
   const profile = (u: number) => {
     const x = (u - 0.5) * 2.12, lobe = sin(PI * abs(x)) ** 2;
@@ -174,8 +195,8 @@ function dash(parts: Fittings, m: Finishes) {
       return p;
     }, 3, 0.0015));
   }
-  instruments(parts, m);
   emblem(parts, m, seatX, 1.158, -1.681, 0.055);
+  return instruments(parts, m, display);
 }
 
 function lining(parts: Fittings, m: Finishes) {
@@ -220,13 +241,13 @@ function lining(parts: Fittings, m: Finishes) {
   emblem(parts, m, 0, 1.89, 0.023, 0.087, true);
 }
 
-export function cabin(m: Finishes) {
+export function cabin(m: Finishes, display: Material) {
   const parts = new Fittings();
   lining(parts, m);
-  dash(parts, m);
+  const { screen, rim } = dash(parts, m, display);
   centreConsole(parts, m);
   const group = new Group();
   group.name = 'Manta cabin';
-  group.add(parts.build('Cockpit'), seat(-1, m), seat(1, m));
-  return group;
+  group.add(parts.build('Cockpit'), seat(-1, m), seat(1, m), screen);
+  return { group, screen, rim };
 }

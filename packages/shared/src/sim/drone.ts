@@ -1,4 +1,5 @@
 import type * as RAPIER from '@dimforge/rapier3d-compat';
+import { PLAYER } from '../config.ts';
 import { DRONE } from '../layout/dims.ts';
 import type { Vec3 } from '../layout/types.ts';
 import type { StaticWorld } from '../physics/colliders.ts';
@@ -253,18 +254,51 @@ export function altitudeOf(p: Vec3) {
   return overPad ? p[1] - PAD[1] : p[1];
 }
 
-/** Box colliders of the drone standing at `position` with heading `yaw`: [centre, half extents, yaw]. */
-export function droneBodyBoxes(position: Vec3, yaw: number): Array<{ center: Vec3; half: Vec3; yaw: number }> {
+/** Every fan, both sides (front left, front right, rear left, rear right), in the body frame; `outer` is the radius of its rim. */
+export const DRONE_FANS: ReadonlyArray<{ x: number; y: number; z: number; radius: number; outer: number; side: -1 | 1 }> = DRONE.fans.flatMap((f) =>
+  ([-1, 1] as const).map((side) => ({ x: side * f.x, y: f.y, z: f.z, radius: f.radius, outer: f.radius + DRONE.fanRim.width, side })),
+);
+
+/** How far the airframe extends in the body frame, hull and fans together. */
+export const DRONE_EXTENT = {
+  /** Half the span across the fans' rims. */
+  halfSpan: Math.max(...DRONE_FANS.map((f) => f.x + f.outer)),
+  /** The front edge of the front rims and the back edge of the rear ones, along z. */
+  fanFront: Math.min(...DRONE_FANS.map((f) => f.z - f.outer)),
+  fanBack: Math.max(...DRONE_FANS.map((f) => f.z + f.outer)),
+  /** The fans' plane: from under the hubs to the top of the rims. */
+  fanUnder: Math.min(...DRONE_FANS.map((f) => f.y)) - DRONE.fanRim.height - 0.02,
+  fanTop: Math.max(...DRONE_FANS.map((f) => f.y)) + DRONE.fanRim.height,
+  /** The farthest any part is from the centre, seen from above. */
+  reach: Math.max(-DRONE.body.nose, DRONE.body.tail, ...DRONE_FANS.map((f) => Math.hypot(f.x, f.z) + f.outer)),
+} as const;
+
+/** A solid part of the parked drone: a box turned by `yaw`, or an upright cylinder. */
+export type DroneSolid = { shape: 'box'; center: Vec3; half: Vec3; yaw: number } | { shape: 'cylinder'; center: Vec3; radius: number; halfHeight: number };
+
+/**
+ * What is solid of the drone standing at `position` with heading `yaw`: the hull first, as a
+ * box; then on each side the wishbone that carries the fans, a box from the hull out to between
+ * their hubs; then the four fans, upright cylinders at chest height. Between them a side of the
+ * drone is closed from the front rim to the rear one: people walk round it, by the nose or the tail.
+ */
+export function droneSolids(position: Vec3, yaw: number): DroneSolid[] {
   const c = Math.cos(yaw);
   const s = Math.sin(yaw);
   // Body frame (x right, z back) to world, rotating counter-clockwise by yaw.
   const at = (x: number, y: number, z: number): Vec3 => [position[0] + x * c + z * s, position[1] + y, position[2] - x * s + z * c];
   const B = DRONE.body;
-  const boxes = [{ center: at(0, (B.roof + B.belly) / 2, (B.nose + B.tail) / 2), half: [B.halfWidth, (B.roof - B.belly) / 2, (B.tail - B.nose) / 2] as Vec3, yaw }];
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) boxes.push({ center: at(sx * DRONE.armX, DRONE.ductY, sz * DRONE.armZ), half: [DRONE.ductRadius + 0.1, 0.22, DRONE.ductRadius + 0.1], yaw });
-  }
-  return boxes;
+  const E = DRONE_EXTENT;
+  const fanY = (E.fanTop + E.fanUnder) / 2;
+  const fanHalf = (E.fanTop - E.fanUnder) / 2;
+  const solids: DroneSolid[] = [{ shape: 'box', center: at(0, (B.roof + B.belly) / 2, (B.nose + B.tail) / 2), half: [B.halfWidth, (B.roof - B.belly) / 2, (B.tail - B.nose) / 2], yaw }];
+  // The wishbone: from inside the hull's side to the nearer hub, between the two hubs along z.
+  const [front, rear] = [DRONE.fans[0], DRONE.fans[DRONE.fans.length - 1]];
+  const x0 = B.halfWidth - 0.1;
+  const x1 = Math.min(front.x, rear.x);
+  for (const side of [-1, 1]) solids.push({ shape: 'box', center: at((side * (x0 + x1)) / 2, fanY, (front.z + rear.z) / 2), half: [(x1 - x0) / 2, fanHalf, (rear.z - front.z) / 2], yaw });
+  for (const f of DRONE_FANS) solids.push({ shape: 'cylinder', center: at(f.x, fanY, f.z), radius: f.outer, halfHeight: fanHalf });
+  return solids;
 }
 
 /** Attitude of the drone: yaw, then pitch, then roll (the renderer's 'YXZ' order). */
@@ -295,7 +329,7 @@ export function bodyToWorld(origin: Vec3, local: Vec3, att: Attitude): Vec3 {
 
 /**
  * World position of a seat's cushion, or of a point `dy` above it in the body frame (the eye
- * at DRONE.seatedEye, the feet of a sitting avatar at -DRONE.seatedHips). Follows the body's
+ * at DRONE.seatedEye, the root of a sitting avatar at -DRONE.seatedHips). Follows the body's
  * pitch and roll when the pose has them, so the seat stays put inside a banking cabin.
  */
 export function seatPosition(pose: { position: Vec3 } & Attitude, seat: number, dy = 0): Vec3 {
@@ -303,24 +337,38 @@ export function seatPosition(pose: { position: Vec3 } & Attitude, seat: number, 
   return bodyToWorld(pose.position, [x, y + dy, z], pose);
 }
 
+/** Where someone sitting in `seat` has their feet: on the cabin floor under the cushion. */
+export function seatedFeet(pose: { position: Vec3 } & Attitude, seat: number): Vec3 {
+  return seatPosition(pose, seat, DRONE.body.floor - DRONE.seats[seat][1]);
+}
+
 /**
- * Spots beside the drone to climb out of `seat` at, best first: beside the seat, across the
- * cabin, behind the tail, ahead of the nose, then by the other row. Feet at the skids' height;
- * whoever climbs out still looks for a floor there.
+ * Spots beside the drone to climb out of `seat` at, best first: beside the nose on the seat's
+ * side, ahead of its front fan; the same across the nose; ahead of the nose; then round the
+ * tail, behind the rear fans, and behind the tail. The fans close both sides, so there is no
+ * standing beside the seat itself. Each spot has standing room clear of the drone (droneSolids)
+ * and open deck beyond it. Feet at the skids' height; whoever climbs out still looks for a
+ * floor there.
  */
 export function exitSpots(pose: { position: Vec3; yaw: number }, seat: number): Vec3[] {
-  const [sx, , sz] = DRONE.seats[seat];
-  const side = sx < 0 ? -1 : 1;
+  const side = DRONE.seats[seat][0] < 0 ? -1 : 1;
   const c = Math.cos(pose.yaw);
   const s = Math.sin(pose.yaw);
   const [x, y, z] = pose.position;
+  const B = DRONE.body;
+  const E = DRONE_EXTENT;
+  /** Room for a body beside something solid, with a step to spare. */
+  const room = PLAYER.radius + 0.25;
+  const beside = B.halfWidth + room;
+  const fore = E.fanFront - 0.15;
+  const aft = E.fanBack;
   const body: Array<[number, number]> = [
-    [side * 2.1, sz],
-    [-side * 2.1, sz],
-    [0, 3.4],
-    [0, -3.7],
-    [side * 2.1, 1.8],
-    [-side * 2.1, -1.8],
+    [side * beside, fore],
+    [-side * beside, fore],
+    [0, B.nose - room - 0.25],
+    [side * beside, aft],
+    [-side * beside, aft],
+    [0, B.tail + room + 0.25],
   ];
   return body.map(([bx, bz]): Vec3 => [x + bx * c + bz * s, y, z - bx * s + bz * c]);
 }
@@ -354,8 +402,8 @@ export class DroneCrew {
     return this.seats.filter(Boolean).length;
   }
 
-  /** A pilot takes the pilot's seat if it is free, else the first free passenger seat; a
-   * passenger only ever takes a passenger seat. */
+  /** A pilot takes the pilot's seat if it is free, else the passenger's; a passenger only
+   * ever takes the passenger's. */
   board(id: string, o: { pilot: boolean }): number | null {
     const have = this.seatOf(id);
     if (have !== null) return have;
@@ -630,19 +678,23 @@ export interface DroneInput {
   yaw: number;
 }
 
-/** Skids to duct tops, out to the nav lights: the box a route must have clear (droneClearPath). */
-const BODY_HALF = { x: DRONE.armX + DRONE.ductRadius + 0.2, y: (DRONE.ductY + 0.3) / 2, z: DRONE.armZ + DRONE.ductRadius + 0.2 };
+/** Skids to roof, out to the fans' rims, nose to tail: the box a route must have clear (droneClearPath). */
+const BODY_HALF = { x: DRONE_EXTENT.halfSpan + 0.2, y: DRONE.body.roof / 2, z: Math.max(-DRONE.body.nose, DRONE.body.tail) + 0.2 };
 /**
  * What the flown drone collides with, in the body frame (heights above the skids): the hull
- * from the skids to the roof, and the rotors' plane from under the ducts to their tops. Two
- * volumes, not one box around both: under the ducts there is 2.5 m of air, so the skids come
- * down onto the deck between planters, bollards and rails that the rotors merely pass over. One
- * box stood the drone on whatever was under a duct, its skids a metre in the air.
+ * from the skids to the roof, and the fans' plane from under their hubs to the top of their
+ * rims. Two volumes, not one box around both: under the fans there is 1.3 m of air, so the
+ * skids come down onto the deck beside planters and bollards that the fans merely pass over,
+ * while a rail, which stands higher than that, stops a fan. One box stood the drone on
+ * whatever was under a fan, its skids in the air.
  */
-const ROTORS_UNDER = 2.55;
 const VOLUMES = [
-  { half: { x: 1.3, y: DRONE.body.roof / 2, z: (DRONE.body.tail - DRONE.body.nose) / 2 }, y: DRONE.body.roof / 2, z: (DRONE.body.nose + DRONE.body.tail) / 2 },
-  { half: { x: BODY_HALF.x, y: (DRONE.ductY + 0.3 - ROTORS_UNDER) / 2, z: BODY_HALF.z }, y: (DRONE.ductY + 0.3 + ROTORS_UNDER) / 2, z: 0 },
+  { half: { x: DRONE.body.halfWidth + 0.08, y: DRONE.body.roof / 2, z: (DRONE.body.tail - DRONE.body.nose) / 2 }, y: DRONE.body.roof / 2, z: (DRONE.body.nose + DRONE.body.tail) / 2 },
+  {
+    half: { x: BODY_HALF.x, y: (DRONE_EXTENT.fanTop - DRONE_EXTENT.fanUnder) / 2, z: (DRONE_EXTENT.fanBack - DRONE_EXTENT.fanFront) / 2 + 0.2 },
+    y: (DRONE_EXTENT.fanTop + DRONE_EXTENT.fanUnder) / 2,
+    z: (DRONE_EXTENT.fanFront + DRONE_EXTENT.fanBack) / 2,
+  },
 ] as const;
 /** Idle rpm on the ground, and the rpm the rotors must reach before the skids leave it. */
 const ROTOR_IDLE = 0.35;
@@ -654,7 +706,7 @@ const ROTOR_LIFT = 0.8;
  * looks, and collides with the platform through Rapier's character controller.
  */
 export class DroneFlight {
-  /** The hull, then the rotors' plane (VOLUMES). */
+  /** The hull, then the fans' plane (VOLUMES). */
   private readonly colliders: RAPIER.Collider[];
   private readonly controller: RAPIER.KinematicCharacterController;
   private readonly sw: StaticWorld;

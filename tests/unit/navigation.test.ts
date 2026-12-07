@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { AUTO_DOOR, DIMS, PLAYER, type Vec3, droneBodyBoxes, findPlace, getLayout } from '@oilrig/shared';
+import { AUTO_DOOR, DIMS, DRONE_EXTENT, PLAYER, type Vec3, droneSolids, findPlace, getLayout } from '@oilrig/shared';
 import { AGENT_DT, Agent, type TaskResult } from '../../apps/server/src/agents/agent.ts';
 import { NavigationMesh } from '../../apps/server/src/agents/navmesh.ts';
 import type { World } from '../../apps/server/src/world/world.ts';
@@ -110,7 +110,7 @@ describe('agent navigation', () => {
     }
   });
 
-  it('walks around the parked drone and stops beside its cabin', async () => {
+  it('walks up to the parked drone and stops beside it, clear of its hull and its fans', async () => {
     const stand = { position: [...DIMS.DRONE.pad] as Vec3, yaw: 0 };
     world.sw.setDrone(stand);
     nav.setDrone(stand);
@@ -119,9 +119,17 @@ describe('agent navigation', () => {
       const r = await settle(a, a.moveTo(place('helipad'), 'Helipad'));
       expect(r?.status).toBe('nearest');
       const [x, , z] = a.position;
-      const cabin = droneBodyBoxes(stand.position, 0)[0];
-      expect(Math.abs(x - cabin.center[0]) < cabin.half[0] && Math.abs(z - cabin.center[2]) < cabin.half[2]).toBe(false);
-      expect(Math.hypot(x - 42, z)).toBeLessThan(3.5);
+      // Outside every solid part of it by a body's width, and as near as the fans let anyone get.
+      for (const solid of droneSolids(stand.position, 0)) {
+        const dx = Math.abs(x - solid.center[0]);
+        const dz = Math.abs(z - solid.center[2]);
+        if (solid.shape === 'box') expect(dx > solid.half[0] + PLAYER.radius - 0.02 || dz > solid.half[2] + PLAYER.radius - 0.02).toBe(true);
+        else expect(Math.hypot(dx, dz)).toBeGreaterThan(solid.radius + PLAYER.radius - 0.02);
+      }
+      expect(Math.hypot(x - 42, z)).toBeLessThan(DRONE_EXTENT.reach);
+      // And from there it walks on round the drone to the far side of the pad.
+      const far = await settle(a, a.moveTo([50, 20, 0], 'the far side'));
+      expect(far?.status).toBe('arrived');
       a.dispose();
       world.removeAgent(a.player);
     } finally {

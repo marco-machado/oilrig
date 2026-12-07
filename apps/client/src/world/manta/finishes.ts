@@ -4,9 +4,11 @@ import {
 } from 'three/webgpu';
 import {
   cameraPosition, color, float, frontFacing, mix, modelWorldMatrixInverse, normalLocal,
-  normalWorld, positionLocal, positionWorld, select, smoothstep, texture, uv, vec2, vec3, vec4,
+  normalWorld, positionLocal, positionWorld, select, smoothstep, texture, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import { U } from '../../state.ts';
+
+// The Manta's finishes: paint, metals, glass, upholstery and the lamps' lenses.
 
 function swatch(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void) {
   const c = document.createElement('canvas');
@@ -30,7 +32,9 @@ function finish(name: string, hex: number, roughness: number, metalness = 0) {
   return new MeshStandardNodeMaterial({ name, color: hex, roughness, metalness, side: DoubleSide });
 }
 
-function luminous(name: string, tint: number, power: number) {
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+function luminous(name: string, tint: number, power: any) {
   const m = finish(name, 0x13222c, 0.3);
   m.emissiveNode = color(tint).mul(power).div(U.exposure.clamp(0.07, 4));
   m.userData.castShadow = false;
@@ -38,7 +42,7 @@ function luminous(name: string, tint: number, power: number) {
 }
 
 // A depth-tested falloff hugs each lens, including in the WebGL studio.
-function halo(tint: number) {
+function halo(tint: number, level: any) {
   const m = new MeshBasicNodeMaterial({
     transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
   });
@@ -48,7 +52,7 @@ function halo(tint: number) {
   const ends = uv().x.mul(uv().x.oneMinus()).mul(18).clamp();
   // At grazing angles fade the sheet before its edge can silhouette against the sky.
   const facing = normalWorld.dot(cameraPosition.sub(positionWorld).normalize()).abs().mul(2).clamp();
-  m.opacityNode = across.mul(ends).mul(facing).mul(U.nightLights.mul(0.34).add(0.075));
+  m.opacityNode = across.mul(ends).mul(facing).mul(U.nightLights.mul(0.34).add(0.075)).mul(level).clamp();
   m.userData.castShadow = false;
   m.forceSinglePass = true;
   return m;
@@ -137,6 +141,8 @@ function hide(perforated: boolean) {
 }
 
 export function finishes() {
+  /** How brightly the lamps burn, as multiples of their steady glow: whoever flies it flashes them. */
+  const lamps = { head: uniform(1), tail: uniform(1) };
   const silver = new MeshPhysicalNodeMaterial({
     name: 'Satin platinum', color: 0xc3c6c8, metalness: 0.68, roughness: 0.27,
     clearcoat: 0.42, clearcoatRoughness: 0.18, side: DoubleSide,
@@ -184,53 +190,13 @@ export function finishes() {
     .mul(uv().y.pow(2).mul(0.72).add(0.12)).div(U.exposure.clamp(0.07, 4));
   const stitch = finish('Saddle stitching', 0xe3a36d, 0.74);
   const ice = luminous('Ice blue light guide', 0xb2e1ff, 1);
-  const headlamp = luminous('LED headlights', 0xdbf4ff, 3.4);
-  const taillamp = luminous('Continuous tail light', 0xff0201, 0.92);
+  const headlamp = luminous('LED headlights', 0xdbf4ff, lamps.head.mul(3.4));
+  const taillamp = luminous('Continuous tail light', 0xff0201, lamps.tail.mul(0.92));
   taillamp.color.set(0x290000);
   taillamp.roughness = 0.61;
   for (const m of [stitch, alloy, flute]) m.userData.castShadow = false;
-  return { silver, hull, alloy, wordmark, seal, graphite, suede, carbon, flute, stitch, ice, headlamp, taillamp,
-    redGlow: halo(0xff0904), whiteGlow: halo(0xc5eaff), titanium: finish('Smoked titanium', 0x4c5c65, 0.29, 0.62),
+  return { lamps, silver, hull, alloy, wordmark, seal, graphite, suede, carbon, flute, stitch, ice, headlamp, taillamp,
+    redGlow: halo(0xff0904, lamps.tail), whiteGlow: halo(0xc5eaff, lamps.head), titanium: finish('Smoked titanium', 0x4c5c65, 0.29, 0.62),
     leather: hide(false), insert: hide(true), webbing: finish('Navy seat belt', 0x212b39, 0.8) };
 }
 export type Finishes = ReturnType<typeof finishes>;
-
-/** A physical 3:1 instrument face. These are the concept's sample readings, independent of gameplay. */
-export function instrumentGlass() {
-  const map = swatch(1200, 400, c => {
-    c.fillStyle = '#04090c'; c.fillRect(0, 0, 1200, 400);
-    c.save();
-    c.translate(260, 200);
-    c.beginPath(); c.arc(0, 0, 161, 0, Math.PI * 2); c.clip();
-    const vertical = c.createLinearGradient(0, -161, 0, 161);
-    vertical.addColorStop(0, '#051a35'); vertical.addColorStop(0.495, '#057bcb');
-    vertical.addColorStop(0.5, '#a25b29'); vertical.addColorStop(1, '#311a10');
-    c.fillStyle = vertical; c.fillRect(-165, -165, 330, 330);
-    c.fillStyle = '#d7f5ff'; c.fillRect(-160, -1, 320, 2);
-    for (let i = 0; i < 72; i++) {
-      c.fillRect(-1, -161, 2, i % 6 === 0 ? 19 : 6); c.rotate(Math.PI / 36);
-    }
-    for (let n = -4; n <= 4; n++) {
-      const w = n % 2 ? 11 : 26;
-      c.fillRect(-w, n * 24, 2 * w, 2);
-    }
-    c.fillStyle = 'white';
-    c.beginPath();
-    for (const [x, y] of [[-81, -6], [-15, -6], [0, -19], [15, -6], [81, -6], [81, 6], [14, 4], [0, 10], [-14, 4], [-81, 6]]) c.lineTo(x, y);
-    c.fill(); c.restore();
-    c.fillStyle = '#354249';
-    for (const x of [503, 810]) c.fillRect(x, 47, 2, 306);
-    c.fillRect(550, 199, 545, 2);
-    c.textAlign = 'center';
-    ['ALT', 'SPD', 'V/S', 'HDG'].forEach((label, i) => {
-      const x = i % 2 ? 966 : 656, y = i < 2 ? 77 : 259;
-      c.font = '42px Arial'; c.fillStyle = '#f7f3ea'; c.fillText(label, x, y);
-      c.font = '68px Arial'; c.fillStyle = '#69ecff';
-      c.fillText(['84 m', '76 km/h', '0.0', '270°'][i], x, y + 81);
-    });
-  });
-  const m = finish('Pilot flight display', 0x05080a, 0.42);
-  m.emissiveNode = texture(map).rgb.mul(float(0.96).div(U.exposure.clamp(0.07, 4)));
-  m.userData.castShadow = false;
-  return m;
-}

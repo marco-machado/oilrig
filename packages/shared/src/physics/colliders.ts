@@ -2,7 +2,7 @@ import type * as RAPIER from '@dimforge/rapier3d-compat';
 import type RAPIER_DEFAULT from '@dimforge/rapier3d-compat';
 import { ELEVATOR, RAIL_GUARD } from '../layout/dims.ts';
 import type { DoorDef, Element, Layout, Surface, Vec3 } from '../layout/types.ts';
-import { droneBodyBoxes } from '../sim/drone.ts';
+import { droneSolids } from '../sim/drone.ts';
 import { stairFlights, type StairFlight } from './stairs.ts';
 
 export type Rapier = typeof RAPIER_DEFAULT;
@@ -133,8 +133,8 @@ export function buildStaticWorld(R: Rapier, layout: Layout, openDoors: Record<st
     info.set(c.handle, { elementId: d.id, kind: 'door', surface: 'stone', doorId: d.id, object: d.id, transparent: true });
     doors.set(d.id, c);
   }
-  const drone: RAPIER.Collider[] = droneBodyBoxes([0, 0, 0], 0).map((box) => {
-    const c = world.createCollider(R.ColliderDesc.cuboid(...box.half));
+  const drone: RAPIER.Collider[] = droneSolids([0, 0, 0], 0).map((solid) => {
+    const c = world.createCollider(solid.shape === 'box' ? R.ColliderDesc.cuboid(...solid.half) : R.ColliderDesc.cylinder(solid.halfHeight, solid.radius));
     c.setEnabled(false);
     info.set(c.handle, { elementId: 'drone', kind: 'drone', surface: 'metal', object: 'drone' });
     return c;
@@ -175,9 +175,9 @@ export function buildStaticWorld(R: Rapier, layout: Layout, openDoors: Record<st
     setDrone(stand) {
       parked = stand !== null;
       if (stand !== null) {
-        droneBodyBoxes(stand.position, stand.yaw).forEach((box, i) => {
-          drone[i].setTranslation({ x: box.center[0], y: box.center[1], z: box.center[2] });
-          drone[i].setRotation(quatFromYaw(box.yaw));
+        droneSolids(stand.position, stand.yaw).forEach((solid, i) => {
+          drone[i].setTranslation({ x: solid.center[0], y: solid.center[1], z: solid.center[2] });
+          if (solid.shape === 'box') drone[i].setRotation(quatFromYaw(solid.yaw));
         });
       }
       for (const c of drone) c.setEnabled(parked);

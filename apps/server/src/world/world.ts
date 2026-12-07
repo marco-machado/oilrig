@@ -44,7 +44,7 @@ import {
   inCar,
   inDoorway,
   padOccupied,
-  seatPosition,
+  seatedFeet,
 } from '@oilrig/shared';
 import { MessageBudget } from './budget.ts';
 import { Emitter } from './emitter.ts';
@@ -700,8 +700,7 @@ export class World extends Emitter<WorldEvents> {
 
   /** Where someone sitting in `seat` has their feet: on the cabin floor below the cushion, wherever the drone is now. */
   seatedFeet(seat: number, now = Date.now()): Vec3 {
-    const at = seatPosition(this.dronePose(now), seat);
-    return [at[0], at[1] - 0.45, at[2]];
+    return seatedFeet(this.dronePose(now), seat);
   }
 
   get droneGrounded() {
@@ -713,7 +712,7 @@ export class World extends Emitter<WorldEvents> {
   /**
    * Takes a seat in the drone, for someone within reach of it while it stands somewhere. A
    * pilot takes the pilot's seat if it is free, and with it the controls; anyone else, or a
-   * pilot who finds that seat taken, takes the first free seat behind.
+   * pilot who finds that seat taken, takes the passenger's if it is free.
    */
   board(p: Player, o: { pilot: boolean }, now = Date.now()): BoardResult {
     const s = this.drone.state;
@@ -795,7 +794,7 @@ export class World extends Emitter<WorldEvents> {
     this.drone.track(at, m.yaw);
   }
 
-  /** At touchdown, anyone who walked under the descending drone is moved clear. */
+  /** At touchdown, anyone who walked in under the descending drone is moved clear of its fans. */
   private clearPadFootprint() {
     const [px, py, pz] = DIMS.DRONE.pad;
     const r = DIMS.DRONE.clearRadius;

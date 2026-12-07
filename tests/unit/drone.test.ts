@@ -7,21 +7,27 @@ import {
   type DroneRecall,
   DroneAutopilot,
   DroneFlight,
+  DRONE_EXTENT,
+  DRONE_FANS,
   DroneScheduler,
   type ServerMessage,
   PAD_YAW,
+  PLAYER,
   type StaticWorld,
   type Vec3,
   droneClearPath,
   dronePose,
+  droneSolids,
+  exitSpots,
 } from '@oilrig/shared';
-import { DT, idle, makeWorld, motor, walk, world as staticWorld, who } from './helpers.ts';
+import { makeWorld, motor, walk, world as staticWorld, who } from './helpers.ts';
 
 // The drone is a schedule plus a pure pose function when nobody flies it, and a flight model
 // run by the pilot's browser when someone does. These tests fly it in simulated time and check
 // what an observer would notice: where it lands, that it never jumps, dips into the deck or
-// skims the sea, that it waits for a clear pad, that it is solid while parked, and that people
-// can board it, fly it, land it somewhere else and climb out.
+// skims the sea, that it waits for a clear pad, that it is solid while parked (hull and fans:
+// the fans stand at chest height, so it is walked around), and that people can board it, fly
+// it, land it somewhere else and climb out.
 
 const PAD = DIMS.DRONE.pad;
 const STEP = 100;
@@ -346,46 +352,83 @@ describe('calling the drone home', () => {
 });
 
 describe('drone colliders', () => {
-  it('once parked it is solid: walking across the pad stops at the cabin; after it leaves the way is clear', async () => {
+  it('once parked it is solid: walking onto the pad stops at the nose, within reach to board; after it leaves the way is clear', async () => {
     const sw = await staticWorld({});
-    sw.setDrone({ position: [...PAD], yaw: Math.PI / 2 }); // nose west, cabin across the walking line
+    sw.setDrone({ position: [...PAD], yaw: PAD_YAW }); // nose west, towards the bridge
     const m = motor(sw, [31, 20, 0]);
     const blocked = walk(m, [[52, 0]]);
     expect(blocked.reached).toBe(false);
-    expect(blocked.final[0]).toBeLessThan(42);
+    expect(blocked.final[0]).toBeLessThan(PAD[0] + DIMS.DRONE.body.nose);
+    // Near enough to climb in from there (the server lets a person board from 6 m).
+    expect(Math.hypot(blocked.final[0] - PAD[0], blocked.final[2] - PAD[2])).toBeLessThan(6);
     sw.setDrone(null);
     expect(walk(m, [[46, 0]]).reached).toBe(true);
   });
 
-  it('people can walk under the rotor ducts but not through the cabin', async () => {
+  it('a fan stops people at its rim, and the way round the nose is free', async () => {
     const sw = await staticWorld({});
-    sw.setDrone({ position: [...PAD], yaw: 0 });
-    // Along x at z = armZ: under the front and back ducts, clear of the cabin.
-    const m = motor(sw, [PAD[0] - 7, 20, PAD[2] + DIMS.DRONE.armZ]);
-    expect(walk(m, [[PAD[0] + 7, PAD[2] + DIMS.DRONE.armZ]]).reached).toBe(true);
+    sw.setDrone({ position: [...PAD], yaw: 0 }); // nose north: the fans lie east and west of the hull
+    const fan = DRONE_FANS.find((f) => f.side < 0 && f.z < 0)!;
+    const across = PAD[2] + fan.z;
+    // Straight at the front left fan from the west: held at its rim, a body's width out,
+    // however long they push at it.
+    const m = motor(sw, [PAD[0] - 8, 20, across]);
+    const blocked = walk(m, [[PAD[0] + 8, across]]);
+    expect(blocked.reached).toBe(false);
+    const fromHub = Math.hypot(blocked.final[0] - (PAD[0] + fan.x), blocked.final[2] - across);
+    expect(fromHub).toBeGreaterThan(fan.outer + PLAYER.radius - 0.03);
+    expect(fromHub).toBeLessThan(fan.outer + PLAYER.radius + 0.15);
+    // Round the nose instead: past the front rims and the nose tip, and down the other side.
+    const ahead = PAD[2] + DIMS.DRONE.body.nose - 1;
+    expect(walk(m, [[PAD[0] - 6, ahead], [PAD[0] + 6, ahead], [PAD[0] + 8, across]]).reached).toBe(true);
+    // And nobody passes between the hull and a fan, or between the two fans of a side.
+    const between = motor(sw, [PAD[0] - 8, 20, PAD[2] + 0.15]);
+    expect(walk(between, [[PAD[0], PAD[2] + 0.15]]).reached).toBe(false);
+    expect(between.state.position[0]).toBeLessThan(PAD[0] - DRONE_EXTENT.halfSpan + 1.5);
     sw.setDrone(null);
   });
 
-  it('a jump under a rotor duct goes as high as one in the open', async () => {
+  it('both seats have standing room to climb out at, clear of the hull and the fans, with a way off the pad on foot', async () => {
     const sw = await staticWorld({});
-    const under: Vec3 = [PAD[0] + DIMS.DRONE.armX, 20, PAD[2] + DIMS.DRONE.armZ];
-    const peak = () => {
-      const m = motor(sw, under);
-      const y0 = m.state.position[1];
-      let top = y0;
-      m.step({ ...idle(0), jump: true }, DT);
-      for (let i = 0; i < 90; i++) {
-        m.step(idle(0), DT);
-        top = Math.max(top, m.state.position[1]);
+    // A body with a hand's width to spare all round, feet just off the deck.
+    const body = new sw.R.Capsule((PLAYER.height - 2 * PLAYER.radius) / 2, PLAYER.radius + 0.1);
+    for (const yaw of [PAD_YAW, 0, 0.7, -2.2]) {
+      const stand = { position: [...PAD] as Vec3, yaw };
+      sw.setDrone(stand);
+      for (const seat of DIMS.DRONE.seats.keys()) {
+        const spots = exitSpots(stand, seat);
+        expect(spots.length).toBeGreaterThanOrEqual(4);
+        for (const [x, y, z] of spots) {
+          const where = `seat ${seat}, yaw ${yaw}, spot ${x.toFixed(2)},${z.toFixed(2)}`;
+          const hit = sw.world.intersectionWithShape({ x, y: y + PLAYER.height / 2 + 0.25, z }, { x: 0, y: 0, z: 0, w: 1 }, body);
+          expect(hit ? sw.info.get(hit.handle)?.kind : null, where).toBeNull();
+          // Within the distance the server takes a climbing-out spot from.
+          expect(Math.hypot(x - PAD[0], z - PAD[2]), where).toBeLessThan(8);
+          // Straight out from the drone to the edge of the pad: nothing of it in the way.
+          const k = (DIMS.HELIPAD.x1 - DIMS.HELIPAD.x0) / 2 - 1.5;
+          const out = Math.max(Math.abs(x - PAD[0]), Math.abs(z - PAD[2]));
+          const m = motor(sw, [x, y, z]);
+          expect(walk(m, [[PAD[0] + ((x - PAD[0]) / out) * k, PAD[2] + ((z - PAD[2]) / out) * k]]).reached, where).toBe(true);
+        }
+        // The first choice is on the seat's own side of the hull.
+        const c = Math.cos(yaw);
+        const s = Math.sin(yaw);
+        const right = (spots[0][0] - PAD[0]) * c - (spots[0][2] - PAD[2]) * s;
+        expect(Math.sign(right)).toBe(Math.sign(DIMS.DRONE.seats[seat][0]));
       }
-      return top - y0;
-    };
-    const open = peak();
-    sw.setDrone({ position: [...PAD], yaw: 0 });
-    const ducted = peak();
+    }
     sw.setDrone(null);
-    expect(open).toBeGreaterThan(0.7);
-    expect(ducted).toBeCloseTo(open, 2);
+  });
+
+  it('the landing circle is wider than the drone, and the pad wider than the circle', () => {
+    // What is solid reaches no further than the extent says, whichever way it stands.
+    for (const solid of droneSolids([0, 0, 0], 0.4)) {
+      const far = solid.shape === 'box' ? Math.hypot(solid.half[0], solid.half[2]) : solid.radius;
+      expect(Math.hypot(solid.center[0], solid.center[2]) + far).toBeLessThan(DRONE_EXTENT.reach + 0.6);
+    }
+    expect(DIMS.DRONE.clearRadius).toBeGreaterThan(DRONE_EXTENT.reach + 1.5);
+    // Room on the pad to stand clear of a landing, and to walk round the circle's edge.
+    expect((DIMS.HELIPAD.x1 - DIMS.HELIPAD.x0) / 2 - DIMS.DRONE.clearRadius).toBeGreaterThan(2);
   });
 });
 
@@ -427,21 +470,28 @@ describe('flying the drone', () => {
     d.dispose();
   });
 
-  it('cannot fly through the pavilion: its rotors stop at the roof, or its nose does where they clear it', async () => {
+  it('cannot fly through the pavilion: its nose stops at the roof, or under the eaves before the wall; over the roof the way is clear', async () => {
     const sw = await staticWorld({});
     const dt = 1 / 60;
     const north = (y: number) => {
-      const d = new DroneFlight(sw, [-8, y, 12], 0); // over the terrace, facing the pavilion (north)
+      const d = new DroneFlight(sw, [-8, y, 10], 0); // over the terrace, facing the pavilion (north)
       for (let t = 0; t < 6; t += dt) d.step({ forward: 1, right: 0, up: 0, yaw: 0 }, dt);
       const z = d.position.z;
       d.dispose();
       return z;
     };
-    // The roof overhang reaches z = 4. Skimming the terrace, the rotors' plane is level with
-    // the roof: the forward ducts, 5.15 m ahead of the centre, stop at its edge.
-    expect(north(DIMS.TERRACE.top + 0.3)).toBeGreaterThan(4 + 5);
-    // A metre higher the ducts clear the roof, and the nose (2.85 m ahead) stops at it instead.
-    expect(north(DIMS.TERRACE.top + 1.15)).toBeGreaterThan(4 + 2.8);
+    const P = DIMS.PAVILION;
+    const T = DIMS.TERRACE;
+    const nose = -DIMS.DRONE.body.nose;
+    const eaves = P.z1 + P.overhang;
+    // Level with the roof slab, the nose stops at its edge.
+    expect(north(T.top + 1.5)).toBeGreaterThan(eaves + nose);
+    // Skimming the terrace it fits under the eaves, and stops there short of the glass wall.
+    const low = north(T.top + 0.8);
+    expect(low).toBeLessThan(eaves + nose);
+    expect(low).toBeGreaterThan(P.z1 + nose);
+    // Higher than the roof it flies on over it.
+    expect(north(P.floor + P.height + P.roofThickness + 0.5)).toBeLessThan(P.z0);
   });
 
   it('over open water it keeps 10 m above the sea: the descent eases out there, and from lower down it climbs back', async () => {
@@ -483,16 +533,25 @@ describe('flying the drone', () => {
     deck.dispose();
   });
 
-  it('lands with its skids on the deck, between planters and bollards its rotors pass over', async () => {
+  it('lands with its skids on the deck, beside a planter its fans pass over', async () => {
     const sw = await staticWorld({});
     const T = DIMS.TERRACE;
     const dt = 1 / 60;
-    // On the east terrace: the hull over open floor, the forward ducts over the long planter
-    // along the north edge and the bollards at its ends.
-    const d = new DroneFlight(sw, [17, T.top + 6, -9], 0);
-    for (let t = 0; t < 15; t += dt) d.step({ forward: 0, right: 0, up: -1, yaw: 0 }, dt);
+    // On the east terrace, nose west: the hull over open floor, the right-hand fans over the
+    // long planter along the north edge, which stands lower than they hang.
+    const at: Vec3 = [17, T.top, -9.5];
+    const yaw = Math.PI / 2;
+    const planter = -13.3; // the planter's centre line (z)
+    for (const f of DRONE_FANS.filter((fan) => fan.side > 0)) {
+      expect(Math.abs(planter - (at[2] - f.x))).toBeLessThan(f.radius);
+      const hit = sw.world.castRay(new sw.R.Ray({ x: at[0] + f.z, y: T.top + 3, z: planter }, { x: 0, y: -1, z: 0 }), 4, true);
+      expect(hit && sw.info.get(hit.collider.handle)?.kind).toBe('planter');
+      expect(T.top + 3 - (hit?.timeOfImpact ?? 0)).toBeLessThan(T.top + DRONE_EXTENT.fanUnder);
+    }
+    const d = new DroneFlight(sw, [at[0], T.top + 6, at[2]], yaw);
+    for (let t = 0; t < 15; t += dt) d.step({ forward: 0, right: 0, up: -1, yaw }, dt);
     expect(d.grounded).toBe(true);
-    expect(Math.hypot(d.position.x - 17, d.position.z + 9)).toBeLessThan(0.05);
+    expect(Math.hypot(d.position.x - at[0], d.position.z - at[2])).toBeLessThan(0.05);
     expect(d.position.y).toBeGreaterThan(T.top - 0.01);
     expect(d.position.y).toBeLessThan(T.top + 0.1);
     d.dispose();
@@ -605,7 +664,7 @@ describe('the drone in the shared world', () => {
       p.pose = { ...p.pose, p: [PAD[0] - 5, PAD[1], PAD[2] + 2], t: Date.now() };
       world.handle(c.conn, p, { type: 'board' });
     }
-    expect(world.crew.seats).toEqual([pa.info.id, pb.info.id, null, null]);
+    expect(world.crew.seats).toEqual([pa.info.id, pb.info.id]);
     expect(world.drone.state.phase).toBe('piloted');
     expect(world.sw.droneParked).toBe(false);
     expect(b.last('drone')?.crew[0]).toBe(pa.info.id);
@@ -689,25 +748,36 @@ describe('the drone in the shared world', () => {
     world.stop();
   });
 
-  it('a passenger never takes the pilot\'s seat, and an agent that leaves the world gives its seat back', async () => {
+  it('has two seats: a passenger never takes the pilot\'s, a third finds it full, and an agent that leaves the world gives its seat back', async () => {
     const world = await makeWorld({ drone: { startLanded: true } });
+    expect(world.crew.seats).toHaveLength(2);
     const near: Vec3 = [PAD[0] - 5, PAD[1], PAD[2] + 2];
     expect(world.board(world.addAgent('Faraway', world.layout.spawn.position, 0), { pilot: false })).toMatchObject({ ok: false, code: 'too-far' });
-    const riders = ['One', 'Two', 'Three'].map((n) => world.addAgent(n, near, 0));
-    expect(riders.map((r) => world.board(r, { pilot: false }))).toEqual([1, 2, 3].map((seat) => ({ ok: true, seat })));
-    // Passengers alone do not fly it: it stays parked with the pilot's seat free, and nobody else gets in behind.
+    const rider = world.addAgent('One', near, 0);
+    expect(world.board(rider, { pilot: false })).toEqual({ ok: true, seat: 1 });
+    // A passenger alone does not fly it: it stays parked with the pilot's seat free, and no second passenger gets in.
     expect(world.drone.state.phase).toBe('landed');
-    expect(world.board(world.addAgent('Four', near, 0), { pilot: false })).toMatchObject({ ok: false, code: 'full' });
+    expect(world.board(world.addAgent('Two', near, 0), { pilot: false })).toMatchObject({ ok: false, code: 'full' });
+    expect(world.crew.seats).toEqual([null, rider.info.id]);
     const a = connection();
     const pa = world.join(a.conn, who('Pilot'));
     pa.pose = { ...pa.pose, p: near, t: Date.now() };
     world.handle(a.conn, pa, { type: 'board' });
     expect(world.crew.pilot).toBe(pa.info.id);
     expect(world.drone.state.phase).toBe('piloted');
-    // An agent sent away leaves its seat free, and the people aboard see it go.
-    world.removeAgent(riders[1]);
-    expect(world.crew.seats).toEqual([pa.info.id, riders[0].info.id, null, riders[2].info.id]);
+    // With both seats taken, a person is told so, and nobody is put anywhere.
+    const b = connection();
+    const pb = world.join(b.conn, who('Late'), true);
+    pb.pose = { ...pb.pose, p: near, t: Date.now() };
+    world.handle(b.conn, pb, { type: 'board' });
+    expect(b.last('error')?.code).toBe('cannot-board');
+    expect(world.crew.seatOf(pb.info.id)).toBeNull();
+    // An agent sent away leaves its seat free, and the people aboard see it go; then there is room.
+    world.removeAgent(rider);
+    expect(world.crew.seats).toEqual([pa.info.id, null]);
     expect(a.last('drone')?.crew).toEqual(world.crew.seats);
+    world.handle(b.conn, pb, { type: 'board' });
+    expect(world.crew.seats).toEqual([pa.info.id, pb.info.id]);
     world.stop();
   });
 

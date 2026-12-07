@@ -113,19 +113,31 @@ function seatedClip(scene: Group, idle: AnimationClip) {
   mixer.update(0);
   const mesh = scene.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh;
   const bone = (name: string) => mesh.skeleton.getBoneByName('mixamorig' + name)!;
+  // The legs as the figure has them (m): thigh, shin, and the ankle above the sole.
+  scene.updateMatrixWorld(true);
+  const at = (name: string) => scene.worldToLocal(bone(name).getWorldPosition(new Vector3()));
+  const thighLength = at('LeftUpLeg').distanceTo(at('LeftLeg')) * SCALE;
+  const shinLength = at('LeftLeg').distanceTo(at('LeftFoot')) * SCALE;
+  const ankle = (at('LeftFoot').y + SOLE) * SCALE;
+  // The hip joint sits about 10 cm above the cushion, and the cushion as far above the cabin
+  // floor as the drone's seats are: this is how far below the hips the ankles come to rest.
+  const D = DIMS.DRONE;
+  const drop = D.seats[0][1] - D.body.floor + 0.1 - ankle;
   for (const side of ['Left', 'Right']) {
-    // Lift the knees slightly over the curved footwell. The matching bend
-    // at the knee keeps the shins vertical and the soles level.
-    const thigh = side === 'Left' ? 1.705 : 1.66;
-    bend(bone(side + 'UpLeg'), -thigh);
-    bend(bone(side + 'Leg'), thigh);
+    // The knees a little above the hips, one more than the other. On a low seat the shins
+    // slope forward to bring the feet down, and the ankles turn to keep the soles level on
+    // the floor; on a seat too high for that they hang straight.
+    const lift = side === 'Left' ? 0.134 : 0.089;
+    const lean = Math.acos(Math.min(1, Math.max(0, (drop + thighLength * Math.sin(lift)) / shinLength)));
+    bend(bone(side + 'UpLeg'), -(Math.PI / 2 + lift));
+    bend(bone(side + 'Leg'), Math.PI / 2 + lift - lean);
+    bend(bone(side + 'Foot'), lean);
     bend(bone(side + 'Arm'), -0.27);
     const forearm = bone(side + 'ForeArm');
     bend(forearm, -0.8);
     bend(forearm, side === 'Left' ? -0.3 : 0.3, new Vector3(0, 1, 0));
   }
-  // The hip joint sits about 10 cm above the cushion, with the feet on the cabin floor.
-  const height = (DIMS.DRONE.seatedHips + 0.1) / SCALE - SOLE;
+  const height = (D.seatedHips + 0.1) / SCALE - SOLE;
   const clip = new AnimationClip('seated', 1, [
     new VectorKeyframeTrack(HIPS + '.position', [0], [0, height, 0]),
     ...mesh.skeleton.bones.map(b => new QuaternionKeyframeTrack(b.name + '.quaternion', [0], b.quaternion.toArray())),

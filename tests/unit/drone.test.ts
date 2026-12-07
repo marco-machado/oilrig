@@ -561,6 +561,46 @@ describe('flying the drone', () => {
     d.dispose();
   });
 
+  it('brakes as hard with the stick pulled back as with it let go, and nods only a little for a tap', async () => {
+    const sw = await staticWorld({});
+    const dt = 1 / 120;
+    const east = -Math.PI / 2;
+    /** At full speed eastwards, then `stick` for a second: the speed it has lost and how far its nose came up. */
+    const brake = (stick: number) => {
+      const d = new DroneFlight(sw, [PAD[0] + 300, 60, 0], east);
+      for (let t = 0; t < 10; t += dt) d.step({ forward: 1, right: 0, up: 0, yaw: east }, dt);
+      const v0 = d.velocity.x;
+      let noseUp = 0;
+      for (let t = 0; t < 1; t += dt) {
+        d.step({ forward: stick, right: 0, up: 0, yaw: east }, dt);
+        noseUp = Math.max(noseUp, d.pitch);
+      }
+      const lost = v0 - d.velocity.x;
+      d.dispose();
+      return { lost, noseUp };
+    };
+    const letGo = brake(0);
+    const pulledBack = brake(-1);
+    expect(letGo.noseUp).toBeGreaterThan(0.55);
+    expect(pulledBack.noseUp).toBeGreaterThan(letGo.noseUp - 0.02);
+    expect(pulledBack.lost).toBeGreaterThan(letGo.lost - 0.1);
+
+    // A third of a second on the stick from the hover, to move a metre or so.
+    const d = new DroneFlight(sw, [PAD[0] + 300, 60, 0], east);
+    for (let t = 0; t < 1; t += dt) d.step({ forward: 0, right: 0, up: 0, yaw: east }, dt);
+    const from = d.position.x;
+    let lean = 0;
+    for (let t = 0; t < 3; t += dt) {
+      d.step({ forward: t < 0.35 ? 1 : 0, right: 0, up: 0, yaw: east }, dt);
+      lean = Math.max(lean, Math.abs(d.pitch));
+    }
+    expect(d.position.x - from).toBeGreaterThan(0.3);
+    expect(d.position.x - from).toBeLessThan(2);
+    expect(lean).toBeLessThan(0.38); // 22 degrees; it was 27 down and 25 up
+    expect(Math.abs(d.velocity.x)).toBeLessThan(0.02);
+    d.dispose();
+  });
+
   it('banks round a turn at speed with its nose near the way it is going, and turns on the spot when hovering', async () => {
     const sw = await staticWorld({});
     const d = new DroneFlight(sw, [PAD[0] + 300, 60, 0], -Math.PI / 2);

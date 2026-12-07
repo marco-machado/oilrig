@@ -298,6 +298,20 @@ export function swayPose<T extends DronePose & { grounded?: boolean }>(pose: T, 
   };
 }
 
+/** How much of the drone's lean those riding in it are shown: of its pitch, and of its roll. */
+const CABIN_LEAN = { pitch: 0.3, roll: 0.8 } as const;
+
+/**
+ * The drone as it is drawn for someone looking out of its cabin: leaning by a share of what it
+ * really leans. Braking it stands 39 degrees nose up, and from the seat the nose then covers
+ * the horizon and whatever it is stopping in front of; with this share the sea stays in sight
+ * over the dashboard. The cabin, the seats and the view all take this one pose, so nothing in
+ * the cabin moves against the view. From outside, and from behind, it leans by all of it.
+ */
+export function cabinPose<T extends DronePose>(pose: T): T {
+  return { ...pose, pitch: pose.pitch * CABIN_LEAN.pitch, roll: pose.roll * CABIN_LEAN.roll };
+}
+
 /** The drone between two poses, `u` of the way from `a` to `b`: what moves is blended, the rest is `b`'s. */
 export function blendPose<T extends DronePose>(a: DronePose, b: T, u: number): T {
   const lerp = (x: number, y: number) => x + (y - x) * u;

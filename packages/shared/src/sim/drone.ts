@@ -787,9 +787,10 @@ const ROTOR_LIFT = 0.8;
 const FLIGHT_ACCEL = { speedUp: 6, brake: 8, grounded: 3, vertical: 4.5 } as const;
 /**
  * How fast an acceleration builds and fades (m/s3). The drone has to lean before it moves and
- * level before it stops, and leaning takes time: about a third of a second to the full lean.
+ * level before it stops, and leaning takes time: over half a second to the full lean. Faster,
+ * and a tap on the stick threw the nose down and up again by all of it to move a metre.
  */
-const FLIGHT_JERK = { horizontal: 22, vertical: 15 } as const;
+const FLIGHT_JERK = { horizontal: 10, vertical: 15 } as const;
 /** How fast the turn itself picks up (rad/s2): the heading has inertia too. */
 const YAW_ACCEL = 7;
 /**
@@ -812,6 +813,11 @@ function easeTo(error: number, max: number, jerk: number, gain: number) {
 }
 /** That gain for speeds: steady for simulation steps up to a thirtieth of a second. */
 const SPEED_GAIN = 30;
+/**
+ * And for the speed over the water, where the acceleration is a lean: low enough that a small
+ * correction takes a small lean, and the last of a stop levels out over a quarter of a second.
+ */
+const LEAN_GAIN = 5;
 
 /**
  * Arcade multicopter flown by its pilot's browser: velocity follows the stick with limited
@@ -940,12 +946,15 @@ export class DroneFlight {
     const A = FLIGHT_ACCEL;
     const acc = this.accel;
     const hs = Math.hypot(this.velocity.x, this.velocity.z);
-    const braking = Math.hypot(tx, tz) < hs - 0.5;
-    const ah = this.grounded ? A.grounded : braking ? A.brake : A.speedUp;
     const dvx = tx - this.velocity.x;
     const dvz = tz - this.velocity.z;
     const dl = Math.hypot(dvx, dvz);
-    const want = dl > 1e-6 ? easeTo(dl, ah, FLIGHT_JERK.horizontal, SPEED_GAIN) / dl : 0;
+    // How much of the change asked for is against the way it is going: all of it with the
+    // stick let go or pulled back, none of it speeding up, part of it in a turn. (By the
+    // speeds alone, pulling the stick back braked more gently than letting it go.)
+    const against = dl > 1e-6 && hs > 1e-6 ? Math.max(0, -(dvx * this.velocity.x + dvz * this.velocity.z) / (dl * hs)) * Math.min(1, hs) : 0;
+    const ah = this.grounded ? A.grounded : A.speedUp + (A.brake - A.speedUp) * against;
+    const want = dl > 1e-6 ? easeTo(dl, ah, FLIGHT_JERK.horizontal, LEAN_GAIN) / dl : 0;
     const jx = dvx * want - acc.x;
     const jz = dvz * want - acc.z;
     const jk = Math.min(1, (FLIGHT_JERK.horizontal * dt) / Math.max(Math.hypot(jx, jz), 1e-9));

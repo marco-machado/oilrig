@@ -6,7 +6,7 @@ import { lampLightAt } from '../render/localLight.ts';
 import type { createPipeline } from '../render/pipeline.ts';
 import { saveScreenshot } from '../screenshot.ts';
 import { U } from '../state.ts';
-import { flightMode, flightReadout, swayPose } from '../world/drone.ts';
+import { cabinPose, flightMode, flightReadout, swayPose } from '../world/drone.ts';
 import type { Game } from './game.ts';
 import { promptFor } from './interact.ts';
 import { RING } from './stage.ts';
@@ -139,9 +139,10 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
       if (input.interact) seat.climbOut(pose);
       if (player.seated && seat.mine !== null) {
         // The seat follows the cabin's bank and pitch (and its hover sway), and so does the
-        // view: strapped in, the pilot sees the horizon tilt. A fraction is left out so the
-        // mouse still feels in charge of where the nose points.
-        const shown = swayPose(pose, simTime, weather.windSpeed);
+        // view: strapped in, the pilot sees the horizon tilt. Looking out of the cabin, that
+        // is a share of the real lean (cabinPose), the same one the drone is drawn with below.
+        const swayed = swayPose(pose, simTime, weather.windSpeed);
+        const shown = chase.on ? swayed : cabinPose(swayed);
         const eye = seatPosition(shown, seat.mine, DIMS.DRONE.seatedEye);
         const speed = Math.hypot(shown.velocity[0], shown.velocity[2]);
         player.teleport(seatedFeet(shown, seat.mine));
@@ -152,7 +153,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
           chase.place(camera, chaseAt.set(shown.position[0] + behind.x, shown.position[1] + behind.y + DIMS.DRONE.body.roof + 0.6, shown.position[2] + behind.z), seat.viewYaw(pose), clamp(seat.viewPitch() - 0.2, -1.35, 0.5), 14, dt, true);
         } else {
           camera.position.set(eye[0], eye[1], eye[2]);
-          bodyQ.setFromEuler(bodyE.set(shown.pitch * 0.6, shown.yaw, shown.roll * 0.8, 'YXZ'));
+          bodyQ.setFromEuler(bodyE.set(shown.pitch, shown.yaw, shown.roll, 'YXZ'));
           viewQ.setFromEuler(viewE.set(seat.viewPitch(), seat.viewYaw(pose) - shown.yaw, 0, 'YXZ'));
           camera.quaternion.copy(bodyQ).multiply(viewQ);
         }
@@ -204,7 +205,8 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
     prof.begin('drone');
     const dpose = seat.current(realNow, renderT);
     seat.last = dpose;
-    const shownPose = swayPose(dpose, simTime, weather.windSpeed);
+    const swayedPose = swayPose(dpose, simTime, weather.windSpeed);
+    const shownPose = player.seated && seat.mine !== null && !chase.on ? cabinPose(swayedPose) : swayedPose;
     const under = dpose.visible ? g.ground(dpose.position) : null;
     if (dpose.visible) {
       // Out on the ring where the spray billows, beyond the landing light's spot under the drone.

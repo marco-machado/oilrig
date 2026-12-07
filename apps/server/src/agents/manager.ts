@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { DIMS, type Vec3, carPanel, elevatorPose, exitSpots, inCar, sameName } from '@oilrig/shared';
 import { type Player, type World, agentName, chatAudience, inAudience } from '../world/world.ts';
 import { AGENT_DT, Agent, type Body, type TaskResult, yawOfHeading } from './agent.ts';
-import { NavigationMesh, type RecastImpl } from './navmesh.ts';
+import { NavigationMesh } from './navmesh.ts';
 import { DRONE_NAME, LIFT_CAR_NAME, type Perception, type PerceptionContext, Sight, type ViewerSelf, perceivables, perceive } from './perception.ts';
 import { type Stop, carPoint, nearestStop, standsOpen, stopName } from './ride.ts';
 
@@ -78,9 +78,8 @@ export class AgentManager {
     });
   }
 
-  /** `recast`: the Recast WASM module factory, if not the default. */
-  static async create(world: World, limits: Partial<AgentLimits> = {}, recast?: RecastImpl) {
-    const nav = await NavigationMesh.build(world.sw, recast);
+  static async create(world: World, limits: Partial<AgentLimits> = {}) {
+    const nav = await NavigationMesh.build(world.sw);
     const s = world.drone.state;
     if (world.sw.droneParked) nav.setDrone({ position: s.from, yaw: s.padYaw });
     return new AgentManager(world, nav, { perKey: 3, total: 24, idleMs: 30 * 60_000, ...limits });

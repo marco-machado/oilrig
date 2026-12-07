@@ -26,8 +26,6 @@ export interface PathResult {
   length: number;
 }
 
-export type RecastImpl = Parameters<typeof initRecast>[0];
-
 let recastReady: Promise<void> | null = null;
 
 export class NavigationMesh {
@@ -42,9 +40,8 @@ export class NavigationMesh {
     this.query = new NavMeshQuery(navMesh);
   }
 
-  /** `impl`: the Recast WASM module factory (default: the inline build). */
-  static async build(sw: StaticWorld, impl?: RecastImpl): Promise<NavigationMesh> {
-    recastReady ??= initRecast(impl);
+  static async build(sw: StaticWorld): Promise<NavigationMesh> {
+    recastReady ??= initRecast();
     await recastReady;
     const soup = staticTriangles(sw, (info) => !info.doorId && info.kind !== 'drone' && info.kind !== 'elevator-car' && info.kind !== 'elevator-gate');
     const { x0, x1, z0, z1, stops } = DIMS.ELEVATOR;

@@ -1,7 +1,6 @@
 import { Hono } from 'hono';
 import { type Rapier, makeClock } from '@oilrig/shared';
 import { AgentManager } from '../agents/manager.ts';
-import type { RecastImpl } from '../agents/navmesh.ts';
 import { EventLog } from '../api/events.ts';
 import { type KeyStore, RateLimiter } from '../api/keys.ts';
 import { createMcpEndpoint } from '../api/mcp.ts';
@@ -13,7 +12,6 @@ import { World } from './world.ts';
 
 export interface RuntimeOptions {
   rapier: Rapier;
-  recast?: RecastImpl;
   config: WorldConfig;
   store: WorldStore & KeyStore;
   /** Whether a name belongs to a registered person (agents may not take it). */
@@ -59,7 +57,7 @@ export class WorldRuntime {
     const c = o.config;
     const clock = makeClock({ realTime: c.realTime, dayLengthMinutes: c.dayLengthMinutes, offsetHours: c.timeOffsetHours });
     const world = World.create({ rapier: o.rapier, clock, weatherSeed: c.weatherSeed, store: o.store, drone: c.drone });
-    const agents = await AgentManager.create(world, c.agents, o.recast);
+    const agents = await AgentManager.create(world, c.agents);
     return new WorldRuntime(world, agents, o.store, c.agents.idleMs ?? DEFAULT_LISTEN_MS, o.nameTaken);
   }
 

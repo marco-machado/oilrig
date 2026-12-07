@@ -38,7 +38,7 @@ Not source (gitignored): `node_modules`, `dist`, `bench-results/` (1.1 GB), `out
 | `packages/shared/src/layout` | Every structural element, place and zone as data (`getLayout()`); dimensions in `dims.ts` | Rendering or server code |
 | `packages/shared/src/physics` | Colliders from the layout (`buildStaticWorld`), `CharacterMotor`, stairs, triangles | A second character controller |
 | `packages/shared/src/sim` | Deterministic models evaluated on both sides: astronomy, clock, weather, drone, elevator, doors | State that differs per side |
-| `packages/shared/src/protocol` | zod schemas for socket messages (`PROTOCOL_VERSION = 4`) and accounts | Transport code |
+| `packages/shared/src/protocol` | zod schemas for socket messages (`PROTOCOL_VERSION = 6`) and accounts | Transport code |
 | `apps/server/src/server.ts` | Everything platform-specific: HTTP listener, WS upgrade, static files, world lifecycle | World logic (CLAUDE.md) |
 | `apps/server/src/world` | `World`, `WorldRuntime`, pose validation, budgets, the `WorldStore` interface | HTTP or socket knowledge |
 | `apps/server/src/agents` | Navmesh, agent bodies and tasks, perception, elevator rides | REST or MCP specifics |

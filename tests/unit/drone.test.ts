@@ -74,7 +74,7 @@ describe('drone schedule', () => {
     let landedAt: Vec3 | null = null;
     let minRotorLanded = 1;
     let rotorAtLiftoff = 0;
-    let climbedBeforeLeaving = true;
+    let clearBeforeLeaving = true;
     const phases = fly(s, t0, 6 * 60_000, (now) => {
       const p = dronePose(s.state, now);
       if (!p.visible) {
@@ -86,7 +86,9 @@ describe('drone schedule', () => {
       const overPad = Math.abs(p.position[0] - PAD[0]) < 10 && Math.abs(p.position[2] - PAD[2]) < 10;
       if (overPad) lowestOverPad = Math.min(lowestOverPad, p.position[1]);
       else lowestElsewhere = Math.min(lowestElsewhere, p.position[1]);
-      if (s.state.phase === 'depart' && Math.hypot(p.position[0] - PAD[0], p.position[2] - PAD[2]) > 1 && p.position[1] < DRONE_SAFE_Y - 0.1) climbedBeforeLeaving = false;
+      // It sets off over the top of its climb, by then within a few metres of the safe height
+      // and well above the tallest thing on the platform (the windsock, 24.6 m).
+      if (s.state.phase === 'depart' && Math.hypot(p.position[0] - PAD[0], p.position[2] - PAD[2]) > 1 && p.position[1] < DRONE_SAFE_Y - 3.1) clearBeforeLeaving = false;
       if (s.state.phase === 'landed') {
         landedAt = p.position;
         minRotorLanded = Math.min(minRotorLanded, p.rotor);
@@ -102,7 +104,7 @@ describe('drone schedule', () => {
     expect(maxJump).toBeLessThan(40 * (STEP / 1000) + 0.5); // no faster than it can fly
     expect(minRotorLanded).toBeLessThan(0.01); // motors off while parked
     expect(rotorAtLiftoff).toBeGreaterThan(0.95); // back at full rpm before lifting
-    expect(climbedBeforeLeaving).toBe(true); // straight up clear of the platform first
+    expect(clearBeforeLeaving).toBe(true); // up clear of the platform before it moves off
   });
 
   it('starts parked on the pad when asked to, ready to fly', () => {
@@ -133,8 +135,16 @@ describe('drone schedule', () => {
     expect(s.state.phase).toBe('descend');
     occupied = true;
     const now = t0 + DRONE_TIMING.approachMs + 5100;
+    const before = s.pose(now);
     s.update(now);
     expect(s.state.phase).toBe('hold');
+    // It does not stop dead in the air: it carries the descent on and swings up out of it.
+    const sinking = dronePose(s.state, now + 200).velocity;
+    expect(Math.hypot(...before.velocity)).toBeGreaterThan(2);
+    expect(Math.hypot(sinking[0] - before.velocity[0], sinking[1] - before.velocity[1], sinking[2] - before.velocity[2])).toBeLessThan(2.5);
+    let lowest = Infinity;
+    for (let t = now; t < now + DRONE_TIMING.holdSettleMs; t += STEP) lowest = Math.min(lowest, s.pose(t).position[1] - PAD[1]);
+    expect(lowest).toBeGreaterThan(before.position[1] - PAD[1] - 2); // and sinks little further meanwhile
     const later = s.pose(now + DRONE_TIMING.holdSettleMs + 1000);
     expect(later.position[1] - PAD[1]).toBeGreaterThan(12); // climbed back to the hover point
   });
@@ -205,22 +215,56 @@ describe('calling the drone home', () => {
     landedAsPromised(untilLanded(s, t0 + 1000), etaOf(r));
   });
 
-  it('leaving, it turns round where it is and flies straight back to the pad', () => {
+  it('leaving, it brakes from the speed it had, turns round and flies straight back to the pad', () => {
     const t0 = 8_000_000;
     const s = new DroneScheduler({ ...opts, startLanded: true }, t0);
     fly(s, t0, opts.stayMs + 20_000);
     expect(s.state.phase).toBe('depart');
     const now = t0 + opts.stayMs + 20_000;
     const there = s.pose(now).position;
+    const speed = Math.hypot(...s.pose(now).velocity);
     const out = Math.hypot(there[0] - PAD[0], there[2] - PAD[2]);
     expect(out).toBeGreaterThan(100); // well on its way out to sea
+    expect(speed).toBeGreaterThan(20);
     const r = s.recall(now);
     expect(r).toMatchObject({ ok: true, status: 'coming' });
     expect(s.state.phase).toBe('return');
     expect(s.pose(now).position).toEqual(there); // no jump: it carries on from where it was
+    // Nor a dead stop: a moment later it is still going nearly as fast, and slowing.
+    const after = Math.hypot(...s.pose(now + 300).velocity);
+    expect(after).toBeGreaterThan(speed - 4);
+    expect(after).toBeLessThan(speed);
     const landed = untilLanded(s, now);
-    expect(landed.farthest).toBeLessThanOrEqual(out + 0.01); // never further out than when it was called
+    // It goes no further out than a machine braking at two thirds of a g must.
+    expect(landed.farthest).toBeLessThanOrEqual(out + (speed * speed) / (2 * 6) + 0.5);
     landedAsPromised(landed, etaOf(r));
+  });
+
+  it('left by its pilot in the air, it brakes from no more speed than it can fly at and keeps above the sea', () => {
+    const t0 = 8_500_000;
+    const leave = (position: Vec3, velocity: Vec3) => {
+      const s = new DroneScheduler({ ...opts, startLanded: true }, t0);
+      s.takeControl(t0);
+      s.release(t0, position, 0, false, velocity);
+      expect(s.state.phase).toBe('return');
+      let farthest = 0;
+      let lowest = Infinity;
+      for (let now = t0; now < t0 + 120_000 && s.state.phase === 'return'; now += STEP) {
+        s.update(now);
+        const p = s.pose(now).position;
+        farthest = Math.max(farthest, Math.hypot(p[0] - position[0], p[2] - position[2]));
+        lowest = Math.min(lowest, p[1]);
+      }
+      return { farthest, lowest, s };
+    };
+    // A browser that claims an absurd speed as it drops out sends the drone no further than a real one would go.
+    const absurd = leave([PAD[0] + 100, 40, 0], [1e6, 0, 0]);
+    expect(absurd.farthest).toBeLessThan(140);
+    expect(absurd.s.state.phase).not.toBe('return'); // and it is on its way down to the pad within two minutes
+    // Let go while descending fast just above the floor over the sea: it does not sink through it.
+    const sinking = leave([PAD[0] + 100, 11, 0], [30, -5, 0]);
+    expect(sinking.lowest).toBeGreaterThanOrEqual(DIMS.DRONE.minSeaAltitude);
+    expect(sinking.farthest).toBeGreaterThan(50); // still carrying its speed on
   });
 
   it('on its way in already, nothing changes: it says so and when it will land', () => {
@@ -467,6 +511,92 @@ describe('flying the drone', () => {
     expect(d.grounded).toBe(true);
     expect(d.position.y).toBeGreaterThan(PAD[1] - 0.05);
     expect(d.position.y).toBeLessThan(PAD[1] + 0.2);
+    d.dispose();
+  });
+
+  it('leans as it speeds up and is level again when it has stopped: the lean is the acceleration', async () => {
+    const sw = await staticWorld({});
+    const d = new DroneFlight(sw, [PAD[0] + 200, 60, 0], -Math.PI / 2);
+    const dt = 1 / 120;
+    const east = -Math.PI / 2;
+    const speed = () => Math.hypot(d.velocity.x, d.velocity.z);
+    /** The worst difference (rad) between the nose's pitch and the lean its acceleration needs, over `seconds`. */
+    const run = (seconds: number, forward: number) => {
+      let worst = 0;
+      for (let t = 0; t < seconds; t += dt) {
+        const v0 = d.velocity.x;
+        d.step({ forward, right: 0, up: 0, yaw: east }, dt);
+        // Flying east: forward is +x. The fans push against gravity and the air's drag (7 degrees at full speed).
+        const push = (d.velocity.x - v0) / dt + d.velocity.x * (Math.tan(0.122) * 9.81) / DIMS.DRONE.maxSpeed;
+        if (!d.grounded) worst = Math.max(worst, Math.abs(d.pitch + Math.atan(push / 9.81)));
+      }
+      return worst;
+    };
+    run(1, 0); // off its skids (it starts as if parked)
+    // Setting off, it is not at full acceleration at once, and never leans other than it accelerates.
+    expect(run(0.1, 1)).toBeLessThan(0.03);
+    expect(speed()).toBeLessThan(0.3);
+    expect(run(0.5, 1)).toBeLessThan(0.03);
+    expect(d.pitch).toBeLessThan(-0.45); // nose well down, pulling away
+    expect(run(8, 1)).toBeLessThan(0.03);
+    expect(speed()).toBeCloseTo(DIMS.DRONE.maxSpeed, 1);
+    expect(d.pitch).toBeGreaterThan(-0.15); // at speed it leans only against the air
+    expect(d.pitch).toBeLessThan(-0.09);
+    // Stick released: nose up to brake, and level by the time it stands still, without rocking back.
+    const from = d.position.x;
+    let noseUp = 0;
+    let back = 0;
+    let levelWhenStopped = true;
+    for (let t = 0; t < 8; t += dt) {
+      d.step({ forward: 0, right: 0, up: 0, yaw: east }, dt);
+      noseUp = Math.max(noseUp, d.pitch);
+      back = Math.min(back, d.velocity.x);
+      if (speed() < 0.02 && Math.abs(d.pitch) > 0.1) levelWhenStopped = false;
+    }
+    expect(noseUp).toBeGreaterThan(0.55);
+    expect(levelWhenStopped).toBe(true);
+    expect(back).toBeGreaterThan(-0.05);
+    expect(d.position.x - from).toBeLessThan(70); // still stops near where the pilot let go
+    expect(Math.abs(d.pitch)).toBeLessThan(0.005);
+    d.dispose();
+  });
+
+  it('banks round a turn at speed with its nose near the way it is going, and turns on the spot when hovering', async () => {
+    const sw = await staticWorld({});
+    const d = new DroneFlight(sw, [PAD[0] + 300, 60, 0], -Math.PI / 2);
+    const dt = 1 / 120;
+    const east = -Math.PI / 2;
+    for (let t = 0; t < 9; t += dt) d.step({ forward: 1, right: 0, up: 0, yaw: east }, dt);
+    // The pilot looks north and keeps the stick forward.
+    let slip = 0;
+    let bank = 0;
+    for (let t = 0; t < 12; t += dt) {
+      d.step({ forward: 1, right: 0, up: 0, yaw: 0 }, dt);
+      const course = Math.atan2(-d.velocity.x, -d.velocity.z);
+      slip = Math.max(slip, Math.abs(Math.atan2(Math.sin(course - d.yaw), Math.cos(course - d.yaw))));
+      bank = Math.max(bank, Math.abs(d.roll));
+    }
+    expect(slip).toBeLessThan(0.4); // it does not fly the turn sideways
+    expect(bank).toBeGreaterThan(0.35); // it banks into it
+    expect(Math.abs(d.yaw)).toBeLessThan(0.05); // and ends up flying where the pilot looks
+    expect(Math.abs(d.velocity.x)).toBeLessThan(0.5);
+    // Hovering, the nose follows the view freely, picking up the turn rather than snapping into it.
+    for (let t = 0; t < 8; t += dt) d.step({ forward: 0, right: 0, up: 0, yaw: 0 }, dt);
+    const y0 = d.yaw;
+    d.step({ forward: 0, right: 0, up: 0, yaw: 2 }, dt);
+    expect((d.yaw - y0) / dt).toBeLessThan(0.2); // rad/s on the first step
+    let fastest = 0;
+    let past = 0;
+    let prev = d.yaw;
+    for (let t = 0; t < 4; t += dt) {
+      d.step({ forward: 0, right: 0, up: 0, yaw: 2 }, dt);
+      fastest = Math.max(fastest, (d.yaw - prev) / dt);
+      past = Math.max(past, d.yaw - 2);
+      prev = d.yaw;
+    }
+    expect(fastest).toBeCloseTo(DIMS.DRONE.maxYawRate, 2);
+    expect(past).toBeLessThan(0.01);
+    expect(Math.abs(d.yaw - 2)).toBeLessThan(0.01);
     d.dispose();
   });
 

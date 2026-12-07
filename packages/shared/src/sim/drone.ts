@@ -26,8 +26,16 @@ export interface DroneState {
   fromYaw: number;
   /** Heading on the pad (landed: heading where it stands). */
   padYaw: number;
-  /** Waypoints of a routed flight (depart, return), starting at `from`. */
+  /**
+   * Waypoints of a routed flight (depart, return). It starts where the drone comes to rest:
+   * at `from`, or where it has braked to from `vel`.
+   */
   route?: Vec3[];
+  /**
+   * Its velocity when this phase began, if it was moving: it keeps it and brakes (depart,
+   * return) or swings round to the hover point (hold) instead of stopping dead.
+   */
+  vel?: Vec3;
   /** Landed away from the pad and called home: at `until` it flies back on `bearing` instead of leaving. */
   recalled?: true;
 }
@@ -67,6 +75,12 @@ const CLIMB_ACCEL = 1.5;
 const CRUISE_SPEED = 32;
 const CRUISE_ACCEL = 3;
 const MOVE_SPEED = 8;
+/** How hard it brakes from a velocity it starts a routed flight with (m/s2). */
+const COAST_DECEL = 6;
+/** A climb runs on into the leg after it: that leg sets off this long before the climb tops out. */
+const CORNER_MS = 2600;
+/** How long it takes to turn to a leg's heading: before the leg, during a climb; else as it sets off. */
+const TURN_MS = { climbing: 4500, level: 3000 } as const;
 /** The platform and its waterline deck, with room for the drone's span. */
 const FOOTPRINT = { x0: -36, x1: 58, z0: -27, z1: 30 };
 
@@ -137,34 +151,79 @@ function legProfile(a: Vec3, b: Vec3) {
   const [vmax, acc] = v > h ? [CLIMB_SPEED, CLIMB_ACCEL] : d > 200 ? [CRUISE_SPEED, CRUISE_ACCEL] : [MOVE_SPEED, CLIMB_ACCEL];
   const da = (vmax * vmax) / acc;
   const s = d >= da ? d / vmax + vmax / acc : 2 * Math.sqrt(d / acc);
-  return { d, vmax, acc, ms: s * 1000 + 600 }; // a short pause at each waypoint
+  return { d, vmax, acc, ms: s * 1000 + 600, climb: v > h && b[1] > a[1], level: h > 1 }; // a short pause at each waypoint
 }
 
-/** Duration of a routed flight in ms. */
-export function routeMs(route: Vec3[]) {
-  let ms = 0;
-  for (let i = 1; i < route.length; i++) ms += legProfile(route[i - 1], route[i]).ms;
-  return ms;
-}
-
-function routeAt(route: Vec3[], e: number, startYaw: number): { p: Vec3; yaw: number } {
-  let t = e;
-  let yaw = startYaw;
+/**
+ * When each leg of a route starts. Legs follow one another, each from rest to rest, except
+ * after a climb that ends clear of the platform: the next leg sets off while the drone is
+ * still rising, so it rounds the corner instead of stopping at the top.
+ */
+function routePlan(route: Vec3[]) {
+  const legs: Array<ReturnType<typeof legProfile> & { a: Vec3; b: Vec3; start: number; rounded: boolean }> = [];
+  let start = 0;
   for (let i = 1; i < route.length; i++) {
     const a = route[i - 1];
     const b = route[i];
     const leg = legProfile(a, b);
-    const dh = Math.hypot(b[0] - a[0], b[2] - a[2]);
-    const legYaw = dh > 1 ? yawFacing(b[0] - a[0], b[2] - a[2]) : yaw;
-    if (t < leg.ms || i === route.length - 1) {
-      const x = trapezoid(leg.d, leg.vmax, leg.acc, t / 1000);
-      // Turn to face the leg during its first few seconds.
-      return { p: lerp3(a, b, leg.d > 0 ? Math.min(1, x / leg.d) : 1), yaw: lerpAngle(yaw, legYaw, smooth(t / 3000)) };
-    }
-    t -= leg.ms;
-    yaw = legYaw;
+    const prev = legs[legs.length - 1];
+    const rounded = !!prev?.climb && !leg.climb && a[1] >= DRONE_SAFE_Y - 0.5;
+    if (rounded) start -= Math.min(CORNER_MS, prev.ms / 2);
+    legs.push({ ...leg, a, b, start, rounded });
+    start += leg.ms;
   }
-  return { p: route[route.length - 1], yaw };
+  return { legs, ms: start };
+}
+
+/** Duration of a routed flight in ms. */
+export function routeMs(route: Vec3[]) {
+  return routePlan(route).ms;
+}
+
+function routeAt(route: Vec3[], e: number, startYaw: number): { p: Vec3; yaw: number } {
+  const p: [number, number, number] = [route[0][0], route[0][1], route[0][2]];
+  let yaw = startYaw;
+  for (const leg of routePlan(route).legs) {
+    const t = e - leg.start;
+    const u = leg.d > 0 ? Math.min(1, trapezoid(leg.d, leg.vmax, leg.acc, t / 1000) / leg.d) : 1;
+    for (let k = 0; k < 3; k++) p[k] += (leg.b[k] - leg.a[k]) * u;
+    if (!leg.level) continue;
+    // It faces the leg by the time it sets off along it where it was climbing; else it turns as it goes.
+    const turn = leg.rounded ? TURN_MS.climbing : TURN_MS.level;
+    const from = leg.rounded ? Math.max(0, leg.start + 500 - turn) : leg.start;
+    yaw = lerpAngle(yaw, yawFacing(leg.b[0] - leg.a[0], leg.b[2] - leg.a[2]), smooth((e - from) / turn));
+  }
+  return { p, yaw };
+}
+
+/** Braking from velocity `v` at COAST_DECEL: how long it takes (ms) and how far it carries. */
+function coast(v: Vec3 | undefined) {
+  const speed = v ? Math.hypot(v[0], v[1], v[2]) : 0;
+  const s = speed / COAST_DECEL;
+  const offset: Vec3 = v && speed > 0 ? [(v[0] * s) / 2, (v[1] * s) / 2, (v[2] * s) / 2] : [0, 0, 0];
+  return { ms: s * 1000, offset };
+}
+
+/**
+ * The velocity the drone may carry into a flight of its own from `position`. A pilot's browser
+ * reports it, so it is held to what the drone can fly at; and it keeps no descent that braking
+ * would take below the floor it keeps over the sea.
+ */
+function carriedVelocity(position: Vec3, v: Vec3): Vec3 {
+  const fastest = Math.max(DRONE.maxSpeed, CRUISE_SPEED);
+  const k = Math.min(1, fastest / Math.max(Math.hypot(v[0], v[2]), 1e-9));
+  const held: Vec3 = [v[0] * k, Math.max(-DRONE.maxDescent, Math.min(DRONE.maxClimb, v[1])), v[2] * k];
+  const sinksTo = position[1] + coast(held).offset[1];
+  return held[1] < 0 && sinksTo < DRONE.minSeaAltitude ? [held[0], 0, held[2]] : held;
+}
+
+/** A routed flight (depart, return): it brakes from the velocity it began with, then flies the route. */
+function routedAt(s: DroneState, e: number): { p: Vec3; yaw: number } {
+  const c = coast(s.vel);
+  if (!s.vel || e >= c.ms) return routeAt(s.route ?? [s.from], e - c.ms, s.fromYaw);
+  const t = e / 1000;
+  const k = t - (t * t * 1000) / (2 * c.ms);
+  return { p: [s.from[0] + s.vel[0] * k, s.from[1] + s.vel[1] * k, s.from[2] + s.vel[2] * k], yaw: s.fromYaw };
 }
 
 /** Skid position and heading at a given time within the phase described by `s`. */
@@ -174,14 +233,19 @@ function placeAt(s: DroneState, now: number): { p: Vec3; yaw: number } {
     case 'away':
       return { p: droneFarPoint(s.bearing), yaw: s.fromYaw };
     case 'approach': {
-      // Quadratic ease-out: cruise speed at the start, zero at the hover point.
-      const u = clamp01(e / DRONE_TIMING.approachMs);
+      // Quadratic ease-out: cruise speed at the start, zero at the hover point. (Not held at
+      // the start: the pose's velocity is measured a little either side of the moment.)
+      const u = Math.min(1, e / DRONE_TIMING.approachMs);
       return { p: lerp3(s.from, droneHoverPoint(s.bearing), 1 - (1 - u) * (1 - u)), yaw: s.fromYaw };
     }
     case 'hold': {
-      const p = lerp3(s.from, droneHoverPoint(s.bearing), smooth(e / DRONE_TIMING.holdSettleMs));
+      const u = clamp01(e / DRONE_TIMING.holdSettleMs);
+      const p = lerp3(s.from, droneHoverPoint(s.bearing), smooth(u));
+      // Waved off on the way down, it carries that motion on and swings round out of it.
+      const carry = s.vel ? (DRONE_TIMING.holdSettleMs / 1000) * u * (1 - u) * (1 - u) : 0;
+      const v = s.vel ?? [0, 0, 0];
       const bob = Math.sin((e / 6000) * Math.PI * 2) * 0.3;
-      return { p: [p[0], p[1] + bob, p[2]], yaw: s.fromYaw };
+      return { p: [p[0] + v[0] * carry, p[1] + v[1] * carry + bob, p[2] + v[2] * carry], yaw: s.fromYaw };
     }
     case 'descend': {
       const u = clamp01(e / DRONE_TIMING.descendMs);
@@ -198,7 +262,7 @@ function placeAt(s: DroneState, now: number): { p: Vec3; yaw: number } {
       return { p: s.from, yaw: s.padYaw };
     case 'depart':
     case 'return':
-      return routeAt(s.route ?? [s.from], e, s.fromYaw);
+      return routedAt(s, e);
   }
 }
 
@@ -236,17 +300,25 @@ export function dronePose(s: DroneState, now: number): DronePose {
   };
 }
 
-/** Body tilt of a multicopter accelerating: it leans into the acceleration. */
+const GRAVITY = 9.81;
+/** What the air holds it back by, as an acceleration per m/s of speed: it leans 7 degrees to hold 30 m/s. */
+const DRAG = 0.04;
+const MAX_LEAN = 0.75;
+
+/**
+ * Body tilt of a multicopter: its fans push along its own up axis only, so to accelerate by
+ * `acc` against the air's drag at `vel` it leans by the angle whose tangent is that push over
+ * gravity. The lean is what the motion needs, not a decoration on it.
+ */
 export function tiltFrom(acc: Vec3, vel: Vec3, yaw: number) {
   const fx = -Math.sin(yaw);
   const fz = -Math.cos(yaw);
   const rx = Math.cos(yaw);
   const rz = -Math.sin(yaw);
-  const af = acc[0] * fx + acc[2] * fz;
-  const ar = acc[0] * rx + acc[2] * rz;
-  const vf = vel[0] * fx + vel[2] * fz;
-  const cl = (v: number, m: number) => Math.max(-m, Math.min(m, v));
-  return { pitch: cl(-af * 0.042 - vf * 0.004, 0.36), roll: cl(-ar * 0.05, 0.36) };
+  const px = acc[0] + vel[0] * DRAG;
+  const pz = acc[2] + vel[2] * DRAG;
+  const lean = (push: number) => Math.max(-MAX_LEAN, Math.min(MAX_LEAN, -Math.atan(push / GRAVITY)));
+  return { pitch: lean(px * fx + pz * fz), roll: lean(px * rx + pz * rz) };
 }
 
 export function altitudeOf(p: Vec3) {
@@ -524,7 +596,7 @@ export class DroneScheduler {
         return { ok: true, status: 'coming', eta: this.touchdown(now) };
       case 'depart': {
         const p = this.pose(now);
-        this.startReturn(now, p.position, p.yaw);
+        this.startReturn(now, p.position, p.yaw, undefined, p.velocity);
         return { ok: true, status: 'coming', eta: this.touchdown(now) };
       }
       case 'approach':
@@ -562,11 +634,20 @@ export class DroneScheduler {
     return [...this.climbOut(position), droneHoverPoint(bearing)];
   }
 
-  /** Flies home from `position`: clear of the platform and up, across to the hover point, then down as after an approach. */
-  private startReturn(now: number, position: Vec3, yaw: number, bearing = this.inboundBearing()) {
-    const route = this.returnRoute(position, bearing);
+  /**
+   * Flies home from `position`: clear of the platform and up, across to the hover point, then
+   * down as after an approach. Moving at `velocity`, it first brakes along the way it was
+   * going, if that way is clear; else it stops where it is.
+   */
+  private startReturn(now: number, position: Vec3, yaw: number, bearing = this.inboundBearing(), velocity?: Vec3) {
+    const vel = velocity && carriedVelocity(position, velocity);
+    const c = coast(vel);
+    const stop: Vec3 = [position[0] + c.offset[0], position[1] + c.offset[1], position[2] + c.offset[2]];
+    const carried = c.ms > 200 && (this.hooks.clearPath?.(position, stop) ?? true);
+    const route = this.returnRoute(carried ? stop : position, bearing);
     const [dx, dz] = bearingVector(bearing);
-    this.set({ phase: 'return', t0: now, until: now + routeMs(route), bearing, from: position, fromYaw: yaw, padYaw: yawFacing(-dx, -dz), route });
+    const ms = routeMs(route) + (carried ? c.ms : 0);
+    this.set({ phase: 'return', t0: now, until: now + ms, bearing, from: position, fromYaw: yaw, padYaw: yawFacing(-dx, -dz), route, vel: carried ? vel : undefined });
   }
 
   private startDepart(now: number) {
@@ -589,14 +670,14 @@ export class DroneScheduler {
     this.state = { ...this.state, from: position, padYaw: yaw };
   }
 
-  /** The pilot let go: parked where it stands, or flying itself back to the pad. */
-  release(now: number, position: Vec3, yaw: number, grounded: boolean) {
+  /** The pilot let go: parked where it stands, or flying itself back to the pad from the `velocity` it had. */
+  release(now: number, position: Vec3, yaw: number, grounded: boolean, velocity?: Vec3) {
     if (this.state.phase !== 'piloted') return;
     if (grounded) {
       this.set({ phase: 'landed', t0: now - DRONE_TIMING.spinDownMs * 0.6, until: now + this.opts.stayMs, from: position, fromYaw: yaw, padYaw: yaw });
       return;
     }
-    this.startReturn(now, position, yaw);
+    this.startReturn(now, position, yaw, undefined, velocity);
   }
 
   update(now: number) {
@@ -627,7 +708,7 @@ export class DroneScheduler {
         const p = this.pose(now);
         if (p.altitude > 2.5 && occupied()) {
           // Wave-off: climb back to the hover point and wait.
-          this.set({ phase: 'hold', t0: now, until: now + DRONE_TIMING.holdMaxMs, from: p.position, fromYaw: p.yaw });
+          this.set({ phase: 'hold', t0: now, until: now + DRONE_TIMING.holdMaxMs, from: p.position, fromYaw: p.yaw, vel: p.velocity });
         } else if (now >= s.until) {
           this.set({ phase: 'landed', t0: now, until: now + this.opts.stayMs, from: PAD, fromYaw: s.padYaw });
         }
@@ -699,6 +780,38 @@ const VOLUMES = [
 /** Idle rpm on the ground, and the rpm the rotors must reach before the skids leave it. */
 const ROTOR_IDLE = 0.35;
 const ROTOR_LIFT = 0.8;
+/**
+ * How hard the flown drone accelerates (m/s2): to speed up, to brake, and on the ground. Each
+ * is a lean (tiltFrom): 31 degrees to speed up, 39 to brake.
+ */
+const FLIGHT_ACCEL = { speedUp: 6, brake: 8, grounded: 3, vertical: 4.5 } as const;
+/**
+ * How fast an acceleration builds and fades (m/s3). The drone has to lean before it moves and
+ * level before it stops, and leaning takes time: about a third of a second to the full lean.
+ */
+const FLIGHT_JERK = { horizontal: 22, vertical: 15 } as const;
+/** How fast the turn itself picks up (rad/s2): the heading has inertia too. */
+const YAW_ACCEL = 7;
+/**
+ * At speed and with the stick forward, the nose leads the way the drone is actually going by
+ * no more than this (rad), so it banks round a turn instead of flying it sideways. Below
+ * `from` m/s it points wherever the pilot looks; from `full` m/s the limit applies whole.
+ */
+const NOSE_LEAD = { max: 0.35, from: 8, full: 20 } as const;
+
+/**
+ * The acceleration to ask for when `error` is left to close (a speed, or a heading with `jerk`
+ * as its angular acceleration): at most `max`, and little enough near the end that it can fade
+ * to nothing at `jerk` by the time the error is gone. The last of the error closes in
+ * proportion to it (`gain`, 1/s): the square root alone is so steep at nothing that a step of
+ * the simulation overshoots it, and the drone would tremble in the hover.
+ */
+function easeTo(error: number, max: number, jerk: number, gain: number) {
+  const e = Math.abs(error);
+  return Math.min(max, gain * e, 0.9 * Math.sqrt(2 * jerk * e));
+}
+/** That gain for speeds: steady for simulation steps up to a thirtieth of a second. */
+const SPEED_GAIN = 30;
 
 /**
  * Arcade multicopter flown by its pilot's browser: velocity follows the stick with limited
@@ -717,8 +830,9 @@ export class DroneFlight {
   roll = 0;
   rotor = ROTOR_IDLE;
   grounded = true;
-  private ax = 0;
-  private az = 0;
+  /** The acceleration it is flying with now: what it leans by. */
+  private readonly accel = { x: 0, y: 0, z: 0 };
+  private yawRate = 0;
   /** Whether the last step asked to climb. */
   private asking = false;
 
@@ -746,6 +860,8 @@ export class DroneFlight {
     this.position.y = p[1];
     this.position.z = p[2];
     this.velocity.x = this.velocity.y = this.velocity.z = 0;
+    this.accel.x = this.accel.y = this.accel.z = 0;
+    this.yawRate = 0;
     this.yaw = yaw;
     this.sync();
   }
@@ -818,31 +934,58 @@ export class DroneFlight {
     const overSea = below === null;
     const aboveFloor = this.position.y - DRONE.minSeaAltitude;
     if (overSea) ty = aboveFloor >= 0 ? Math.max(ty, -aboveFloor * 0.8) : Math.max(ty, Math.min(DRONE.maxClimb * 0.6, 0.4 - aboveFloor * 1.2));
-    // Accelerates briskly and brakes harder, so it stops near where the pilot lets go, with
-    // enough give that the stop reads as a heavy machine settling rather than a cut.
+    // Accelerates briskly and brakes harder, so it stops near where the pilot lets go. The
+    // acceleration builds and fades at a limited rate, and the body leans by exactly that
+    // acceleration (below): it leans as it sets off, and is level again as it comes to rest.
+    const A = FLIGHT_ACCEL;
+    const acc = this.accel;
     const hs = Math.hypot(this.velocity.x, this.velocity.z);
     const braking = Math.hypot(tx, tz) < hs - 0.5;
-    const ah = this.grounded ? 3 : braking ? 9 : 6.5;
+    const ah = this.grounded ? A.grounded : braking ? A.brake : A.speedUp;
     const dvx = tx - this.velocity.x;
     const dvz = tz - this.velocity.z;
     const dl = Math.hypot(dvx, dvz);
-    const k = Math.min(1, (ah * dt) / Math.max(dl, 1e-6));
-    const prevVx = this.velocity.x;
-    const prevVz = this.velocity.z;
-    this.velocity.x += dvx * k;
-    this.velocity.z += dvz * k;
+    const want = dl > 1e-6 ? easeTo(dl, ah, FLIGHT_JERK.horizontal, SPEED_GAIN) / dl : 0;
+    const jx = dvx * want - acc.x;
+    const jz = dvz * want - acc.z;
+    const jk = Math.min(1, (FLIGHT_JERK.horizontal * dt) / Math.max(Math.hypot(jx, jz), 1e-9));
+    acc.x += jx * jk;
+    acc.z += jz * jk;
+    this.velocity.x += acc.x * dt;
+    this.velocity.z += acc.z * dt;
+    const over = Math.hypot(this.velocity.x, this.velocity.z) / DRONE.maxSpeed;
+    if (over > 1) {
+      this.velocity.x /= over;
+      this.velocity.z /= over;
+    }
     const dvy = ty - this.velocity.y;
-    this.velocity.y += Math.sign(dvy) * Math.min(Math.abs(dvy), 4.5 * dt);
-    if (this.grounded && !lifting) this.velocity.y = Math.min(this.velocity.y, 0);
+    const jy = Math.sign(dvy) * easeTo(dvy, A.vertical, FLIGHT_JERK.vertical, SPEED_GAIN) - acc.y;
+    acc.y += Math.sign(jy) * Math.min(Math.abs(jy), FLIGHT_JERK.vertical * dt);
+    this.velocity.y += acc.y * dt;
+    if (this.grounded && !lifting) {
+      this.velocity.y = Math.min(this.velocity.y, 0);
+      acc.y = Math.min(acc.y, 0);
+    }
     // Sea and ceiling limits.
-    if (overSea && aboveFloor <= 0 && this.velocity.y < 0) this.velocity.y = 0;
-    if (this.position.y > DRONE.maxAltitude && this.velocity.y > 0) this.velocity.y = 0;
+    if (overSea && aboveFloor <= 0 && this.velocity.y < 0) this.velocity.y = acc.y = 0;
+    if (this.position.y > DRONE.maxAltitude && this.velocity.y > 0) this.velocity.y = acc.y = 0;
 
-    // Turn towards the view.
-    let dyaw = (input.yaw - this.yaw) % (Math.PI * 2);
-    if (dyaw > Math.PI) dyaw -= Math.PI * 2;
-    if (dyaw < -Math.PI) dyaw += Math.PI * 2;
-    if (flying) this.yaw += Math.max(-DRONE.maxYawRate * dt, Math.min(DRONE.maxYawRate * dt, dyaw * 2.5 * dt));
+    // Turn towards the view, or at speed towards as far ahead of its own course as it may.
+    const speed = Math.hypot(this.velocity.x, this.velocity.z);
+    let heading = input.yaw;
+    if (input.forward > Math.abs(input.right) && speed > NOSE_LEAD.from) {
+      const course = yawFacing(this.velocity.x, this.velocity.z);
+      const lead = Math.PI + (NOSE_LEAD.max - Math.PI) * smooth((speed - NOSE_LEAD.from) / (NOSE_LEAD.full - NOSE_LEAD.from));
+      heading = course + Math.max(-lead, Math.min(lead, angleDiff(course, input.yaw)));
+    }
+    const dyaw = angleDiff(this.yaw, heading);
+    if (flying) {
+      const rate = Math.sign(dyaw) * easeTo(dyaw, DRONE.maxYawRate, YAW_ACCEL, 2.5);
+      this.yawRate += Math.max(-YAW_ACCEL * dt, Math.min(YAW_ACCEL * dt, rate - this.yawRate));
+      this.yaw += this.yawRate * dt;
+    } else {
+      this.yawRate = 0;
+    }
 
     const desired = { x: this.velocity.x * dt, y: this.velocity.y * dt, z: this.velocity.z * dt };
     this.sync();
@@ -851,9 +994,17 @@ export class DroneFlight {
     this.position.y += moved.y;
     this.position.z += moved.z;
     // Hitting something stops the motion into it.
-    if (Math.abs(moved.x) < Math.abs(desired.x) * 0.5) this.velocity.x *= 0.3;
-    if (Math.abs(moved.z) < Math.abs(desired.z) * 0.5) this.velocity.z *= 0.3;
-    if (Math.abs(moved.y) < Math.abs(desired.y) * 0.5) this.velocity.y = 0;
+    // (A move of a fraction of a millimetre says nothing either way: the controller rounds it off.)
+    const stopped = (got: number, asked: number) => Math.abs(asked) > 4e-4 && Math.abs(got) < Math.abs(asked) * 0.5;
+    if (stopped(moved.x, desired.x)) {
+      this.velocity.x *= 0.3;
+      acc.x = 0;
+    }
+    if (stopped(moved.z, desired.z)) {
+      this.velocity.z *= 0.3;
+      acc.z = 0;
+    }
+    if (stopped(moved.y, desired.y)) this.velocity.y = acc.y = 0;
     this.grounded = onSkids && !lifting && Math.hypot(this.velocity.x, this.velocity.z) < 2.5;
     if (this.grounded) {
       this.velocity.x *= Math.max(0, 1 - 6 * dt);
@@ -861,22 +1012,18 @@ export class DroneFlight {
     }
     this.sync();
 
-    // Lean into the acceleration (smoothed), spin the rotors with the effort.
-    const ax = (this.velocity.x - prevVx) / dt;
-    const az = (this.velocity.z - prevVz) / dt;
-    const s = Math.min(1, 5 * dt);
-    this.ax += (ax - this.ax) * s;
-    this.az += (az - this.az) * s;
-    const tilt = tiltFrom([this.ax, 0, this.az], [this.velocity.x, 0, this.velocity.z], this.yaw);
-    this.pitch += (tilt.pitch - this.pitch) * s;
-    this.roll += (tilt.roll - this.roll) * s;
+    // It leans by the acceleration it flies with; on its skids it stands level.
     if (this.grounded) {
-      this.pitch *= 0.8;
-      this.roll *= 0.8;
+      const settle = Math.min(1, 12 * dt);
+      this.pitch -= this.pitch * settle;
+      this.roll -= this.roll * settle;
+    } else {
+      const tilt = tiltFrom([acc.x, 0, acc.z], [this.velocity.x, 0, this.velocity.z], this.yaw);
+      this.pitch = tilt.pitch;
+      this.roll = tilt.roll;
     }
     // On the ground the rotors idle, or spool up for a lift-off the pilot asks for; in the air
     // they work harder for a climb and for speed.
-    const speed = Math.hypot(this.velocity.x, this.velocity.z);
     const effort = this.grounded ? (asking ? 1.0 : ROTOR_IDLE) : 0.85 + 0.1 * Math.max(0, up) + (0.1 * speed) / DRONE.maxSpeed;
     const rate = this.grounded ? (asking ? 2.2 : 1.6) : 2.5;
     this.rotor += (Math.min(1.1, effort) - this.rotor) * Math.min(1, rate * dt);

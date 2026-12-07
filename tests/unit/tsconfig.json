@@ -6,6 +6,6 @@
     "types": ["node"]
   },
   "include": ["."],
-  // Imports the browser game (world/drone.ts): checked with the client, which has its types.
-  "exclude": ["audio.test.ts"]
+  // These import the browser game (world/drone.ts): checked with the client, which has its types.
+  "exclude": ["audio.test.ts", "drone-view.test.ts"]
 }

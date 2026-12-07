@@ -6,7 +6,7 @@ import { WEATHER_KINDS } from '../sim/weather.ts';
 const finite = z.number().finite();
 const vec3 = z.tuple([finite, finite, finite]).readonly();
 
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 // ---------- client -> server ----------
 
@@ -137,6 +137,7 @@ export const DroneStateSchema = z.object({
   fromYaw: finite,
   padYaw: finite,
   route: z.array(vec3).optional(),
+  vel: vec3.optional(),
   recalled: z.literal(true).optional(),
 });
 

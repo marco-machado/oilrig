@@ -7,6 +7,53 @@ const MARGIN = 0.35;
 const CLOSE = 0.5;
 // The circle enclosing all four fans' outer rims, at any viewing angle.
 const AIRFRAME_RADIUS = DRONE_EXTENT.reach + 0.2;
+/**
+ * How stiffly the camera keeps up with the drone (1/s), and how far it may fall behind (m).
+ * Accelerating at a m/s2 the drone pulls a/STIFFNESS^2 metres ahead of it: 1.2 m setting off,
+ * 1.7 m back towards it under full braking.
+ */
+const STIFFNESS = 2.2;
+const MAX_LAG = 3;
+
+/**
+ * A camera that follows the drone on a damped spring instead of being fixed to it: the drone
+ * draws ahead as it speeds up, comes back as it brakes and swings out of the middle of the
+ * picture in a turn. Fixed to the drone, the picture showed no motion at all but the lean.
+ */
+export class CameraLag {
+  /** How far the camera is from where it would ride if fixed to the drone, and how that changes. */
+  private readonly behind = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
+  private lastVelocity: readonly [number, number, number] | null = null;
+
+  /** Brings the camera to where it rides when the drone is steady. */
+  settle() {
+    const b = this.behind;
+    b.x = b.y = b.z = b.vx = b.vy = b.vz = 0;
+    this.lastVelocity = null;
+  }
+
+  /** How far from its place the camera is this frame, following a drone that moves at `velocity`. */
+  update(velocity: readonly [number, number, number], dt: number): { readonly x: number; readonly y: number; readonly z: number } {
+    const b = this.behind;
+    const last = this.lastVelocity;
+    this.lastVelocity = velocity;
+    if (!last || dt <= 0 || dt > 0.1) return b;
+    const w = STIFFNESS;
+    b.vx += (-w * w * b.x - 2 * w * b.vx) * dt - (velocity[0] - last[0]);
+    b.vy += (-w * w * b.y - 2 * w * b.vy) * dt - (velocity[1] - last[1]);
+    b.vz += (-w * w * b.z - 2 * w * b.vz) * dt - (velocity[2] - last[2]);
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.z += b.vz * dt;
+    const far = Math.hypot(b.x, b.y, b.z) / MAX_LAG;
+    if (far > 1) {
+      b.x /= far;
+      b.y /= far;
+      b.z /= far;
+    }
+    return b;
+  }
+}
 
 /**
  * The view from behind (V): the camera hangs on a boom behind what it follows (the player's
@@ -17,6 +64,8 @@ export class ChaseCamera {
   on = false;
   private readonly sw: StaticWorld;
   private length = 0;
+  /** How far behind the drone the camera trails. */
+  readonly trail = new CameraLag();
 
   constructor(sw: StaticWorld) {
     this.sw = sw;
@@ -31,6 +80,7 @@ export class ChaseCamera {
     this.on = !this.on;
     // Each time it is switched on the camera draws back from where the eyes were.
     this.length = 0;
+    this.trail.settle();
   }
 
   /**

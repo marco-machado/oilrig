@@ -60,7 +60,7 @@ pnpm perf | pnpm trace | pnpm screenshots | pnpm bench     # measurement, not pa
 - Known gaps/flaky areas:
   - Browser suites run only by hand on a GPU machine; a rendering regression cannot fail CI.
   - `tests/e2e/map.spec.ts` and `design-studio.spec.ts` have no package script and are absent from the README's test section.
-  - The client's rendering code has no Node-side tests apart from `tests/unit/audio.test.ts`, `gait.test.ts`, `chat-command.test.ts` and `environment.test.ts`; it is covered by Playwright.
+  - The client's rendering code has no Node-side tests apart from `tests/unit/audio.test.ts`, `drone-view.test.ts`, `gait.test.ts`, `chat-command.test.ts` and `environment.test.ts`; it is covered by Playwright.
   - Timeouts are long (unit 120 s, server 60 s, Playwright 120 s), so a hang is slow to surface.
 
 ### 6) Evidence

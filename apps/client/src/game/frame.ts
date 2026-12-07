@@ -141,14 +141,15 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
         // The seat follows the cabin's bank and pitch (and its hover sway), and so does the
         // view: strapped in, the pilot sees the horizon tilt. A fraction is left out so the
         // mouse still feels in charge of where the nose points.
-        const shown = swayPose(pose, simTime);
+        const shown = swayPose(pose, simTime, weather.windSpeed);
         const eye = seatPosition(shown, seat.mine, DIMS.DRONE.seatedEye);
         const speed = Math.hypot(shown.velocity[0], shown.velocity[2]);
         player.teleport(seatedFeet(shown, seat.mine));
         if (chase.on) {
           // From behind: the camera swings round the drone with the view, above its roof, so
           // the drone sits low in the picture with the way ahead over it.
-          chase.place(camera, chaseAt.set(shown.position[0], shown.position[1] + DIMS.DRONE.body.roof + 0.6, shown.position[2]), seat.viewYaw(pose), clamp(seat.viewPitch() - 0.2, -1.35, 0.5), 14, dt, true);
+          const behind = chase.trail.update(shown.velocity, dt);
+          chase.place(camera, chaseAt.set(shown.position[0] + behind.x, shown.position[1] + behind.y + DIMS.DRONE.body.roof + 0.6, shown.position[2] + behind.z), seat.viewYaw(pose), clamp(seat.viewPitch() - 0.2, -1.35, 0.5), 14, dt, true);
         } else {
           camera.position.set(eye[0], eye[1], eye[2]);
           bodyQ.setFromEuler(bodyE.set(shown.pitch * 0.6, shown.yaw, shown.roll * 0.8, 'YXZ'));
@@ -203,7 +204,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
     prof.begin('drone');
     const dpose = seat.current(realNow, renderT);
     seat.last = dpose;
-    const shownPose = swayPose(dpose, simTime);
+    const shownPose = swayPose(dpose, simTime, weather.windSpeed);
     const under = dpose.visible ? g.ground(dpose.position) : null;
     if (dpose.visible) {
       // Out on the ring where the spray billows, beyond the landing light's spot under the drone.

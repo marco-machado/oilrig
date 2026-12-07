@@ -182,6 +182,93 @@ test('the stepping foot reaches the deck at each sound cue in the player model',
   }
 });
 
+test('a sliding door is heard to stop as it stops', async ({ page }) => {
+  await page.addInitScript(() => {
+    Element.prototype.requestPointerLock = () => Promise.reject(new Error('Keyboard-only playtest'));
+    // Every sample the game starts: when, from where in its file and how fast, and when it is cut short.
+    const played: Array<{ seconds: number; at: number; offset: number; rate: number; cut: number }> = ((window as any).__played = []);
+    const notes = new WeakMap<AudioBufferSourceNode, (typeof played)[number]>();
+    const { start, stop } = AudioBufferSourceNode.prototype;
+    const due = (node: AudioBufferSourceNode, when: number) => performance.now() + Math.max(0, when - node.context.currentTime) * 1000;
+    AudioBufferSourceNode.prototype.start = function (when = 0, offset = 0, ...rest: [number?]) {
+      const note = { seconds: this.buffer?.duration ?? 0, at: due(this, when), offset, rate: this.playbackRate.value, cut: Infinity };
+      played.push(note);
+      notes.set(this, note);
+      start.call(this, when, offset, ...rest);
+    };
+    AudioBufferSourceNode.prototype.stop = function (when = 0) {
+      const note = notes.get(this);
+      if (note) note.cut = due(this, when);
+      stop.call(this, when);
+    };
+  });
+  await page.goto('/?offline&q=low&hour=12&weather=fair&name=Tester');
+  await page.getByRole('button', { name: 'Come aboard' }).click();
+  const slides = await page.evaluate(async () => {
+    const { doors, layout, player, sound } = (window as any).__oilrig;
+    const played: Array<{ seconds: number; at: number; offset: number; rate: number; cut: number }> = (window as any).__played;
+    await sound.ready();
+    const door = layout.doors[0];
+    const panel = doors.group.children[0];
+    const away = [...player.position];
+    const near = [door.center[0] - door.outward[0] * 1.5, door.center[1] - door.size[1] / 2 + 0.05, door.center[2] - door.outward[1] * 1.5];
+
+    // The moment in the door's sound that is heard as its stop: the thud, where the file first
+    // comes within 3 dB of its loudest.
+    const file = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await (await fetch('/sfx/door-slide.mp3')).arrayBuffer());
+    const x = file.getChannelData(0);
+    const span = Math.round(file.sampleRate * 0.005);
+    const energy: number[] = [];
+    for (let i = 0; i + span <= x.length; i += span) energy.push(x.subarray(i, i + span).reduce((e, v) => e + v * v, 0));
+    const thud = (energy.findIndex((e) => e > Math.max(...energy) / 2) * span) / file.sampleRate;
+
+    /**
+     * Does `go` and follows the panel from the frame before it moves to the frame it comes to
+     * rest, walking back to the door `turn` ms into the slide when asked. Returns each thud
+     * heard from that slide's sounds, in ms after the panel came to rest.
+     */
+    const slide = async (go: () => void, turn = Infinity) => {
+      const where = () => panel.position.toArray().join();
+      go();
+      let last = where();
+      let lastAt = performance.now();
+      let began = 0;
+      let rested = 0;
+      for (let still = 0; still < 5; ) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const now = performance.now();
+        if (where() !== last) {
+          began ||= lastAt;
+          rested = now;
+          still = 0;
+        } else if (began) still++;
+        if (began && now - began > turn) {
+          player.teleport(near);
+          turn = Infinity;
+        }
+        last = where();
+        lastAt = now;
+      }
+      return played
+        .filter((s) => Math.abs(s.seconds - file.duration) < 0.01 && s.at > began - 50 && s.at < rested)
+        .map((s) => ({ at: s.at + ((thud - s.offset) / s.rate) * 1000, cut: s.cut }))
+        .filter((t) => t.at < t.cut)
+        .map((t) => Math.round(t.at - rested));
+    };
+
+    const open = await slide(() => player.teleport(near));
+    const shut = await slide(() => player.teleport(away));
+    await slide(() => player.teleport(near));
+    const turnedBack = await slide(() => player.teleport(away), 250);
+    return { open, shut, turnedBack };
+  });
+  // One thud a slide, within the 80 ms inside which a sound and what makes it are taken for one event.
+  for (const [slide, thuds] of Object.entries(slides)) {
+    expect(thuds, slide).toHaveLength(1);
+    expect(Math.abs(thuds[0]), `${slide}: thud ${thuds[0]} ms after the door stopped`).toBeLessThan(80);
+  }
+});
+
 test('the tender rides the wave heights read back from the GPU', async ({ page }) => {
   const errors: string[] = [];
   page.on('console', (m) => {

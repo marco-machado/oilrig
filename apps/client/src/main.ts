@@ -96,6 +96,7 @@ async function boot() {
     player,
     renderer,
     doors,
+    sound,
     layout,
     avatars,
     U,

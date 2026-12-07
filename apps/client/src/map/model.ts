@@ -133,7 +133,7 @@ function water() {
 export const levels = [
   { name: 'Main deck', minY: DIMS.DECK.top, ceiling: 25, center: [9, 13, 0], width: 104 },
   { name: 'Lower walkway', minY: DIMS.LOWER.top, ceiling: 17.65, center: [0, 11, 0], width: 84 },
-  { name: 'Landing', minY: -Infinity, ceiling: 5, center: [-12, 2, 21], width: 30 },
+  { name: 'Landing', minY: -Infinity, ceiling: 5, center: [-15.8, 2, 21], width: 30 },
 ];
 export type Level = typeof levels[number];
 

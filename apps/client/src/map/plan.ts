@@ -3,7 +3,7 @@ import { levels, type Level } from './model.ts';
 import { DIMS, getLayout, type Rect, type Vec3 } from '@oilrig/shared/layout/index.ts';
 
 const { DECK, TERRACE, PAVILION, BRIDGE, HELIPAD, LOWER, NORTH_STAIR, LEGS, LEG_RADIUS,
-  LANDING, SWIM, TOWER, TOWER_X1, TENDER, ELEVATOR } = DIMS;
+  LANDING, TOWER, TOWER_X1, TENDER, ELEVATOR } = DIMS;
 
 // SVG units are world metres. Negative Z points north.
 function rect({ x0, x1, z0, z1 }: Rect, fill = 'none') {
@@ -52,9 +52,7 @@ function lowerDeck() {
 }
 
 function landing() {
-  const { xTop, xBottom, z0, z1 } = SWIM.stair;
-  return rect(LANDING, 'url(#boards)') + rect(SWIM, 'url(#boards)') +
-    stairs({ x0: xTop, x1: xBottom, z0, z1 }, 8) + tower() + rect(ELEVATOR, '#38616b') +
+  return rect(LANDING, 'url(#boards)') + tower() + rect(ELEVATOR, '#38616b') +
     `<g transform="translate(${TENDER.x} ${TENDER.z})">
       <rect x="${-TENDER.length/2}" y="${-TENDER.beam/2}" width="${TENDER.length}" height="${TENDER.beam}" rx=".9" fill="#214553"/>
       <path d="M-1.6 -.6v1.2M0 -.6v1.2M1.6 -.6v1.2"/>

@@ -48,7 +48,7 @@ const labels: Record<string, [number, number, string?]> = {
   'elevator-deck': [425, 607, 'Elevator'], 'elevator-landing': [496, 105, 'Elevator'],
   'walkway-north': [300, 75, 'North walkway'], 'walkway-south': [692, 553, 'South walkway'],
   'walkway-east': [865, 221, 'East walkway'], 'walkway-west': [105, 365, 'West walkway'],
-  'tower-top': [308, 609, 'Stair tower'], 'boat-landing': [246, 517], 'swim-platform': [819, 380],
+  'tower-top': [308, 609, 'Stair tower'], 'boat-landing': [246, 517],
 };
 const number = (i: number) => String(i + 1).padStart(2, '0');
 let current: Level;

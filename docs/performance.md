@@ -64,12 +64,14 @@ Frame times are medians over five runs of each build; paired run by run, the six
 
 | Scenario | Query | What it is |
 |---|---|---|
-| `high-refn`, `-deck`, `-interior`, `-aerial`, `-swim`, `-pad` | `cam=…&hour=11&weather=fair&q=high` | The six viewpoints of `pnpm perf`: typical rendering |
+| `high-refn`, `-deck`, `-interior`, `-aerial`, `-waterline`, `-pad` | `cam=…&hour=11&weather=fair&q=high` | The six viewpoints of `pnpm perf`: typical rendering |
 | `ultra-refn` | `cam=refn&hour=11&weather=fair&q=ultra` | Ultra: 3840×2160, SSR, full-resolution AO, a 512² ocean |
 | `ultra-deck-storm` | `cam=deck&hour=14&weather=storm&q=ultra` | Ultra in a storm: rain, the biggest sea |
 | `high-lounge-night`, `high-interior-night` | `cam=lounge&hour=22…`, `cam=interior&hour=21…` | Night: every lamp lit |
 | `high-pad-drone-rain` | `cam=pad&hour=16&weather=rain&q=high&drone=hold` | The drone hovering in rain |
 | `high-path` | `cam=aerial&hour=11&weather=fair&q=high&ts=12` | 60 s flight between eight viewpoints (outside, deck, rooms, pad, waterline) with the clock at the game's default rate, so the environment map and the light probes regenerate as in play |
+
+`high-waterline` was `high-swim` when these results were taken: its camera stood on a swim platform beside the boat landing. The platform has since been removed and the camera is where it was, so a later build's figures for it are without the platform's deck, rails and stair in view. The tables here and in [performance-results.md](performance-results.md) keep the name they were measured under.
 
 The two scenarios in rain were measured while rain and storms were still sunlit. Since they became overcast the sun casts no shadows under them, and its shadow maps are not drawn: on High the terrace takes 66 draw calls and 0.76 million triangles a frame in rain or a storm, where fair weather takes 198 and 0.95 million. A later build's figures for `ultra-deck-storm` and `high-pad-drone-rain` are therefore not comparable with the ones below; their frame times have not been measured again.
 

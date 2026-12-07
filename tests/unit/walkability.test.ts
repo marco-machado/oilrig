@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { StaticWorld, Vec3 } from '@oilrig/shared';
-import { findPlace } from '@oilrig/shared';
+import { DIMS, findPlace } from '@oilrig/shared';
 import { allDoorsOpen, motor, walk, world } from './helpers.ts';
 
 // Every route is walked by the real character controller against the real colliders,
@@ -82,7 +82,7 @@ describe('walkability', () => {
     );
   });
 
-  it('lower walkway → down the stair tower → boat landing → swim platform', () => {
+  it('lower walkway → down the stair tower → boat landing', () => {
     const tower: Array<[number, number]> = [
       [-19.4, 16.5],
       [-19.4, 18.7],
@@ -94,8 +94,15 @@ describe('walkability', () => {
     }
     tower.pop(); // the last flight ends on the landing deck, no lane change
     expectArrive(place('walkway-south'), [[-19.4, 16.5], ...tower, [-12.5, 19.3], [-16, 21.8]], 'boat-landing', { minY: 2.8 });
-    // Around the north side of the elevator shaft to the swim stair.
-    expectArrive(place('boat-landing'), [[-14, 19.4], [-10.5, 19.6], [-10.5, 21], [-7, 21], [-5, 21]], 'swim-platform', { minY: 1.1 });
+  });
+
+  it('the boat landing is railed all round: walking east off its end stops at the rail', () => {
+    // Around the north side of the elevator shaft to the landing's east end, then on east.
+    const r = walk(motor(sw, place('boat-landing')), [[-14, 19.4], [-10.5, 19.6], [-10.5, 21], [-7, 21]]);
+    expect(r.reached).toBe(false);
+    expect(r.stuckAt).toEqual([-7, 21]);
+    expect(r.final[0]).toBeLessThan(DIMS.LANDING.x1);
+    expect(r.minY).toBeGreaterThan(2.8);
   });
 
   it('furniture is solid: walking straight at a lounge sofa stops at its edge', () => {

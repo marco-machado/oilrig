@@ -28,7 +28,7 @@ import { type Game, LOCAL_ID } from '../game/game.ts';
 import type { Controls } from '../player/controls.ts';
 import type { AimedLight } from '../render/stableClusteredLighting.ts';
 import { U } from '../state.ts';
-import { el, keys, reveal, setText } from '../ui/components/index.ts';
+import { FlightOverlay, type FlightReadout } from './flightOverlay.ts';
 import { LAMPS, createManta, displayAspect } from './manta/index.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -761,29 +761,6 @@ const AUTOPILOT_STAGE: Partial<Record<AutopilotStage, string>> = {
   descend: 'Landing on the helipad',
 };
 
-/** What the flight overlay shows. */
-export interface FlightReadout {
-  pilot: boolean;
-  mode: FlightMode;
-  altitude: number;
-  ground: number | null;
-  speed: number;
-  climb: number;
-  heading: number;
-  /** Body attitude (radians) for the horizon. */
-  pitch: number;
-  roll: number;
-  /** Rotor speed as a fraction of hover rpm. */
-  rotor: number;
-  grounded: boolean;
-  /** Rotors coming up to speed for a lift-off. */
-  spooling: boolean;
-  seats: string;
-  /** Flying itself home: what it is doing and how far it has to go (m). */
-  autopilot: { stage: string; distance: number } | null;
-  /** Standing on the helipad (nowhere to fly home to). */
-  atPad: boolean;
-}
 
 /** The readout for this player's seat, from the drone as this frame shows it (`under`: the ground below it). */
 export function flightReadout(g: Game, pose: ShownDrone, under: number | null, mode: FlightMode): FlightReadout {
@@ -805,124 +782,4 @@ export function flightReadout(g: Game, pose: ShownDrone, under: number | null, m
     autopilot: seat.autopilot ? { stage: AUTOPILOT_STAGE[seat.autopilot.stage] ?? 'Autopilot', distance: seat.autopilot.distanceHome(pose.position) } : null,
     atPad: pose.grounded && Math.hypot(pose.position[0] - D.pad[0], pose.position[2] - D.pad[2]) < 2.5,
   };
-}
-
-/** Chase instruments and the compact in-cabin fallback for a clipped or obstructed panel. */
-export class FlightOverlay {
-  /** The overlay's element, for the HUD to hold. */
-  readonly root = el('div', { class: 'oh-flight' });
-  private built: {
-    values: HTMLElement[];
-    hint: HTMLElement;
-    mode: string;
-    ap: HTMLElement;
-    apStage: HTMLElement;
-    apDistance: HTMLElement;
-    horizon: HTMLElement;
-    state: HTMLElement;
-    rotorBar: HTMLElement;
-    attitude: string;
-    rotor: number;
-    flightState: string;
-  } | null = null;
-
-  constructor() {
-    this.root.hidden = true;
-    // Wrapped controls and autopilot status change the height independently
-    // of the viewport. Reserve just that much space for the chat above them.
-    new ResizeObserver(([entry]) => {
-      this.root.parentElement?.style.setProperty('--flight-height', `${entry.contentRect.height}px`);
-    }).observe(this.root);
-  }
-
-  /** The readout to show, or null to hide the overlay. Runs every frame. */
-  set(f: FlightReadout | null, summary = false) {
-    if (!f) {
-      if (!this.root.hidden) this.root.hidden = true;
-      return;
-    }
-    if (!this.built) {
-      const gauges = el('div', { class: 'oh-gauges oh-glass' });
-      // Attitude indicator: a round window on the horizon, which banks and slides with the cabin.
-      const horizon = el('div', { class: 'oh-horizon__disc' }, el('div', { class: 'oh-horizon__sky' }), el('div', { class: 'oh-horizon__line' }), el('div', { class: 'oh-horizon__ticks' }));
-      const state = el('span', { class: 'oh-horizon__state' }, '');
-      const rotorBar = el('i', {});
-      const horizonBox = el(
-        'div',
-        { class: 'oh-gauge oh-gauge--horizon' },
-        el('div', { class: 'oh-horizon' }, horizon, el('div', { class: 'oh-horizon__wings', 'aria-hidden': 'true' })),
-        el('div', { class: 'oh-horizon__side' }, state, el('span', { class: 'oh-rotor' }, el('span', { class: 'oh-rotor__track' }, rotorBar), el('span', { class: 'oh-rotor__label' }, 'RPM'))),
-      );
-      gauges.append(horizonBox);
-      const values: HTMLElement[] = [];
-      for (const [label, unit] of [
-        ['ALT', 'm'],
-        ['AGL', 'm'],
-        ['SPD', 'km/h'],
-        ['V/S', 'm/s'],
-        ['HDG', '°'],
-      ]) {
-        const v = el('span', {});
-        values.push(v);
-        gauges.append(el('div', { class: 'oh-gauge' }, el('span', { class: 'oh-gauge__label' }, label), el('span', { class: 'oh-gauge__value' }, v, el('span', { class: 'oh-gauge__unit' }, unit))));
-      }
-      const hint = el('div', { class: 'oh-flight__hint oh-glass' });
-      const apStage = el('span', {});
-      const apDistance = el('span', { class: 'oh-autopilot__dist' });
-      const ap = el('div', { class: 'oh-autopilot oh-glass', role: 'status' }, el('span', { class: 'oh-autopilot__dot', 'aria-hidden': 'true' }), el('b', {}, 'Autopilot'), apStage, apDistance);
-      ap.hidden = true;
-      this.root.append(ap, gauges, hint);
-      this.built = { values, hint, mode: '', ap, apStage, apDistance, horizon, state, rotorBar, attitude: '', rotor: -1, flightState: '' };
-    }
-    if (this.root.hidden) this.root.hidden = false;
-    this.root.classList.toggle('oh-flight--summary', summary);
-    const b = this.built;
-    const [alt, agl, spd, vs, hdg] = b.values;
-    setText(alt, String(Math.round(f.altitude)));
-    setText(agl, f.ground === null ? '—' : Math.max(0, f.ground).toFixed(1));
-    setText(spd, String(Math.round(f.speed * 3.6)));
-    setText(vs, `${f.climb >= 0 ? '+' : ''}${f.climb.toFixed(1)}`);
-    setText(hdg, String(((Math.round(f.heading) % 360) + 360) % 360).padStart(3, '0'));
-    // Horizon: nose up slides the line down; a right bank (roll < 0) tilts it anticlockwise.
-    const rollDeg = (f.roll * 180) / Math.PI;
-    const pitchPx = Math.max(-26, Math.min(26, (f.pitch * 180) / Math.PI * 1.6));
-    const attitude = `${rollDeg.toFixed(1)}|${pitchPx.toFixed(1)}`;
-    if (attitude !== b.attitude) {
-      b.attitude = attitude;
-      b.horizon.style.transform = `rotate(${rollDeg.toFixed(1)}deg) translateY(${pitchPx.toFixed(1)}px)`;
-    }
-    const rotor = Math.round(Math.min(1, Math.max(0, f.rotor)) * 100);
-    if (rotor !== b.rotor) {
-      b.rotor = rotor;
-      b.rotorBar.style.width = `${rotor}%`;
-    }
-    const flightState = f.mode;
-    if (flightState !== b.flightState) {
-      b.flightState = flightState;
-      setText(b.state, flightState);
-      b.state.dataset.state = flightState.toLowerCase();
-    }
-    if (f.autopilot) {
-      setText(b.apStage, f.autopilot.stage);
-      const d = f.autopilot.distance;
-      setText(b.apDistance, d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d)} m`);
-    }
-    reveal(b.ap, !!f.autopilot);
-    const mode = `${f.pilot}|${f.grounded}|${f.spooling}|${f.seats}|${!!f.autopilot}|${f.atPad}`;
-    if (mode !== b.mode) {
-      b.mode = mode;
-      const home: Array<[string | null, string]> = f.atPad ? [] : [['H', 'fly home']];
-      const view: [string | null, string] = ['V', 'view'];
-      const items: Array<[string | null, string]> = f.pilot
-        ? f.autopilot
-          ? [['H', 'take over'], [null, 'or move the stick'], [null, 'Mouse looks around'], view]
-          : f.grounded
-            ? [['Space', f.spooling ? 'hold to lift off' : 'lift off'], ...home, ['E', 'climb out'], view]
-            : [['W A S D', 'fly'], [null, 'Mouse steers'], ['Right\u00a0mouse', 'look around'], ['Space', 'climb'], ['Shift / C', 'descend'], ...home, view]
-        : f.grounded
-          ? [['E', 'climb out'], view]
-          : [[null, 'Riding along · look around with the mouse'], view];
-      b.hint.replaceChildren(el('span', { class: 'oh-flight__seat' }, f.seats), ...items.map(([k, label]) => el('span', {}, k ? keys(k) : null, label)));
-    }
-  }
 }

@@ -7,11 +7,9 @@ const waiting: Array<() => void> = [];
 /**
  * Draws the swell lines below the horizon once. Each canvas is twice the window wide and
  * repeats every window width, so a CSS transform can scroll it on the compositor while the
- * main thread is busy compiling shaders.
+ * main thread is busy compiling shaders. `w` and `h` default to the window's.
  */
-function drawSea(el: HTMLElement) {
-  const w = window.innerWidth;
-  const h = Math.round(window.innerHeight * 0.386);
+export function drawSea(el: Element, w = window.innerWidth, h = Math.round(window.innerHeight * 0.386)) {
   const lines = 34;
   for (const canvas of el.querySelectorAll<HTMLCanvasElement>('canvas.sea')) {
     const near = canvas.classList.contains('near');
@@ -50,6 +48,12 @@ function drawSea(el: HTMLElement) {
 export async function setLoading(step: string, progress: number) {
   const el = loader();
   if (!el) return;
+  paintLoading(el, step, progress);
+  await new Promise((r) => requestAnimationFrame(() => r(null)));
+}
+
+/** Writes a step and progress (0..1) into a loading screen's markup. */
+export function paintLoading(el: Element, step: string, progress: number) {
   const p = Math.max(0.03, Math.min(1, progress));
   const text = el.querySelector('.step');
   const pct = el.querySelector('.pct');
@@ -59,7 +63,6 @@ export async function setLoading(step: string, progress: number) {
   if (pct) pct.textContent = `${Math.round(p * 100)}%`;
   if (fill) fill.style.width = `${Math.round(p * 100)}%`;
   glow?.style.setProperty('--gx', `${Math.round(8 + p * 84)}%`);
-  await new Promise((r) => requestAnimationFrame(() => r(null)));
 }
 
 export function hideLoading() {

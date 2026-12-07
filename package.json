@@ -29,7 +29,8 @@
     "screenshots": "SHOTS=1 playwright test tests/e2e/screenshots.spec.ts",
     "bot": "node scripts/bot.ts",
     "smoke": "node scripts/smoke.ts",
-    "sfx": "node scripts/sfx.ts"
+    "sfx": "node scripts/sfx.ts",
+    "ui-page": "node scripts/ui-page.ts"
   },
   "devDependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",

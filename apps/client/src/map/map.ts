@@ -3,10 +3,10 @@ import { el, svg } from '../ui/components/dom.ts';
 import { brandMark, icon } from '../ui/components/icons.ts';
 import { COORDS } from '../ui/coords.ts';
 import '../ui/components.css';
-import { createModel, levels, type Level } from './model.ts';
+import { type Level, labels, levelOf, levels } from './levels.ts';
+import { createModel } from './model.ts';
 
 const { places } = getLayout();
-const levelOf = (place: PlaceDef) => levels.find(level => place.position[1] >= level.minY)!;
 const chart = document.querySelector<HTMLElement>('#chart')!;
 const markers = document.querySelector<HTMLElement>('#markers')!;
 const list = document.querySelector('#places')!;
@@ -41,16 +41,6 @@ if (dialog) {
 document.querySelector('#position')!.textContent = COORDS;
 view.prepend(icon('compass'));
 
-// Callout endpoints in a 1000 × 670 frame. The other end follows the world position.
-const labels: Record<string, [number, number, string?]> = {
-  bedroom: [105, 206], kitchen: [544, 155], 'living-room': [175, 108],
-  terrace: [570, 442], firepit: [171, 523], 'east-terrace': [678, 344],
-  helipad: [762, 78], 'north-stair-top': [368, 54, 'North stair'],
-  'elevator-deck': [425, 607, 'Elevator'], 'elevator-landing': [496, 105, 'Elevator'],
-  'walkway-north': [300, 75, 'North walkway'], 'walkway-south': [692, 553, 'South walkway'],
-  'walkway-east': [865, 221, 'East walkway'], 'walkway-west': [105, 365, 'West walkway'],
-  'tower-top': [308, 609, 'Stair tower'], 'boat-landing': [246, 517],
-};
 const number = (i: number) => String(i + 1).padStart(2, '0');
 let current: Level;
 let selected: PlaceDef;

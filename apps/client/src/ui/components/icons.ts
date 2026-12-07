@@ -34,6 +34,8 @@ const PATHS = {
 } as const;
 
 export type IconName = keyof typeof PATHS;
+/** Every icon's name, for pages that show them all. */
+export const ICON_NAMES = Object.keys(PATHS) as IconName[];
 
 export function icon(name: IconName, cls = ''): SVGSVGElement {
   return svg(`<svg class="oh-i${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name]}</svg>`);

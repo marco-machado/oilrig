@@ -1,5 +1,5 @@
 import { svg } from '../ui/components/dom.ts';
-import { levels, type Level } from './model.ts';
+import { levels, type Level } from './levels.ts';
 import { DIMS, getLayout, type Rect, type Vec3 } from '@oilrig/shared/layout/index.ts';
 
 const { DECK, TERRACE, PAVILION, BRIDGE, HELIPAD, LOWER, NORTH_STAIR, LEGS, LEG_RADIUS,

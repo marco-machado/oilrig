@@ -6,6 +6,7 @@ import {
 } from 'three';
 import { DIMS, getLayout, type MaterialId, type Vec3 } from '@oilrig/shared/layout/index.ts';
 import { buildStructure } from '../world/structure.ts';
+import { levels, type Level } from './levels.ts';
 
 const { HELIPAD, TENDER } = DIMS;
 const palette: Record<MaterialId, number> = {
@@ -129,13 +130,6 @@ function water() {
   sea.rotation.x = -Math.PI / 2;
   return sea;
 }
-
-export const levels = [
-  { name: 'Main deck', minY: DIMS.DECK.top, ceiling: 25, center: [9, 13, 0], width: 104 },
-  { name: 'Lower walkway', minY: DIMS.LOWER.top, ceiling: 17.65, center: [0, 11, 0], width: 84 },
-  { name: 'Landing', minY: -Infinity, ceiling: 5, center: [-15.8, 2, 21], width: 30 },
-];
-export type Level = typeof levels[number];
 
 export function createModel(canvas: HTMLCanvasElement, project: (point: (position: Vec3) => [number, number]) => void) {
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });

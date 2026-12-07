@@ -71,6 +71,10 @@ Esc → **Time & weather**: drag the time of day, pick the speed of the day (pau
 
 Run `pnpm studio` to inspect Oilrig assets independently of the game. It opens on the Manta, the aircraft the game flies, and keeps the OR-04, the four-seat air taxi the game flew before it. Run `pnpm studio:build` to export a self-contained HTML file. See the [Design Studio guide](docs/design-studio/README.md) for controls and adding models.
 
+## Interface page
+
+`oilrig-ui.html` at the repository root shows every interface element on one page: the tokens, each component in its states, and each screen of the game and its other pages, built by the project's own code and opened straight from disk. Run `pnpm ui-page` after changing the interface to rebuild it from `apps/client/src/ui-page`; it then opens the page in headless Chrome and fails on any console error or screen that draws nothing.
+
 ## Accounts
 
 Joining needs an account. Sign-ups at `/signup` (username, display name and password) are open only while `ALLOW_SIGNUPS` is `"true"`; otherwise the page says sign-ups are closed and the API refuses. To add people to a deployment, turn it on for a while and off again. There are no admin tools or password resets.

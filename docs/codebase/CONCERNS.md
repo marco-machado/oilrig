@@ -1,6 +1,6 @@
 # Codebase Concerns
 
-Verified on 2026-12-06 at commit `81739b3`. Production code contains no `TODO`, `FIXME` or `HACK` markers (grep over `apps/*/src`, `packages/shared/src`, `scripts`, `tests`); the scan's hits were all inside the scan script itself.
+Verified on 2026-12-06 at commit `81739b3`; the questions in section 6 were investigated on 2026-12-07 and their findings are written beside them. Production code contains no `TODO`, `FIXME` or `HACK` markers (grep over `apps/*/src`, `packages/shared/src`, `scripts`, `tests`); the scan's hits were all inside the scan script itself.
 
 ## Core Sections (Required)
 
@@ -12,8 +12,8 @@ Verified on 2026-12-06 at commit `81739b3`. Production code contains no `TODO`, 
 | med | Rendering regressions cannot fail CI | `.github/workflows/check.yml` comment: Playwright suites need a GPU | A broken render reaches main unless someone runs the suites by hand | Decide on a GPU runner or a pre-merge habit (question 1) |
 | med | Single process, state in memory, one SQLite file | `apps/server/src/world/runtime.ts`, `api/keys.ts` `RateLimiter`, `db/database.ts` | No horizontal scaling; a restart drops everyone aboard; the volume is the only copy of the data | Automate a backup of `/data`; accept the single-instance limit explicitly |
 | med | Invariants enforced by review only | CLAUDE.md rule table rows with "Nothing" (store before memory, test independence, light `intensity` only) | The same mistakes can recur (the table cites e313131, cbf6a96, f2d9169) | Enforce per CLAUDE.md's own rule: architecture, then types, then `check.ts` or a test |
-| low | A `check-allow` exception is "approved by pending", valid until 2027-01-31 | `apps/server/src/agents/manager.ts:47` | The exception was never approved by a named person; it starts failing `pnpm check` on 2027-02-01 | Question 2 |
-| low | No HTTP security headers | grep for `Content-Security-Policy`, `X-Frame-Options`, `Strict-Transport`, `secureHeaders` in `apps/server/src`: no matches | No CSP, clickjacking or HSTS protection unless a proxy adds it | Add Hono's secure-headers middleware or set them in the proxy (question 3) |
+| low | A `check-allow` exception expires on 2027-01-31 | `formerAgentId` in `apps/server/src/agents/manager.ts` | `pnpm check` fails from 2027-02-01 until the function is removed | Remove `formerAgentId` and its call in `spawn` by then: no line is left under a former id after 30 days |
+| low | No HTTP security headers | grep for `Content-Security-Policy`, `X-Frame-Options`, `Strict-Transport`, `secureHeaders` in `apps/server/src`: no matches; the production site's responses carry none either (checked 2026-12-07) | No CSP, clickjacking or HSTS protection unless a proxy adds it | Add Hono's secure-headers middleware or set them in the proxy (question 3) |
 
 ### 2) Technical Debt
 
@@ -72,14 +72,14 @@ Churn is commits touching the file in the last 90 days (the repository has 94 co
 ### 6) `[ASK USER]` Questions
 
 1. [ASK USER] The browser suites never run in CI. Is running them by hand before merging the intended process, or do you want a GPU runner (or a scheduled local run)?
-2. [ASK USER] `apps/server/src/agents/manager.ts:47` has a `check-allow name-case` exception "approved by pending" until 2027-01-31. Do you approve it (and should `check.ts` refuse "pending" as an approver), or should the id hashing move to `displayKey` with a migration?
-3. [ASK USER] Should the server set security headers (CSP, `X-Frame-Options`, HSTS) itself, or is that left to the proxy in front of each deployment?
+2. Answered 2026-12-07: agent ids are hashed from `displayKey`; `spawn` moves the chat kept under the former id (`formerAgentId`, an exception approved until 2027-01-31); `check.ts` refuses a placeholder such as "pending" as an approver.
+3. [ASK USER] Should the server set security headers (CSP, `X-Frame-Options`, HSTS) itself, or is that left to the proxy in front of each deployment? Finding: the proxy in front of production adds none today. A CSP has to be tried in a WebGPU browser (WASM, workers) before it is enforced.
 4. [ASK USER] `drone.ts` keeps the drone's behaviour in one 928-line file on purpose (CLAUDE.md), with the Manta's geometry beside it in `world/manta/`. Is there a size at which you want it, `ui.ts` or `world.ts` split, or is one file per feature the rule?
 5. [ASK USER] There is no formatter or linter. Is that deliberate, or should one be added?
 6. [ASK USER] Do you want test coverage measured (and a threshold), or are behaviour tests without a coverage number the intent?
-7. [ASK USER] Is there a backup of the production `/data` volume outside this repository? Nothing here automates one.
-8. [ASK USER] Three git worktrees sit under `.claude/worktrees/` (1.5 GB: `code/agent-api-improvements` and `code/pstack-correct-2941d4` are merged into main per `git branch --merged main`; `code/drone-cabin-review` at 6c4fee7 is not). Are any still needed?
-9. [ASK USER] Should `docs/codebase/` be committed, and should CLAUDE.md point to it? (`docs/` is tracked; `.dockerignore` already keeps it out of the image.)
+7. [ASK USER] Is a weekly backup of the production `/data` volume enough? Finding: the host takes a weekly backup of the whole server; nothing copies the volume by itself, and the deployment has no scheduled task. A daily `VACUUM INTO` copy would narrow the loss to a day.
+8. Answered 2026-12-07: the worktrees that were merged (`agent-api-improvements`, `pstack-correct-2941d4`, `refused-beacon`) were removed. Two are kept: `webgl2-probe` (uncommitted changes to the ocean and the precompile) and `drone-cabin-review` (three commits not in main).
+9. Answered 2026-12-07: `docs/codebase/` is committed and CLAUDE.md points to it.
 
 ### 7) Evidence
 

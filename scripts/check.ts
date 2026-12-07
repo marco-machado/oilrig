@@ -6,7 +6,8 @@
  *
  * An exception goes on the offending line, or the line above it, as
  *   // check-allow <rule>: <reason> (until YYYY-MM-DD, approved by <person>)
- * and fails once its date has passed or when any part is missing.
+ * and fails once its date has passed, when any part is missing or when the approver is a placeholder
+ * such as "pending".
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -40,6 +41,8 @@ const RULES: Rule[] = [
   },
 ];
 
+/** What stands where an approver's name should: an exception nobody approved is not one. */
+const NOBODY = /^(pending|tbd|todo|none|nobody|n\/a|\?+|<.*>)$/i;
 const ALLOW = /\/\/ check-allow ([\w-]+): (.+) \(until (\d{4}-\d{2}-\d{2}), approved by ([^)]+)\)/;
 
 const args = process.argv.slice(2);
@@ -60,8 +63,9 @@ for (const file of files) {
     for (const rule of rules) {
       if (!rule.pattern.test(line)) continue;
       const allow = [line, lines[i - 1] ?? ''].map((l) => ALLOW.exec(l)).find((m) => m?.[1] === rule.id);
-      if (allow && allow[3] >= today) continue;
-      const why = allow ? `its exception expired on ${allow[3]}` : rule.message;
+      const unnamed = allow && NOBODY.test(allow[4].trim());
+      if (allow && !unnamed && allow[3] >= today) continue;
+      const why = unnamed ? `its exception is approved by "${allow[4].trim()}", which names nobody` : allow ? `its exception expired on ${allow[3]}` : rule.message;
       failures.push(`${file}:${i + 1}  [${rule.id}] ${why}\n    ${line.trim()}`);
     }
   });

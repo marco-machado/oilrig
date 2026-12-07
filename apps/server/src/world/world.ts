@@ -566,6 +566,11 @@ export class World extends Emitter<WorldEvents> {
     return this.opts.store.unreadChat(id);
   }
 
+  /** The chat kept under the id an agent used to have becomes its own. */
+  moveChat(from: string, to: string) {
+    this.opts.store.moveChat(from, to);
+  }
+
   /** An agent's read_messages handed these private lines over. */
   markChatRead(ids: readonly string[]) {
     if (ids.length) this.opts.store.markChatRead(ids);

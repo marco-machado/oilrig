@@ -21,7 +21,7 @@ Verified on 2026-12-06 at commit `81739b3`.
 - Linter: none. `pnpm typecheck` and `scripts/check.ts` are the static checks.
 - Most relevant enforced rules: `strict`, `verbatimModuleSyntax` (`import type` / inline `type`), `erasableSyntaxOnly` (no enums, no constructor parameter properties), `allowImportingTsExtensions`, `isolatedModules`. `noUncheckedIndexedAccess` is explicitly `false`. `scripts/check.ts` rule `name-case`: no `toLowerCase()` on a display name; use `sameName` / `displayKey`.
 - Observed style (not enforced): single quotes, semicolons, 2-space indent, trailing commas, long lines (over 150 columns occur in `server.ts`).
-- Exceptions to a check rule go on the line: `// check-allow <rule>: <reason> (until YYYY-MM-DD, approved by <person>)`. One exists, at `apps/server/src/agents/manager.ts:47`.
+- Exceptions to a check rule go on the line: `// check-allow <rule>: <reason> (until YYYY-MM-DD, approved by <person>)`. One exists, on `formerAgentId` in `apps/server/src/agents/manager.ts`. An approver that names nobody ("pending") is refused.
 - Run commands: `pnpm typecheck`, `node scripts/check.ts`, or `pnpm check` for everything CI runs.
 
 ### 3) Import and Module Conventions

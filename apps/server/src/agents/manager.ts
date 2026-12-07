@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { DIMS, type Vec3, carPanel, elevatorPose, exitSpots, inCar, sameName } from '@oilrig/shared';
+import { DIMS, type Vec3, carPanel, displayKey, elevatorPose, exitSpots, inCar, sameName } from '@oilrig/shared';
 import { type Player, type World, agentName, chatAudience, inAudience } from '../world/world.ts';
 import { AGENT_DT, Agent, type Body, type TaskResult, yawOfHeading } from './agent.ts';
 import { NavigationMesh } from './navmesh.ts';
@@ -41,11 +41,21 @@ export interface AvatarStatus {
   body: Body;
 }
 
-/** An agent's player id: the same for the same key and the name as it is shown (any case), so
+const idOf = (keyId: string, key: string) => createHash('sha256').update(`${keyId}\n${key}`).digest('hex').slice(0, 12);
+
+/** An agent's player id: the same for the same key and the same name (as `sameName` judges it), so
  * that one that leaves and joins again finds the private lines it has not read. */
 export function agentId(keyId: string, name: string) {
-  // check-allow name-case: ids are stored with unread private lines; hashing displayKey instead would orphan them (until 2027-01-31, approved by pending)
-  return createHash('sha256').update(`${keyId}\n${agentName(name).toLowerCase()}`).digest('hex').slice(0, 12);
+  return idOf(keyId, displayKey(agentName(name)));
+}
+
+/** The id the same agent had while ids went by the name's case alone. It differs from `agentId`
+ * only for a name with spacing, compatibility forms or invisible characters; `spawn` moves the
+ * chat kept under it to the id of today. Remove it with its exception: an unread line is kept
+ * 30 days, so by then nothing is left under such an id. */
+export function formerAgentId(keyId: string, name: string) {
+  // check-allow name-case: finds the chat stored under ids made before they went by displayKey (until 2027-01-31, approved by Marco)
+  return idOf(keyId, agentName(name).toLowerCase());
 }
 
 /** Runs every AI agent: spawning, the fixed-rate simulation loop, idle clean-up. */
@@ -158,7 +168,10 @@ export class AgentManager {
     }
     // Do not spawn inside someone: step aside along a small spiral if needed.
     const spot = this.freeSpot(at);
-    const player = this.world.addAgent(name, spot, layout.spawn.yaw, agentId(keyId, name));
+    const id = agentId(keyId, name);
+    const former = formerAgentId(keyId, name);
+    if (former !== id) this.world.moveChat(former, id);
+    const player = this.world.addAgent(name, spot, layout.spawn.yaw, id);
     const agent = new Agent(this.world, this.nav, player, keyId);
     this.agents.set(agent.id, agent);
     return agent;

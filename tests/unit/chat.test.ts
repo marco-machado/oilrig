@@ -4,7 +4,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
 import { type ChatEntry, DisplayName, type ServerMessage } from '@oilrig/shared';
-import { type AgentError, AgentManager, agentId } from '../../apps/server/src/agents/manager.ts';
+import { type AgentError, AgentManager, agentId, formerAgentId } from '../../apps/server/src/agents/manager.ts';
 import { EventLog } from '../../apps/server/src/api/events.ts';
 import { ApiService } from '../../apps/server/src/api/service.ts';
 import { Database } from '../../apps/server/src/db/database.ts';
@@ -208,6 +208,38 @@ describe("an agent's inbox", () => {
     expect(a.readMessages({ limit: 200 }).map((e) => e.id)).toEqual(ids(200, 250));
     expect(store.unreadChat(sleeper.id)).toEqual([]);
     agents.stop();
+  });
+
+  it('has one id for one name, however it is spaced or cased', () => {
+    expect(agentId('key', 'Night Owl')).toBe(agentId('key', 'night  owl'));
+    expect(agentId('key', 'Night Owl')).toBe(agentId('key', 'NightOwl'));
+    expect(agentId('key', 'Night Owl')).not.toBe(agentId('other', 'Night Owl'));
+    expect(agentId('key', 'Night Owl')).not.toBe(agentId('key', 'Night Owls'));
+  });
+
+  it('finds the lines kept under the id its name gave it before, in both stores', async () => {
+    const dir = dataDir();
+    const db = new Database(dir);
+    for (const store of [new MemoryWorldStore(), new SqlWorldStore(db)]) {
+      const former = formerAgentId('key', 'Night Owl');
+      expect(former).not.toBe(agentId('key', 'Night Owl'));
+      store.addChat(line(0, { id: former, name: 'Night Owl' }), true);
+      store.addChat({ ...line(1), from: former, name: 'Night Owl' }, false);
+      const other = { id: agentId('key', 'Sleeper'), name: 'Sleeper' };
+      store.addChat(line(2, other), true);
+      const world = await makeWorld({ store });
+      const agents = await AgentManager.create(world);
+      const a = agents.spawn('key', 'Night Owl');
+      expect(a.unread).toEqual({ messages: 1, private: 1 });
+      expect(a.readMessages({ limit: 10 }).map((e) => e.to?.id)).toEqual([a.id]);
+      expect(store.unreadChat(former)).toEqual([]);
+      expect(store.unreadChat(a.id)).toEqual([]);
+      // What it said before is its own again, and nobody else's lines moved.
+      expect(store.recentChat(10, [a.id]).map((e) => e.id)).toEqual(['line-0', 'line-1']);
+      expect(store.unreadChat(other.id).map((e) => e.id)).toEqual(['line-2']);
+      agents.stop();
+    }
+    db.close();
   });
 });
 

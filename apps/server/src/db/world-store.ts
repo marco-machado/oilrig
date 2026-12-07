@@ -123,6 +123,13 @@ export class SqlWorldStore implements WorldStore, KeyStore {
     });
   }
 
+  moveChat(from: string, to: string) {
+    this.db.transaction(() => {
+      this.db.run('UPDATE chat SET player_id = ? WHERE player_id = ?', to, from);
+      this.db.run('UPDATE chat SET to_id = ? WHERE to_id = ?', to, from);
+    });
+  }
+
   // ---------- environment ----------
 
   private get<T>(key: string): T | null {

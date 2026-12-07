@@ -19,7 +19,7 @@ Verified on 2026-12-06 at commit `81739b3`. Production code contains no `TODO`, 
 
 | Debt item | Why it exists | Where | Risk if ignored | Suggested fix |
 |-----------|---------------|-------|-----------------|---------------|
-| Leftovers of the workerd era | The server once ran in Cloudflare workerd | `.gitignore` ("delete the directory and this line"), `apps/client/.wrangler/` (61 MB on disk), comment "The Worker's /auth API" in `apps/client/src/net/auth.ts:3`, "Workers project in workerd" in `docs/performance.md:435` | Misleads a reader about the platform | Delete the directory and the ignore line; fix the comment |
+| Leftovers of the workerd era | The server once ran in Cloudflare workerd | `.gitignore` ("delete the directory and this line"), `apps/client/.wrangler/` (61 MB on disk) | Misleads a reader about the platform | Delete the directory and the ignore line |
 | Unused constant `NET.tickHz` | [TODO] origin unknown | `packages/shared/src/config.ts:25`; grep finds no reader in `apps`, `packages`, `tests` | Suggests a 30 Hz tick that does not exist (agents step at 60 Hz, snapshots at 20 Hz) | Remove it |
 | `NET.sessionTtlMs` (10 min) is a player-memory TTL, not the 30-day auth session | Name predates accounts | `packages/shared/src/config.ts:33`, used at `apps/server/src/world/world.ts:346`; auth uses `SESSION_MS` in `db/accounts.ts` | Confusion between the two "sessions" | Rename (for example `placeTtlMs`) |
 | Ad hoc schema migration | Small schema, one developer | `apps/server/src/db/world-store.ts` (`PRAGMA table_info` + `ALTER TABLE ADD COLUMN`) | Harder to make a change that is not an added column | Add `PRAGMA user_version` steps when the next non-additive change comes |

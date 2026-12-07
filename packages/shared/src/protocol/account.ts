@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { NET } from '../config.ts';
 
-// Accounts: shared by the sign-up page, the Account panel and the Worker, so all three
+// Accounts: shared by the sign-up page, the Account panel and the server, so all three
 // accept and refuse the same things.
 
 /** 3-24 of a-z, 0-9, _ and -. Typed in any case; stored lower-case. */

@@ -87,5 +87,5 @@ export async function makeWorld(opts: { weatherSeed?: number; drone?: { startLan
   });
 }
 
-/** A signed-in person, as the Worker would vouch for them. */
+/** A signed-in person, as the server would vouch for them. */
 export const who = (name: string) => ({ userId: name.toLowerCase().replace(/[^a-z0-9]/g, '').padEnd(16, '0').slice(0, 16), name });

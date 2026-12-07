@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CLOSE, PROTOCOL_VERSION, type Vec3 } from '@oilrig/shared';
 import { Player, member, request } from './helpers.ts';
 
-// The game socket through the Worker into the World DO, as browsers use it.
+// The game socket through the server into the world, as browsers use it.
 
 function mulberry(seed: number) {
   let a = seed >>> 0;

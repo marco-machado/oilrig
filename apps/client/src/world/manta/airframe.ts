@@ -1,15 +1,24 @@
 import {
   type BufferGeometry, CircleGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicNodeMaterial,
-  PointLight, SphereGeometry, SpotLight, TorusGeometry, Vector2, Vector3,
+  SphereGeometry, TorusGeometry, Vector2, Vector3,
 } from 'three/webgpu';
+import { color, positionLocal, rand, screenCoordinate, smoothstep, uniform } from 'three/tsl';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Fittings, piping, surface } from '../../world/drone.ts';
+import { DIMS } from '@oilrig/shared';
+import { U } from '../../state.ts';
+import { Fittings, piping, surface } from '../fittings.ts';
 import { canopyGlass, type Finishes } from './finishes.ts';
+
+// The Manta's airframe in its body frame (x right, y up from the skids, nose towards -z): the
+// lofted pod with its canopy, lamps and skids, the wishbone that carries the four fan rings,
+// and the rotors. What others must agree with (the hull's length, the fans, the blades) is
+// read from DIMS.DRONE; the rest of the shape is here.
 
 const { PI, sin, cos, abs, sqrt } = Math;
 const TAU = 2 * PI;
-export const nose = -3.32;
-const tail = 3.34, arch = 0.08;
+const D = DIMS.DRONE;
+export const nose = D.body.nose;
+const tail = D.body.tail, arch = 0.08;
 
 // Longitudinal sections in metres: station, half-beam, shoulder, keel, crown.
 // The canopy, lining, seals and lower shell all meet on the same shoulder curve.
@@ -60,7 +69,7 @@ export function shell(z: number, angle: number) {
 
 /** Signed distance along a rounded end. A single sweep passes through the
  * centre of the tail, with a local outward normal even at the very tip. */
-function lampPoint(aft: boolean, t: number, offset: number, height: number) {
+export function lampPoint(aft: boolean, t: number, offset: number, height: number) {
   const rim = (q: number) => {
     const z = aft ? tail - q * q : nose + q * q;
     return new Vector3(Math.sign(q) * beam(z), sill(z), z);
@@ -154,13 +163,10 @@ function pod(m: Finishes, parts: Fittings) {
   return canopy;
 }
 
-const fanY = 1.46, bladeAngle = 0.135;
-export const fans = [
-  { x: 3.00, y: fanY, z: -1.30, radius: 1.325 },
-  { x: 3.185, y: fanY, z: 1.605, radius: 1.32 },
-];
+const fans = D.fans;
+const fanY = fans[0].y, bladeAngle = 0.135;
 type Fan = typeof fans[number];
-export const rimWidth = 0.112, rimHeight = 0.134;
+const rimWidth = D.fanRim.width, rimHeight = D.fanRim.height;
 
 /** Six half-sections form one continuous fork at the three-way junction.
  * Sweep each from the common crown into the hull or a sector of a fan rim. */
@@ -258,38 +264,62 @@ function duct(parts: Fittings, m: Finishes, f: Fan, side: number) {
   }
 }
 
+/** How far the blades have blurred into a disc at this fraction of hover rpm (0 blades, 1 disc). */
+function blurAt(rpm: number) {
+  const t = Math.min(1, Math.max(0, (rpm - 0.12) / 0.3));
+  return t * t * (3 - 2 * t);
+}
+
 function rotors(m: Finishes) {
+  const blur = uniform(0);
+  // The blades fade into the disc. Dither their shadow coverage at the same rate, so it
+  // fades too where shadow maps are opaque.
+  const bladeFinish = m.seal.clone();
+  bladeFinish.name = 'Rotor blades';
+  bladeFinish.transparent = true;
+  bladeFinish.depthWrite = false;
+  bladeFinish.opacityNode = blur.oneMinus();
+  bladeFinish.maskShadowNode = rand(screenCoordinate.xy).greaterThanEqual(blur);
   const parts = new Fittings();
-  for (let i = 0; i < 4; i++) {
-    parts.add(m.seal, surface(16, 28, (u, v) => {
+  for (let i = 0; i < D.blades; i++) {
+    parts.add(bladeFinish, surface(16, 28, (u, v) => {
       const taper = sqrt(1 - v ** 14);
       const w = (0.041 + 0.08 * sin(PI * v)) * taper * cos(u * TAU);
       return new Vector3(0.067 + 0.905 * v, w * (0.42 - 0.32 * v) + 0.012 * taper * sin(TAU * u), w + 0.13 * v * v)
-        .applyAxisAngle(new Vector3(0, 1, 0), PI * 0.5 * i + bladeAngle);
+        .applyAxisAngle(new Vector3(0, 1, 0), TAU * i / D.blades + bladeAngle);
     }));
   }
   const bladeSet = parts.build('Swept blades');
-  const blur = new Mesh(new CircleGeometry(0.977, 96), new MeshBasicNodeMaterial({
-    color: 0x15202a, transparent: true, opacity: 0.32, depthWrite: false, side: DoubleSide,
-  }));
-  blur.rotation.x = -PI / 2;
+  for (const mesh of bladeSet.children) mesh.renderOrder = 15;
+  // Unlit, so the disc takes the light of the sky around it: dark at night, not a grey glow.
+  const haze = new MeshBasicNodeMaterial({ name: 'Rotor disc', transparent: true, depthWrite: false, side: DoubleSide });
+  haze.colorNode = color(0x15202a).mul(U.ambient);
+  const r = positionLocal.xy.length().div(0.977);
+  haze.opacityNode = blur.mul(smoothstep(1.0, 0.94, r)).mul(smoothstep(0.1, 0.18, r)).mul(0.32);
+  const disc = new Mesh(new CircleGeometry(0.977, 96), haze);
+  disc.rotation.x = -PI / 2;
+  disc.renderOrder = 16;
   const group = new Group();
   const units: { blades: Group; disc: Mesh; spin: number }[] = [];
   for (const f of fans) for (const side of [-1, 1]) {
-    const blades = bladeSet.clone(), disc = blur.clone();
+    const blades = bladeSet.clone(), haze = disc.clone();
     blades.position.set(side * f.x, f.y + 0.025, f.z);
     blades.scale.setScalar(f.radius);
-    disc.position.copy(blades.position);
-    disc.scale.copy(blades.scale);
-    disc.visible = false;
-    group.add(blades, disc);
-    units.push({ blades, disc, spin: side * Math.sign(f.z) });
+    haze.position.copy(blades.position);
+    haze.scale.copy(blades.scale);
+    haze.visible = false;
+    group.add(blades, haze);
+    // Neighbours counter-rotate, fore and aft and side to side.
+    units.push({ blades, disc: haze, spin: side * Math.sign(f.z) });
   }
-  function update(dt: number, speed: number) {
+  /** Turns the rotors for `dt` seconds at `rpm` (a fraction of hover speed) and blurs them to match. */
+  function update(dt: number, rpm: number) {
+    const b = blurAt(rpm);
+    blur.value = b;
     for (const { blades, disc, spin } of units) {
-      blades.rotation.y += spin * speed * dt * 26;
-      blades.visible = speed < 0.38;
-      disc.visible = !blades.visible;
+      blades.rotation.y += spin * rpm * D.rotorHz * TAU * dt;
+      blades.visible = b < 1;
+      disc.visible = b > 0;
     }
   }
   return { group, units, update };
@@ -305,22 +335,5 @@ export function airframe(m: Finishes) {
   const body = parts.build('Manta airframe');
   const rotor = rotors(m);
   body.add(rotor.group);
-  const headlights = [-1, 1].map(side => {
-    const light = new SpotLight(0xddefff, 1, 9, 0.7, 0.87);
-    light.name = 'Manta headlight';
-    light.position.copy(lampPoint(false, side * 0.49, 0.033, 0));
-    light.target.position.set(side * 0.72, 0, -4.94);
-    body.add(light, light.target);
-    return light;
-  });
-  const rear = new PointLight(0xff0501, 1, 2.85);
-  rear.name = 'Tail light spill';
-  rear.position.copy(lampPoint(true, 0, 0.21, -0.14));
-  body.add(rear);
-  // Keep the light pools consistent as the sky adapts or the backdrop changes.
-  function illuminate(exposure: number, night: boolean) {
-    for (const light of headlights) light.intensity = (night ? 34 : 13) / exposure;
-    rear.intensity = (night ? 0.87 : 0.08) / exposure;
-  }
-  return { body, canopy, rotor, illuminate };
+  return { body, canopy, rotor };
 }

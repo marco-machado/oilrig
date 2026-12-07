@@ -239,7 +239,7 @@ test('a landing drone spins its rotors and kicks up spray on the deck', async ({
   expect(errors).toEqual([]);
 });
 
-test('boarding powers the pearl cabin instruments and flying updates the panel', async ({ page }, testInfo) => {
+test('boarding powers the Manta\'s flight display and flying updates it', async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -248,30 +248,34 @@ test('boarding powers the pearl cabin instruments and flying updates the panel',
   });
   await page.goto('/?offline&q=high&hour=14&weather=fair&name=Pilot');
   await page.getByRole('button', { name: 'Come aboard' }).click();
+  // Beside the parked drone (its nose is to the west), a step clear of its fans.
   await page.evaluate(([x, y, z]) => {
     (window as any).__oilrig.player.teleport([x, y + 0.05, z + 5.5], 0);
   }, DIMS.DRONE.pad);
   await page.waitForFunction(() => (window as any).__oilrig.player.focus === 'drone');
 
+  const seats = DIMS.DRONE.seats.length;
   const panel = () => page.evaluate(() => {
     const group = (window as any).__oilrig.drone.group;
-    const screen = group.getObjectByName('Panoramic flight display');
+    const screen = group.getObjectByName('Pilot flight display');
     let powered = false, highRpm = false;
     screen.material.emissiveNode.traverse((node: any) => {
       if (node.isTextureNode) {
+        // The rotor-speed bar under the mode: its first pixels are lit whenever the panel
+        // has power, and its last only near hover speed.
         const ctx = node.value.image.getContext('2d') as CanvasRenderingContext2D;
-        const start = ctx.getImageData(206, 125, 1, 1).data;
-        const middle = ctx.getImageData(260, 125, 1, 1).data;
+        const start = ctx.getImageData(218, 83, 1, 1).data;
+        const end = ctx.getImageData(290, 83, 1, 1).data;
         powered = start[3] > 0;
-        highRpm = powered && start.every((value, i) => value === middle[i]);
+        highRpm = powered && start.every((value, i) => value === end[i]);
       }
     });
-    return { powered, highRpm, seats: group.getObjectByName('Glacier blue bouclé').count };
+    return { powered, highRpm, seats: group.getObjectByName('Manta cabin').children.filter((o: any) => o.name.endsWith(' seat')).length };
   });
-  expect(await panel()).toEqual({ seats: 4, powered: false, highRpm: false });
+  expect(await panel()).toEqual({ seats, powered: false, highRpm: false });
   await page.keyboard.press('KeyE');
   await page.waitForFunction(() => (window as any).__oilrig.player.seated);
-  await expect.poll(panel).toEqual({ seats: 4, powered: true, highRpm: false });
+  await expect.poll(panel).toEqual({ seats, powered: true, highRpm: false });
   const overlay = page.locator('.oh-flight');
   await expect(overlay).toBeHidden();
   const seatedEye = () => page.evaluate(() => {
@@ -282,25 +286,35 @@ test('boarding powers the pearl cabin instruments and flying updates the panel',
   await expect.poll(seatedEye).toEqual([x, Number((y + DIMS.DRONE.seatedEye).toFixed(4)), z]);
   await page.screenshot({ path: testInfo.outputPath('pilot.png') });
 
-  // The physical panel clips in portrait. The fallback and chase HUD must
-  // both keep every reading on screen, including the rightmost heading.
+  // The display is right ahead of the pilot, so all of it is in view even on a portrait
+  // screen. Looking up from it over the nose, the readings come as an overlay instead. That
+  // fallback and the chase HUD must both keep every reading on screen, the heading included.
   const readingsFit = () => overlay.locator('.oh-gauge__value').evaluateAll(values =>
     values.length === 5 && values.every(value => {
       const rect = value.getBoundingClientRect();
       return rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
     }));
+  const inView = () => page.evaluate(() => {
+    const { camera, drone } = (window as any).__oilrig;
+    return drone.manta.displayFits(camera);
+  });
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(inView).toBe(true);
+  await expect(overlay).toBeHidden();
+  await page.evaluate(() => { (window as any).__oilrig.controls.pitch = 0.3; });
+  await expect.poll(inView).toBe(false);
   await expect(overlay).toHaveClass(/oh-flight--summary/);
   await expect.poll(readingsFit).toBe(true);
   await expect(overlay.locator('.oh-flight__hint')).toBeHidden();
+  await page.evaluate(pitch => { (window as any).__oilrig.controls.pitch = pitch; }, DIMS.DRONE.boardingPitch);
   await page.keyboard.press('KeyV');
   await expect(overlay).not.toHaveClass(/oh-flight--summary/);
   await expect.poll(readingsFit).toBe(true);
-  await expect.poll(() => page.evaluate(({ armX, armZ, ductY, ductRadius }) => {
+  await expect.poll(() => page.evaluate(({ fans, fanRim }) => {
     const { camera, drone } = (window as any).__oilrig;
     let edge = 0;
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      const rim = camera.position.clone().set(sx * (armX + ductRadius + 0.14), ductY, sz * armZ);
+    for (const side of [-1, 1]) for (const f of fans) {
+      const rim = camera.position.clone().set(side * (f.x + f.radius + fanRim.width + 0.03), f.y, f.z);
       edge = Math.max(edge, Math.abs(drone.group.localToWorld(rim).project(camera).x));
     }
     return edge;
@@ -309,7 +323,7 @@ test('boarding powers the pearl cabin instruments and flying updates the panel',
   await expect.poll(readingsFit).toBe(true);
   await expect.poll(() => page.evaluate(() => {
     const { camera, drone } = (window as any).__oilrig;
-    const skid = drone.group.localToWorld(camera.position.clone().set(1.1, 0, 1.95)).project(camera);
+    const skid = drone.group.localToWorld(camera.position.clone().set(0.9, 0, 2.02)).project(camera);
     return document.querySelector('.oh-gauges')!.getBoundingClientRect().top - (1 - skid.y) * innerHeight / 2;
   })).toBeGreaterThan(0);
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -346,7 +360,7 @@ test('boarding powers the pearl cabin instruments and flying updates the panel',
     return !flight().grounded && drone.pose.altitude > 1;
   });
   await page.keyboard.up('Space');
-  await expect.poll(panel).toEqual({ seats: 4, powered: true, highRpm: true });
+  await expect.poll(panel).toEqual({ seats, powered: true, highRpm: true });
   await expect(overlay).toBeHidden();
   await page.keyboard.press('KeyV');
   await page.waitForFunction(() => {

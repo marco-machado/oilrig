@@ -4,14 +4,13 @@ import {
 } from 'three/webgpu';
 import { attribute, color, float, fract, max, mix, sin, smoothstep, vec2 } from 'three/tsl';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { DIMS } from '@oilrig/shared';
 import { U } from '../state.ts';
-import { droneCabinEnvelope, mergeAll } from '../world/drone.ts';
+import { mergeAll } from '../world/fittings.ts';
 import { tubeGeometry } from '../world/structure.ts';
+import { OR04 as D } from './or04/dims.ts';
+import { halfWidthAt, roofAt } from './or04/shell.ts';
 
-const D = DIMS.DRONE;
 const FLOOR = D.body.floor;
-const { halfWidthAt, roofAt } = droneCabinEnvelope;
 
 function rounded(w: number, h: number, d: number, r: number, segments = 3) {
   return new RoundedBoxGeometry(w, h, d, segments, Math.min(r, w / 2, h / 2, d / 2));

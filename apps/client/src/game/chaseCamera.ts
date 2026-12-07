@@ -1,13 +1,12 @@
 import type { PerspectiveCamera } from 'three/webgpu';
-import { DIMS, type StaticWorld } from '@oilrig/shared';
+import { DRONE_EXTENT, type StaticWorld } from '@oilrig/shared';
 
 /** How far short of a wall the camera stops (m): more than the near plane sees past. */
 const MARGIN = 0.35;
 /** With the boom shorter than this (m) the camera is in or right behind the figure's head. */
 const CLOSE = 0.5;
-// The circle enclosing all four outer duct rims, at any viewing angle.
-const { armX, armZ, ductRadius } = DIMS.DRONE;
-const AIRFRAME_RADIUS = Math.hypot(armX, armZ) + ductRadius + 0.2;
+// The circle enclosing all four fans' outer rims, at any viewing angle.
+const AIRFRAME_RADIUS = DRONE_EXTENT.reach + 0.2;
 
 /**
  * The view from behind (V): the camera hangs on a boom behind what it follows (the player's

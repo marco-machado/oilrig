@@ -1,5 +1,5 @@
 import { Euler, Quaternion, type Scene, Timer, Vector3 } from 'three/webgpu';
-import { DIMS, PLAYER, type Vec3, type WeatherState, carPanel, celestialAt, elevatorPanels, elevatorPose, gateOpen, inCar, seatPosition } from '@oilrig/shared';
+import { DIMS, PLAYER, type Vec3, type WeatherState, carPanel, celestialAt, elevatorPanels, elevatorPose, gateOpen, inCar, seatPosition, seatedFeet } from '@oilrig/shared';
 import { hideLoading } from '../loading.ts';
 import type { Interactable } from '../player/player.ts';
 import { lampLightAt } from '../render/localLight.ts';
@@ -144,11 +144,11 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
         const shown = swayPose(pose, simTime);
         const eye = seatPosition(shown, seat.mine, DIMS.DRONE.seatedEye);
         const speed = Math.hypot(shown.velocity[0], shown.velocity[2]);
-        player.teleport([eye[0], eye[1] - DIMS.DRONE.seatedEye - 0.45, eye[2]]);
+        player.teleport(seatedFeet(shown, seat.mine));
         if (chase.on) {
-          // From behind: the camera swings round the drone with the view, above its rotors, so
+          // From behind: the camera swings round the drone with the view, above its roof, so
           // the drone sits low in the picture with the way ahead over it.
-          chase.place(camera, chaseAt.set(shown.position[0], shown.position[1] + 3.4, shown.position[2]), seat.viewYaw(pose), clamp(seat.viewPitch() - 0.2, -1.35, 0.5), 16, dt, true);
+          chase.place(camera, chaseAt.set(shown.position[0], shown.position[1] + DIMS.DRONE.body.roof + 0.6, shown.position[2]), seat.viewYaw(pose), clamp(seat.viewPitch() - 0.2, -1.35, 0.5), 14, dt, true);
         } else {
           camera.position.set(eye[0], eye[1], eye[2]);
           bodyQ.setFromEuler(bodyE.set(shown.pitch * 0.6, shown.yaw, shown.roll * 0.8, 'YXZ'));
@@ -213,13 +213,13 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
     }
     const mode = flightMode(dpose, dpose.grounded, !!seat.flight?.spooling, !!seat.autopilot);
     drone.update(shownPose, dt, under, g.crew.some((c) => c !== null), mode);
-    // Keep free look unobstructed. Facing forward, the rear seats need a
-    // readout even when the panel projects inside the frame behind a seatback.
+    // Keep free look unobstructed. Facing forward, whoever cannot see the whole of the pilot's
+    // display (on a narrow screen, or looking up from it) gets a readout instead.
     const seatIndex = player.seated ? seat.mine : null;
     const aboard = seatIndex !== null;
     const summary = aboard && !chase.on && Math.abs(seat.viewPitch()) < 0.45
       && Math.cos(seat.viewYaw(dpose) - dpose.yaw) > 0.8
-      && (seatIndex >= 2 || !drone.cabin.displayFits(camera));
+      && !drone.manta.displayFits(camera);
     seat.overlay.set(aboard && (chase.on || summary) ? flightReadout(g, dpose, under, mode) : null, summary);
     prof.end('drone');
 

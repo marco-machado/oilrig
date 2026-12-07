@@ -1,5 +1,5 @@
 import type { Object3D, PerspectiveCamera, Vector3 } from 'three/webgpu';
-import { createDroneModel, createMantaModel } from './aircraft.ts';
+import { createMantaModel, createOr04Model } from './aircraft.ts';
 
 export interface StudioModel {
   group: Object3D;
@@ -23,9 +23,10 @@ interface Entry {
   create: () => StudioModel;
 }
 
+/** The first entry is what opens: the aircraft the game flies. The OR-04 is the one it replaced. */
 export const catalog: Entry[] = [
-  { id: 'drone', label: 'Drone', title: 'Passenger drone', code: 'OR-04', shortTitle: 'OR-04', fallback: { passenger: 'pilot' },
-    views: ['aircraft', 'cabin', 'pilot', 'seating', 'cutaway'], create: createDroneModel },
-  { id: 'manta', label: 'Manta', title: 'Manta', code: 'TWO SEATS',
+  { id: 'manta', label: 'Manta', title: 'Manta', code: 'IN GAME · TWO SEATS',
     views: ['aircraft', 'cabin', 'pilot', 'passenger', 'seating', 'cutaway', 'aft'], create: createMantaModel },
+  { id: 'or-04', label: 'OR-04', title: 'OR-04 air taxi', code: 'ARCHIVE · FOUR SEATS', shortTitle: 'OR-04',
+    fallback: { passenger: 'pilot', aft: 'aircraft' }, views: ['aircraft', 'cabin', 'pilot', 'seating', 'cutaway'], create: createOr04Model },
 ];

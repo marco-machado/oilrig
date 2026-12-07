@@ -1,7 +1,10 @@
-import { Group, MathUtils, Vector3, type PerspectiveCamera } from 'three/webgpu';
-import { airframe, fans, rimHeight, rimWidth } from './airframe.ts';
-import { cabin, seatX } from './cabin.ts';
-import { finishes } from './finishes.ts';
+import { MathUtils, Vector3, type PerspectiveCamera } from 'three/webgpu';
+import { DIMS } from '@oilrig/shared';
+
+// How the Design Studio looks at the Manta (the aircraft itself is the game's, world/manta):
+// the reference pictures it was drawn from, and the camera of each view.
+
+const D = DIMS.DRONE;
 
 export const references = {
   aircraft: new URL('./wishbone.webp', import.meta.url).href,
@@ -12,22 +15,14 @@ export const references = {
   aft: new URL('./06-aft.webp', import.meta.url).href,
 };
 
-export function createManta() {
-  const group = new Group();
-  group.name = 'Manta';
-  const m = finishes();
-  const { body, canopy, rotor, illuminate } = airframe(m);
-  group.add(body, canopy, cabin(m));
-  return { group, canopy, rotor, illuminate };
-}
-
 export function interiorCamera(view: string, camera: PerspectiveCamera) {
   const wide = view === 'cabin', seats = view === 'seating';
-  const offset = view === 'pilot' ? -seatX : seatX;
+  // From a seat, the eye is where the game puts whoever sits there.
+  const [x, y, z] = D.seats[view === 'pilot' ? 0 : 1];
   const eye = wide ? new Vector3(0, 1.95, -0.359) : seats ? new Vector3(0, 1.912, -2.258)
-    : new Vector3(offset, 1.724, -0.689);
+    : new Vector3(x, y + D.seatedEye, z);
   const aim = wide ? new Vector3(0, 1.445, -1.74) : seats ? new Vector3(0, 1.327, -0.487)
-    : new Vector3(offset * (view === 'passenger' ? 1.23 : 1.015), 1.459, -1.69);
+    : new Vector3(x * (view === 'passenger' ? 1.23 : 1.015), 1.459, -1.69);
   const fov = wide ? 66 : seats ? 53 : view === 'passenger' ? 54 : 59;
   const horizontal = wide || seats ? 0.85 : 0.39;
   camera.fov = Math.min(105, Math.max(fov, MathUtils.radToDeg(2 * Math.atan(horizontal / camera.aspect))));
@@ -50,11 +45,13 @@ export function exteriorCamera(view: string, camera: PerspectiveCamera) {
     const margin = Math.max(Math.abs(p.dot(right)) / camera.aspect, Math.abs(p.dot(up)));
     distance = Math.max(distance, p.dot(direction) + 1.105 * margin / tan);
   };
+  // Every fan's rim, and the ends of the skids.
+  const { width, height } = D.fanRim;
   for (const side of [-1, 1]) {
-    for (const f of fans) for (let i = 0; i < 64; i++) {
+    for (const f of D.fans) for (let i = 0; i < 64; i++) {
       const a = i * Math.PI / 32;
-      for (const h of [-rimHeight, rimHeight]) fit(new Vector3(side * f.x + (f.radius + rimWidth) * Math.cos(a),
-        f.y + h, f.z + (f.radius + rimWidth) * Math.sin(a)));
+      for (const h of [-height, height]) fit(new Vector3(side * f.x + (f.radius + width) * Math.cos(a),
+        f.y + h, f.z + (f.radius + width) * Math.sin(a)));
     }
     for (const z of [-2.59, 2.59]) fit(new Vector3(side * 0.9, 0, z));
   }

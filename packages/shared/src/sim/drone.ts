@@ -777,6 +777,32 @@ const VOLUMES = [
     z: (DRONE_EXTENT.fanFront + DRONE_EXTENT.fanBack) / 2,
   },
 ] as const;
+/** How far under a runner the floor may be for the runner to be standing on it (m). */
+const SKID_REACH = 0.25;
+
+/**
+ * Whether the drone, with its skids at `p`, stands on them: something solid under both ends of
+ * both runners. The hull is longer and wider than its runners, so it can come to rest on a rail
+ * or a deck's edge with the skids over the sea; that is held up, not landed.
+ */
+export function skidsSupported(sw: StaticWorld, p: Vec3, yaw: number): boolean {
+  const { R, world, info } = sw;
+  const { x, front, back } = DRONE.skids;
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  for (const side of [-x, x]) {
+    for (const z of [front, back]) {
+      const ray = new R.Ray({ x: p[0] + side * c + z * s, y: p[1] + 0.3, z: p[2] - side * s + z * c }, { x: 0, y: -1, z: 0 });
+      const hit = world.castRay(ray, 0.3 + SKID_REACH, true, undefined, undefined, undefined, undefined, (col) => {
+        const i = info.get(col.handle);
+        return !!i && i.kind !== 'drone';
+      });
+      if (!hit) return false;
+    }
+  }
+  return true;
+}
+
 /** Idle rpm on the ground, and the rpm the rotors must reach before the skids leave it. */
 const ROTOR_IDLE = 0.35;
 const ROTOR_LIFT = 0.8;
@@ -1014,7 +1040,9 @@ export class DroneFlight {
       acc.z = 0;
     }
     if (stopped(moved.y, desired.y)) this.velocity.y = acc.y = 0;
-    this.grounded = onSkids && !lifting && Math.hypot(this.velocity.x, this.velocity.z) < 2.5;
+    // Landed takes a floor under the skids: stopped by a rail or a deck's edge under the hull, it hovers there.
+    this.grounded =
+      onSkids && !lifting && Math.hypot(this.velocity.x, this.velocity.z) < 2.5 && skidsSupported(this.sw, [this.position.x, this.position.y, this.position.z], this.yaw);
     if (this.grounded) {
       this.velocity.x *= Math.max(0, 1 - 6 * dt);
       this.velocity.z *= Math.max(0, 1 - 6 * dt);

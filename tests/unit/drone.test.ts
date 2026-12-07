@@ -19,6 +19,7 @@ import {
   dronePose,
   droneSolids,
   exitSpots,
+  skidsSupported,
 } from '@oilrig/shared';
 import { makeWorld, motor, walk, world as staticWorld, who } from './helpers.ts';
 
@@ -696,8 +697,8 @@ describe('flying the drone', () => {
     expect(low.position.y).toBeGreaterThan(FLOOR - 0.3);
     expect(low.position.y).toBeLessThan(FLOOR + 0.3);
     low.dispose();
-    // Over the platform the floor does not apply: it lands on the terrace as before.
-    const deck = new DroneFlight(sw, [16, 26, 11], 1);
+    // Over the platform the floor does not apply: it lands on open terrace.
+    const deck = new DroneFlight(sw, [20, 26, 10], 1);
     for (let t = 0; t < 15; t += dt) deck.step({ forward: 0, right: 0, up: -1, yaw: 1 }, dt);
     expect(deck.grounded).toBe(true);
     deck.dispose();
@@ -725,6 +726,48 @@ describe('flying the drone', () => {
     expect(d.position.y).toBeGreaterThan(T.top - 0.01);
     expect(d.position.y).toBeLessThan(T.top + 0.1);
     d.dispose();
+  });
+});
+
+describe('where the drone can land', () => {
+  it('held up by a rail with its skids over the sea, it has not landed: it hovers there and flies on', async () => {
+    const sw = await staticWorld({});
+    const dt = 1 / 60;
+    const railTop = DIMS.DECK.top + 1.1;
+    // Stick fully down beside the main deck's south edge, nose towards the deck: the centre up to
+    // 3 m out over the sea, or just inside the rail. The hull, longer than its runners, comes
+    // down onto the rail.
+    for (const out of [-0.75, 0.5, 2, 3]) {
+      const d = new DroneFlight(sw, [0, 28, DIMS.DECK.z1 + out], 0);
+      for (let t = 0; t < 25; t += dt) d.step({ forward: 0, right: 0, up: -1, yaw: 0 }, dt);
+      expect(d.position.y, `${out} m out`).toBeGreaterThan(railTop);
+      expect(d.position.y).toBeLessThan(railTop + 0.5);
+      expect(d.grounded, `${out} m out`).toBe(false);
+      expect(d.rotor).toBeGreaterThan(0.8);
+      expect(skidsSupported(sw, [d.position.x, d.position.y, d.position.z], d.yaw)).toBe(false);
+      // Not parked, so the stick still flies it at once, sideways too.
+      for (let t = 0; t < 1; t += dt) d.step({ forward: 0, right: 1, up: 1, yaw: 0 }, dt);
+      expect(d.position.y).toBeGreaterThan(railTop + 1);
+      expect(d.position.x).toBeGreaterThan(0.5);
+      d.dispose();
+    }
+    // The same over a planter on the terrace: the hull comes down onto it, the skids 0.6 m short of the floor.
+    const p = new DroneFlight(sw, [16, 26, 11], 1);
+    for (let t = 0; t < 15; t += dt) p.step({ forward: 0, right: 0, up: -1, yaw: 1 }, dt);
+    expect(p.position.y).toBeGreaterThan(DIMS.TERRACE.top + 0.4);
+    expect(p.grounded).toBe(false);
+    p.dispose();
+  });
+
+  it('stands on a floor that takes both runners, and on nothing less', async () => {
+    const sw = await staticWorld({});
+    const T = DIMS.TERRACE;
+    expect(skidsSupported(sw, [...PAD], PAD_YAW)).toBe(true);
+    expect(skidsSupported(sw, [17, T.top, -9.5], Math.PI / 2)).toBe(true);
+    // One runner past the deck's edge, or both ends of both past it; and the open sea.
+    expect(skidsSupported(sw, [0, DIMS.DECK.top, DIMS.DECK.z1 - 0.3], Math.PI / 2)).toBe(false);
+    expect(skidsSupported(sw, [0, DIMS.DECK.top, DIMS.DECK.z1], 0)).toBe(false);
+    expect(skidsSupported(sw, [-80, DIMS.DRONE.minSeaAltitude, 0], 0)).toBe(false);
   });
 });
 
@@ -791,7 +834,7 @@ describe('flying home on autopilot', () => {
 
   it('from the ground on the terrace, it lifts off and lands on the pad', async () => {
     const sw = await staticWorld({});
-    const r = flyHome(sw, [16, 26, 11], 1, { landFirst: true });
+    const r = flyHome(sw, [20, 26, 10], 1, { landFirst: true });
     // It was standing on the terrace, well away from the pad.
     expect(r.startedGrounded).toBe(true);
     expect(r.from[1]).toBeLessThan(21);
@@ -978,6 +1021,36 @@ describe('the drone in the shared world', () => {
     }
     expect(phases).toEqual(['return', 'descend', 'landed']);
     expect(world.drone.state.from).toEqual([...PAD]);
+    world.stop();
+  });
+
+  it('a pilot who says it has landed where its skids have no floor is not believed: nobody climbs out or in there', async () => {
+    const world = await makeWorld({ drone: { startLanded: true } });
+    const a = connection();
+    const pa = world.join(a.conn, who('Percher'));
+    pa.pose = { ...pa.pose, p: [PAD[0] - 6, PAD[1], PAD[2]], t: Date.now() };
+    world.handle(a.conn, pa, { type: 'board' });
+    const start = Date.now();
+    vi.useFakeTimers({ toFake: ['Date'], now: start });
+    onTestFinished(() => void vi.useRealTimers());
+    // Resting on the south rail, its centre 2 m out over the sea.
+    const perch: Vec3 = [0, DIMS.DECK.top + 1.42, DIMS.DECK.z1 + 2];
+    for (let i = 1; i <= 100; i++) {
+      vi.setSystemTime(start + i * 100);
+      world.handle(a.conn, pa, { type: 'drone', p: perch, v: [0, 0, 0], yaw: 0, pitch: 0, roll: 0, rotor: 0.4, grounded: true });
+    }
+    expect(world.dronePose().position).toEqual(perch);
+    expect((world as unknown as { droneGrounded: boolean }).droneGrounded).toBe(false);
+    world.handle(a.conn, pa, { type: 'unboard', p: [0, DIMS.TERRACE.top, DIMS.DECK.z1 - 2] });
+    expect(world.crew.pilot).toBe(pa.info.id);
+    expect(world.drone.state.phase).toBe('piloted');
+    // Set down on the terrace instead, it is.
+    const deck: Vec3 = [-14, DIMS.TERRACE.top, 6];
+    for (let i = 1; i <= 100; i++) {
+      vi.setSystemTime(start + 10_000 + i * 100);
+      world.handle(a.conn, pa, { type: 'drone', p: deck, v: [0, 0, 0], yaw: 1, pitch: 0, roll: 0, rotor: 0.4, grounded: true });
+    }
+    expect((world as unknown as { droneGrounded: boolean }).droneGrounded).toBe(true);
     world.stop();
   });
 

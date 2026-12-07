@@ -45,6 +45,7 @@ import {
   inDoorway,
   padOccupied,
   seatedFeet,
+  skidsSupported,
 } from '@oilrig/shared';
 import { MessageBudget } from './budget.ts';
 import { Emitter } from './emitter.ts';
@@ -799,8 +800,9 @@ export class World extends Emitter<WorldEvents> {
         reach = 0;
       } else reach -= d;
     }
-    // Short of where the pilot says it is, it is still on its way there: not landed.
-    this.droneLive = { ...m, p: at, grounded: m.grounded && at === m.p, t: now, reach };
+    // Short of where the pilot says it is, it is still on its way there: not landed. Nor is it
+    // landed with no floor under its skids, whatever the pilot's browser says.
+    this.droneLive = { ...m, p: at, grounded: m.grounded && at === m.p && skidsSupported(this.sw, at, m.yaw), t: now, reach };
     this.drone.track(at, m.yaw);
   }
 

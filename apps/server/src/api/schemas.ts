@@ -1,4 +1,5 @@
 import { z } from '@hono/zod-openapi';
+import { DIMS } from '@oilrig/shared';
 import { INTERACT_ACTIONS } from './interactables.ts';
 
 // Request/response schemas shared by the REST API (OpenAPI) and the MCP tools.
@@ -30,8 +31,8 @@ export const Unread = z
   .openapi('Unread');
 
 export const Body = z
-  .discriminatedUnion('kind', [z.object({ kind: z.literal('walking') }), z.object({ kind: z.literal('seated'), seat: z.number().int() })])
-  .describe('walking: on foot (riding the elevator too); seated: in passenger seat 1, 2 or 3 of the drone, where move_to, walk and turn are refused until it climbs out')
+  .discriminatedUnion('kind', [z.object({ kind: z.literal('walking') }), z.object({ kind: z.literal('seated'), seat: z.number().int().min(1).max(DIMS.DRONE.seats.length - 1) })])
+  .describe('walking: on foot (riding the elevator too); seated: in the passenger seat of the drone (seat 1; the pilot has seat 0), where move_to, walk and turn are refused until it climbs out')
   .openapi('Body');
 
 export const AvatarStatus = z

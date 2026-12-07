@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { NET } from '../config.ts';
+import { DRONE } from '../layout/dims.ts';
 import { WEATHER_KINDS } from '../sim/weather.ts';
 
 const finite = z.number().finite();
 const vec3 = z.tuple([finite, finite, finite]).readonly();
 
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 // ---------- client -> server ----------
 
@@ -140,7 +141,7 @@ export const DroneStateSchema = z.object({
 });
 
 /** Who sits in which drone seat (seat 0 is the pilot's). */
-export const CrewSchema = z.array(z.string().nullable()).length(4);
+export const CrewSchema = z.array(z.string().nullable()).length(DRONE.seats.length);
 
 export const ElevatorStateSchema = z.object({ from: z.number().int(), to: z.number().int(), t0: finite });
 

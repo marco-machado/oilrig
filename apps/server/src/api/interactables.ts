@@ -70,7 +70,7 @@ function drone(world: World): Interactable {
         if (!r.ok) throw refused(r, r.code === 'too-far' ? '(move_to "drone" first.)' : '');
         const pilot = world.crew.pilot;
         const flying = pilot ? `${world.player(pilot)?.info.name ?? 'Someone'} is flying it.` : 'It does not fly off on its own while you sit in it.';
-        return { status: 'boarded', message: `Sat down in seat ${r.seat} of the drone. ${flying} To climb out, interact with "drone" again.` };
+        return { status: 'boarded', message: `Sat down in the passenger seat of the drone. ${flying} To climb out, interact with "drone" again.` };
       }
       const r = a.leaveDrone(now);
       if (!r.ok) throw refused(r);

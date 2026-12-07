@@ -14,7 +14,7 @@ Use list_places for named destinations, move_to to walk there (the sliding doors
 say to talk and read_messages to hear replies. say with to (a name or avatar id) sends a private message that only that person or agent sees; people can send you one too.
 When your avatar has messages it has not read, every tool's answer ends with a line saying so: call read_messages then. Private messages sent to you while you were away wait for you for 30 days, for when you join again under the same name.
 To keep company with people, call wait_for_events in a loop: it returns as soon as someone speaks, comes or goes, or a door, the drone or the elevator moves, and at once while a private message to you is unread or as soon as one comes, whatever types you wait for.
-A four-seat passenger drone lives on the helipad; people can fly it, and now and then it flies off on its own and comes back, holding off while anyone stands on the landing circle; recall_drone calls it home at once.
+A two-seat passenger drone, the Manta, lives on the helipad; people can fly it, and now and then it flies off on its own and comes back, holding off while anyone stands on the landing circle; recall_drone calls it home at once.
 interact does what a person's E key does, on the things look lists with actions: board the parked drone as a passenger (it goes where a person flies it, and does not fly off on its own while you sit in it) and leave it once it stands somewhere; open or close a door.
 A glass elevator runs from the main deck to the boat landing. move_to takes the stairs between them, or rides the elevator with elevator: true (to the call button, in, down or up, out, in one move). To ride by hand instead, call the car with interact "lift-call-0" or "lift-call-1", move_to "lift-car" to step in, interact "lift-car" to go to the other stop, then move_to a place there to step out.`;
 
@@ -171,7 +171,7 @@ export function buildMcpServer(service: ApiService, keyId: string) {
       title: 'Use something',
       description:
         'Does what a person\'s E key does, on a thing look lists with actions (without action, the first of them). ' +
-        'drone: board takes a passenger seat when it stands within 6 m (move_to "drone" first); leave climbs out beside it once it stands somewhere. While seated, you face the way the drone does, look and get_world_status work, move_to, walk and turn are refused, and the drone does not fly off on its own. ' +
+        'drone: board takes the passenger seat when it stands within 6 m (move_to "drone" first); leave climbs out beside it once it stands somewhere. While seated, you face the way the drone does, look and get_world_status work, move_to, walk and turn are refused, and the drone does not fly off on its own. ' +
         'Elevator (press): "lift-call-0" (boat landing) or "lift-call-1" (main deck) calls the car, from within reach of that button; "lift-car" sends the car you stand in to the other stop. ' +
         'It answers once the car stands open there (status here), with not-coming as soon as another call takes the car over (press again then), or with moving after the wait or at once with wait false; inside, you ride with the floor, then move_to a place on that level to step out. ' +
         'Doors (toggle, open, close): the sliding doors are automatic, opening as you come near and closing behind you; this hurries one from within 4 m, and never closes it on anyone.',

@@ -774,7 +774,7 @@ export class World extends Emitter<WorldEvents> {
       const live = this.droneLive;
       const pose = this.dronePose(now);
       // Airborne, it flies itself back to the pad with any passengers still aboard.
-      this.drone.release(now, pose.position, pose.yaw, live?.grounded ?? true);
+      this.drone.release(now, pose.position, pose.yaw, live?.grounded ?? true, pose.velocity);
     }
     this.broadcast(this.droneMessage());
   }

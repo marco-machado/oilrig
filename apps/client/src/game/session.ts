@@ -63,7 +63,7 @@ export class Session {
       const last = g.seat.last;
       if (!g.online && g.seat.mine !== null) {
         g.localCrew.leave(LOCAL_ID);
-        if (g.seat.mine === 0 && last) g.localDrone.release(Date.now(), last.position, last.yaw, last.grounded);
+        if (g.seat.mine === 0 && last) g.localDrone.release(Date.now(), last.position, last.yaw, last.grounded, last.velocity);
       }
       g.online = false;
       g.joined = false;

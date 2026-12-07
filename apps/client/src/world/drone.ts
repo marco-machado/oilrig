@@ -268,23 +268,41 @@ function deckSpray(count: number) {
 
 // ---------------------------------------------------------------- sway
 
+/** A wander between -1 and 1 that does not repeat for minutes: three sines whose periods share no beat. */
+const wander = (t: number, rate: number, phase: number) =>
+  (Math.sin(t * rate + phase) + 0.6 * Math.sin(t * rate * 1.73 + phase * 2.1) + 0.35 * Math.sin(t * rate * 2.89 + phase * 3.7)) / 1.95;
+/** The wind (m/s) at which the sway is at its roughest: a storm's. */
+const SWAY_FULL_WIND = 17;
+
 /**
  * The small movements of a hovering machine: a slow bob and a slight wander in pitch and roll,
- * calmer at speed and gone once the skids touch. Cosmetic: every browser adds its own from
- * the clock, and the seats (and so the cameras in them) follow it.
+ * calmer at speed and gone once the skids touch. The wind makes it work for its place: at
+ * `wind` m/s it is knocked about harder, in gusts, and pushed a little off its spot. Cosmetic:
+ * every browser adds its own from the clock, and the seats (and so the cameras in them)
+ * follow it.
  */
-export function swayPose<T extends DronePose & { grounded?: boolean }>(pose: T, t: number): T {
+export function swayPose<T extends DronePose & { grounded?: boolean }>(pose: T, t: number, wind = 0): T {
   if (!pose.visible || pose.grounded || pose.rotor < 0.5) return pose;
   const speed = Math.hypot(pose.velocity[0], pose.velocity[2]);
   const k = (0.45 + 0.55 * Math.max(0, 1 - speed / 12)) * Math.max(0, Math.min(1, pose.altitude / 4));
   if (k <= 0) return pose;
-  const dy = (Math.sin(t * 1.9) * 0.035 + Math.sin(t * 3.1 + 1.3) * 0.02) * k;
+  const w = Math.max(0, Math.min(1, wind / SWAY_FULL_WIND));
+  // Gusts come and go over ten seconds or so; in still air the sway stays slight.
+  const rough = k * (1 + 3 * w * (0.6 + 0.4 * wander(t, 0.31, 1)));
+  const push = 0.07 * w * rough;
   return {
     ...pose,
-    position: [pose.position[0], pose.position[1] + dy, pose.position[2]],
-    pitch: pose.pitch + Math.sin(t * 1.5 + 2) * 0.007 * k,
-    roll: pose.roll + Math.sin(t * 1.15) * 0.01 * k,
+    position: [pose.position[0] + wander(t, 0.83, 4) * push, pose.position[1] + (wander(t, 1.9, 0) * 0.04 + Math.sin(t * 3.1 + 1.3) * 0.015) * rough, pose.position[2] + wander(t, 0.71, 9) * push],
+    pitch: pose.pitch + wander(t, 1.5, 2) * 0.008 * rough,
+    roll: pose.roll + wander(t, 1.15, 5) * 0.011 * rough,
   };
+}
+
+/** The drone between two poses, `u` of the way from `a` to `b`: what moves is blended, the rest is `b`'s. */
+export function blendPose<T extends DronePose>(a: DronePose, b: T, u: number): T {
+  const lerp = (x: number, y: number) => x + (y - x) * u;
+  const position: Vec3 = [lerp(a.position[0], b.position[0]), lerp(a.position[1], b.position[1]), lerp(a.position[2], b.position[2])];
+  return { ...b, position, yaw: lerpAngle(a.yaw, b.yaw, u), pitch: lerp(a.pitch, b.pitch), roll: lerp(a.roll, b.roll), rotor: lerp(a.rotor, b.rotor), altitude: altitudeOf(position) };
 }
 
 // ---------------------------------------------------------------- the drone
@@ -469,6 +487,8 @@ export class DroneSeat {
   /** Flying home on its own, with the pilot looking around freely (relative to the drone). */
   autopilot: DroneAutopilot | null = null;
   private pilotAcc = 0;
+  /** The flight model's pose before its latest step: the drone is drawn between that and where it is now. */
+  private before: DronePose | null = null;
   /**
    * Looking around from the pilot's seat (right mouse button held): the heading the drone
    * keeps meanwhile, and the pitch the view returns to when the button is let go.
@@ -508,7 +528,12 @@ export class DroneSeat {
   current(now: number, renderT: number): ShownDrone {
     const g = this.g;
     const { dbg } = g.stage;
-    if (this.flight) return { ...this.flight.pose, grounded: this.flight.grounded };
+    if (this.flight) {
+      // The flight model moves in fixed steps and the screen draws when it likes: drawn at its
+      // latest step, the drone would cover one, two or three steps a frame, or none.
+      const at = { ...this.flight.pose, grounded: this.flight.grounded };
+      return this.before ? blendPose(this.before, at, Math.min(1, this.pilotAcc / PILOT_DT)) : at;
+    }
     if (g.droneState.phase === 'piloted') {
       const live = g.dronePoses.sample(renderT);
       if (live) return live;
@@ -531,6 +556,7 @@ export class DroneSeat {
       if (next === 0) {
         this.flight = new DroneFlight(sw, g.droneState.from, g.droneState.padYaw);
         this.pilotAcc = 0;
+        this.before = null;
         controls.yaw = g.droneState.padYaw;
       } else {
         controls.yaw = 0;
@@ -695,6 +721,7 @@ export class DroneSeat {
     this.pilotAcc += dt;
     let steps = 0;
     while (this.pilotAcc >= PILOT_DT && steps < 12) {
+      this.before = flight.pose;
       flight.step(this.autopilot ? this.autopilot.step(flight, PILOT_DT, padBusy) : stick, PILOT_DT);
       this.pilotAcc -= PILOT_DT;
       steps++;

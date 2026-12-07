@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import type { DroneScheduleOptions } from '@oilrig/shared';
 import type { AgentLimits } from './agents/manager.ts';
+import { REFUSED_LOG, type RefusedLog } from './refused.ts';
 
 /** World settings, from environment variables. */
 export interface WorldConfig {
@@ -84,6 +85,8 @@ export interface ServerConfig {
   signupsOpen: boolean;
   /** Not read from the environment; tests shorten them. */
   socket: SocketLimits;
+  /** Not read from the environment; tests read what is written. */
+  refused: RefusedLog;
   world: WorldConfig;
 }
 
@@ -107,6 +110,7 @@ export function serverConfig(env: ServerVars = process.env): ServerConfig {
     publicOrigin: publicOrigin(env.PUBLIC_ORIGIN),
     signupsOpen: signupsOpen(env),
     socket: { ...SOCKET_LIMITS },
+    refused: { ...REFUSED_LOG },
     world: worldConfig(env),
   };
 }

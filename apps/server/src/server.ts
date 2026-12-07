@@ -8,6 +8,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { type Context, Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { parse as parseCookies } from 'hono/utils/cookie';
 import { type WebSocket, WebSocketServer } from 'ws';
 import { type ApiKeyInfo, CLOSE, ClientMessage } from '@oilrig/shared';
@@ -20,6 +21,7 @@ import type { ServerConfig } from './config.ts';
 import { Accounts } from './db/accounts.ts';
 import { Database } from './db/database.ts';
 import { SqlWorldStore } from './db/world-store.ts';
+import { HourlyBudget, REFUSED_BODY_MAX, refusedLine } from './refused.ts';
 import { WorldRuntime } from './world/runtime.ts';
 import type { Connection, Identity, Player } from './world/world.ts';
 
@@ -29,7 +31,7 @@ const IDLE_CHECK_MS = 30_000;
 /** How long sockets get to close when the server stops. */
 const CLOSE_GRACE_MS = 2000;
 /** Paths that are never answered with the game's page. */
-const NOT_PAGES = /^\/(assets|sfx|models|api|auth|mcp|ws|healthz)(\/|$)/;
+const NOT_PAGES = /^\/(assets|sfx|models|api|auth|mcp|ws|healthz|refused)(\/|$)/;
 
 interface Socket {
   ws: WebSocket;
@@ -119,6 +121,18 @@ export async function startServer(cfg: ServerConfig): Promise<RunningServer> {
   app.get('/healthz', (c) =>
     c.json({ ok: true, players: runtime?.world.humanCount ?? 0, agents: runtime?.agents.count ?? 0, uptimeSeconds: Math.round((Date.now() - started) / 1000) }),
   );
+
+  // The page reports each visitor it turned away for want of WebGPU. The log line is the whole
+  // record of them, and like /healthz this does not build the world.
+  const refusedBudget = new HourlyBudget(cfg.refused.perHour);
+  app.post('/refused', bodyLimit({ maxSize: REFUSED_BODY_MAX }), async (c) => {
+    if (!origin.same(c.req.header('origin'), new URL(c.req.url).origin)) return c.body(null, 403);
+    const line = refusedLine(await c.req.json().catch(() => null), c.req.header('user-agent'));
+    if (!line) return c.body(null, 400);
+    if (!refusedBudget.take()) return c.body(null, 429);
+    cfg.refused.write(line);
+    return c.body(null, 204);
+  });
 
   app.route(
     '/auth',

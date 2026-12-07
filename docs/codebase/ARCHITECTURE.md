@@ -22,7 +22,7 @@ agent   --/api/v1 | /mcp (Bearer ork_...)--> server.ts api() --> WorldRuntime.ap
 ```
 
 1. `main.ts` builds `ServerConfig` from the environment and calls `startServer` (`apps/server/src/main.ts`, `config.ts`).
-2. `startServer` opens the `Database`, creates `SqlWorldStore` and `Accounts`, mounts `/healthz`, `/auth`, `/api/*`, `/mcp` and the static client on one Hono app, and listens (`server.ts`).
+2. `startServer` opens the `Database`, creates `SqlWorldStore` and `Accounts`, mounts `/healthz`, `/refused`, `/auth`, `/api/*`, `/mcp` and the static client on one Hono app, and listens (`server.ts`).
 3. A `/ws` upgrade bypasses Hono: `upgrade()` checks the origin and the session cookie, awaits `ensureRuntime()` (which builds `WorldRuntime` once), then `attach()` parses each message with the `ClientMessage` zod schema and hands it to `World.handle`.
 4. The world accepts a person's pose only if `world/validation.ts` finds it physically plausible, otherwise it sends a correction; agents are stepped by the server with the same `CharacterMotor`. Snapshots go out from the world's timers; droppable messages are skipped for a socket with too much queued (`cfg.socket`).
 5. An API or MCP request is checked for a valid key before the world is built, then served by `runtime.api` (REST from `createRestApi`, MCP from `createMcpEndpoint`), both calling `ApiService`.

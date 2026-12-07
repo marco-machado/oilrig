@@ -12,6 +12,7 @@ import { hideLoading, setLoading } from '../loading.ts';
 import { Avatars } from '../net/avatars.ts';
 import { Profiler, gpuTimingWanted } from '../perf.ts';
 import { Controls } from '../player/controls.ts';
+import { reportNoWebGPU } from '../refused.ts';
 import { DynamicResolution } from '../render/dynamicResolution.ts';
 import { lampLightAt } from '../render/localLight.ts';
 import { QUALITY, loadQualityName } from '../render/quality.ts';
@@ -57,10 +58,16 @@ export async function buildStage(app: HTMLElement) {
 
   await setLoading('Starting WebGPU…', 0.35);
   const renderer = new WebGPURenderer({ antialias: false, powerPreference: 'high-performance', trackTimestamp: prof.gpuEnabled });
-  const [avatars] = await Promise.all([Avatars.create(sw.stairs), renderer.init()]);
+  // Without WebGPU three falls back to WebGL2, and `init()` fails only when that is missing too.
+  const init = renderer.init().catch((err: unknown) => {
+    void reportNoWebGPU();
+    throw err;
+  });
+  const [avatars] = await Promise.all([Avatars.create(sw.stairs), init]);
   if (!(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend) {
     hideLoading();
     app.innerHTML = `<div class="fatal">WebGPU could not be initialised on this device.</div>`;
+    void reportNoWebGPU();
     return null;
   }
   SunLight.registerNode(SunLightNode);

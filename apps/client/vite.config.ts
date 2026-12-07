@@ -47,7 +47,7 @@ export default defineConfig({
     proxy: {
       '^/ws$': { ...toServer, ws: true },
       '^/(auth|api)/': toServer,
-      '^/(mcp|healthz)$': toServer,
+      '^/(mcp|healthz|refused)$': toServer,
     },
   },
   environments: {

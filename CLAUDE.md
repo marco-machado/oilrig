@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Oilrig: a first-person multiplayer WebGPU world (a home on an offshore platform). Three.js r187 (`WebGPURenderer` + TSL), Rapier physics, recast-navigation, served by one Node process (Hono, `ws`, `node:sqlite`) that is deployed as a Docker container. pnpm workspace, Node >= 24, TypeScript 7. The README covers features, controls, the REST/MCP API, accounts, the server's variables and deployment in detail; read the relevant section there before changing those areas.
+Oilrig: a first-person multiplayer WebGPU world (a home on an offshore platform). Three.js r187 (`WebGPURenderer` + TSL), Rapier physics, recast-navigation, served by one Node process (Hono, `ws`, `node:sqlite`) that is deployed as a Docker container. pnpm workspace, Node >= 24, TypeScript 7. The README covers features, controls, the REST/MCP API, accounts, the server's variables and deployment in detail; read the relevant section there before changing those areas. `docs/codebase/` is a map of the codebase as it was on the date each file gives (stack, structure, architecture, conventions, testing, integrations, and the open concerns in `CONCERNS.md`): a place to start, to be checked against the code.
 
 ## Commands
 
@@ -91,7 +91,7 @@ Vite app with three entries: the game (`index.html` → `src/main.ts`), the sign
 
 ## Rules and what enforces them
 
-When the operator corrects a mistake, fix it and add its rule here. A rule already here that nothing enforces is a repeat: enforce it in the same change (architecture, then types, then `scripts/check.ts` or a test). Drop a rule once its mistake cannot happen. An exception to a `scripts/check.ts` rule goes on the line: `// check-allow <rule>: <reason> (until YYYY-MM-DD, approved by <person>)`.
+When the operator corrects a mistake, fix it and add its rule here. A rule already here that nothing enforces is a repeat: enforce it in the same change (architecture, then types, then `scripts/check.ts` or a test). Drop a rule once its mistake cannot happen. An exception to a `scripts/check.ts` rule goes on the line: `// check-allow <rule>: <reason> (until YYYY-MM-DD, approved by <person>)`; the person is a name, and `check.ts` refuses a placeholder such as "pending".
 
 | Rule | Enforced by |
 |---|---|

@@ -11,6 +11,10 @@ export interface WorldStore {
   /** The private lines to `playerId` that are still unread, oldest first. */
   unreadChat(playerId: string): ChatEntry[];
   markChatRead(ids: readonly string[]): void;
+  /** Who the kept lines were said by or to: each id with each name it had then, once. */
+  chatParties(): Array<{ id: string; name: string }>;
+  /** Every line said by or to the player `from` becomes one by or to `to`. */
+  moveChat(from: string, to: string): void;
   /** A clock someone set, saved together with the configured clock it was set from. */
   savedClock(): { clock: ClockConfig; base: string } | null;
   saveClock(clock: ClockConfig, base: string): void;
@@ -42,6 +46,21 @@ export class MemoryWorldStore implements WorldStore {
 
   markChatRead(ids: readonly string[]) {
     for (const c of this.chat) if (ids.includes(c.entry.id)) c.unread = false;
+  }
+
+  chatParties() {
+    const seen = new Map<string, { id: string; name: string }>();
+    for (const { entry } of this.chat) {
+      for (const p of [{ id: entry.from, name: entry.name }, ...(entry.to ? [entry.to] : [])]) seen.set(`${p.id}\n${p.name}`, p);
+    }
+    return [...seen.values()];
+  }
+
+  moveChat(from: string, to: string) {
+    for (const c of this.chat) {
+      if (c.entry.from === from) c.entry = { ...c.entry, from: to };
+      if (c.entry.to?.id === from) c.entry = { ...c.entry, to: { ...c.entry.to, id: to } };
+    }
   }
 
   savedClock() {

@@ -204,6 +204,19 @@ function coast(v: Vec3 | undefined) {
   return { ms: s * 1000, offset };
 }
 
+/**
+ * The velocity the drone may carry into a flight of its own from `position`. A pilot's browser
+ * reports it, so it is held to what the drone can fly at; and it keeps no descent that braking
+ * would take below the floor it keeps over the sea.
+ */
+function carriedVelocity(position: Vec3, v: Vec3): Vec3 {
+  const fastest = Math.max(DRONE.maxSpeed, CRUISE_SPEED);
+  const k = Math.min(1, fastest / Math.max(Math.hypot(v[0], v[2]), 1e-9));
+  const held: Vec3 = [v[0] * k, Math.max(-DRONE.maxDescent, Math.min(DRONE.maxClimb, v[1])), v[2] * k];
+  const sinksTo = position[1] + coast(held).offset[1];
+  return held[1] < 0 && sinksTo < DRONE.minSeaAltitude ? [held[0], 0, held[2]] : held;
+}
+
 /** A routed flight (depart, return): it brakes from the velocity it began with, then flies the route. */
 function routedAt(s: DroneState, e: number): { p: Vec3; yaw: number } {
   const c = coast(s.vel);
@@ -627,13 +640,14 @@ export class DroneScheduler {
    * going, if that way is clear; else it stops where it is.
    */
   private startReturn(now: number, position: Vec3, yaw: number, bearing = this.inboundBearing(), velocity?: Vec3) {
-    const c = coast(velocity);
+    const vel = velocity && carriedVelocity(position, velocity);
+    const c = coast(vel);
     const stop: Vec3 = [position[0] + c.offset[0], position[1] + c.offset[1], position[2] + c.offset[2]];
     const carried = c.ms > 200 && (this.hooks.clearPath?.(position, stop) ?? true);
     const route = this.returnRoute(carried ? stop : position, bearing);
     const [dx, dz] = bearingVector(bearing);
     const ms = routeMs(route) + (carried ? c.ms : 0);
-    this.set({ phase: 'return', t0: now, until: now + ms, bearing, from: position, fromYaw: yaw, padYaw: yawFacing(-dx, -dz), route, vel: carried ? velocity : undefined });
+    this.set({ phase: 'return', t0: now, until: now + ms, bearing, from: position, fromYaw: yaw, padYaw: yawFacing(-dx, -dz), route, vel: carried ? vel : undefined });
   }
 
   private startDepart(now: number) {

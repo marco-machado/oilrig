@@ -240,6 +240,33 @@ describe('calling the drone home', () => {
     landedAsPromised(landed, etaOf(r));
   });
 
+  it('left by its pilot in the air, it brakes from no more speed than it can fly at and keeps above the sea', () => {
+    const t0 = 8_500_000;
+    const leave = (position: Vec3, velocity: Vec3) => {
+      const s = new DroneScheduler({ ...opts, startLanded: true }, t0);
+      s.takeControl(t0);
+      s.release(t0, position, 0, false, velocity);
+      expect(s.state.phase).toBe('return');
+      let farthest = 0;
+      let lowest = Infinity;
+      for (let now = t0; now < t0 + 120_000 && s.state.phase === 'return'; now += STEP) {
+        s.update(now);
+        const p = s.pose(now).position;
+        farthest = Math.max(farthest, Math.hypot(p[0] - position[0], p[2] - position[2]));
+        lowest = Math.min(lowest, p[1]);
+      }
+      return { farthest, lowest, s };
+    };
+    // A browser that claims an absurd speed as it drops out sends the drone no further than a real one would go.
+    const absurd = leave([PAD[0] + 100, 40, 0], [1e6, 0, 0]);
+    expect(absurd.farthest).toBeLessThan(140);
+    expect(absurd.s.state.phase).not.toBe('return'); // and it is on its way down to the pad within two minutes
+    // Let go while descending fast just above the floor over the sea: it does not sink through it.
+    const sinking = leave([PAD[0] + 100, 11, 0], [30, -5, 0]);
+    expect(sinking.lowest).toBeGreaterThanOrEqual(DIMS.DRONE.minSeaAltitude);
+    expect(sinking.farthest).toBeGreaterThan(50); // still carrying its speed on
+  });
+
   it('on its way in already, nothing changes: it says so and when it will land', () => {
     const t0 = 9_000_000;
     let occupied = false;

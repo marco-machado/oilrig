@@ -24,7 +24,7 @@ Verified on 2026-12-06 at commit `81739b3`. Production code contains no `TODO`, 
 | `NET.sessionTtlMs` (10 min) is a player-memory TTL, not the 30-day auth session | Name predates accounts | `packages/shared/src/config.ts:33`, used at `apps/server/src/world/world.ts:346`; auth uses `SESSION_MS` in `db/accounts.ts` | Confusion between the two "sessions" | Rename (for example `placeTtlMs`) |
 | Ad hoc schema migration | Small schema, one developer | `apps/server/src/db/world-store.ts` (`PRAGMA table_info` + `ALTER TABLE ADD COLUMN`) | Harder to make a change that is not an added column | Add `PRAGMA user_version` steps when the next non-additive change comes |
 | `verify-auth.ts` repeats the `keys` wiring of `server.ts` | The checker needs its own environment | `scripts/verify-auth.ts` header and `makeEnv` | The checker can pass against wiring the server no longer uses | Export the wiring from one place |
-| Very large single files | Deliberate for the drone ("one file", CLAUDE.md) | `apps/client/src/world/drone.ts` (2,214 lines), `scripts/bench.ts` (1,884), `apps/client/src/ui/ui.ts` (1,116), `packages/shared/src/sim/drone.ts` (997), `apps/server/src/world/world.ts` (908) | Slow review; merge conflicts in high-churn files | Question 4 |
+| Very large single files | The drone's behaviour is one file on purpose (CLAUDE.md); its geometry is in `world/manta/` | `scripts/bench.ts` (1,884 lines), `apps/client/src/ui/ui.ts` (1,116), `packages/shared/src/sim/drone.ts` (1,049), `apps/client/src/world/drone.ts` (928), `apps/server/src/world/world.ts` (907) | Slow review; merge conflicts in high-churn files | Question 4 |
 | No formatter or linter | Not set up | scan "LINTING AND FORMATTING CONFIG" | Style drifts with more contributors | Question 5 |
 | Two e2e specs without scripts or README mention | Added with the map and Design Studio | `tests/e2e/map.spec.ts`, `tests/e2e/design-studio.spec.ts`, `package.json` | They are forgotten | Add `test:map` / `test:studio` scripts |
 
@@ -62,10 +62,10 @@ Churn is commits touching the file in the last 90 days (the repository has 94 co
 |------|-------------|-------------|----------------------|
 | `README.md` | Carries the full API and test description; must track code | 43 | Update with every behaviour change; it is the API reference |
 | `apps/server/src/api/mcp.ts`, `rest.ts`, `service.ts` | Two transports over one service; subtle wait and cursor semantics | 22 / 16 / 15 | Put behaviour in `ApiService`; run `tests/server/mcp.test.ts` and `api.test.ts` |
-| `apps/server/src/world/world.ts` | 908 lines; owns players, chat, drone, elevator, doors | 20 | `pnpm test:unit`; do not replace or round stored `pose.p` (CLAUDE.md) |
+| `apps/server/src/world/world.ts` | 907 lines; owns players, chat, drone, elevator, doors | 20 | `pnpm test:unit`; do not replace or round stored `pose.p` (CLAUDE.md) |
 | `apps/server/src/agents/manager.ts`, `agent.ts` | Agent tasks as state machines; name and id rules | 16 / 13 | `tests/unit/riding.test.ts`, `navigation.test.ts`, `chat.test.ts` |
 | `apps/client/src/main.ts`, `ui/ui.ts` | Wiring and a 1,116-line UI module | 17 / 16 | Verify with `?offline&cam=...` URLs and `pnpm test:render` |
-| `apps/client/src/world/drone.ts`, `packages/shared/src/sim/drone.ts` | 2,214 and 997 lines; flight model shared with tests | 15 / 10 | `tests/unit/drone.test.ts` (766 lines) |
+| `apps/client/src/world/drone.ts`, `packages/shared/src/sim/drone.ts` | 928 and 1,049 lines; flight model shared with tests | 15 / 10 | `tests/unit/drone.test.ts` (836 lines) |
 | `apps/client/src/net/avatars.ts` | Avatar animation and interpolation | 15 | `tests/unit/gait.test.ts`, `interpolation.test.ts` |
 | `apps/server/src/server.ts` | Upgrade path, lifecycle, shutdown | 12 | `tests/server/lifecycle.test.ts`, `world.test.ts` |
 | `apps/server/src/db/accounts.ts`, `auth/routes.ts` | Correct only under the hash-then-reread shape | covered by a dedicated checker | Run `pnpm verify:auth` after any change (skill `verify-auth-races`) |
@@ -75,7 +75,7 @@ Churn is commits touching the file in the last 90 days (the repository has 94 co
 1. [ASK USER] The browser suites never run in CI. Is running them by hand before merging the intended process, or do you want a GPU runner (or a scheduled local run)?
 2. [ASK USER] `apps/server/src/agents/manager.ts:47` has a `check-allow name-case` exception "approved by pending" until 2027-01-31. Do you approve it (and should `check.ts` refuse "pending" as an approver), or should the id hashing move to `displayKey` with a migration?
 3. [ASK USER] Should the server set security headers (CSP, `X-Frame-Options`, HSTS) itself, or is that left to the proxy in front of each deployment?
-4. [ASK USER] `drone.ts` is one 2,214-line file on purpose (CLAUDE.md). Is there a size at which you want it, `ui.ts` or `world.ts` split, or is one file per feature the rule?
+4. [ASK USER] `drone.ts` keeps the drone's behaviour in one 928-line file on purpose (CLAUDE.md), with the Manta's geometry beside it in `world/manta/`. Is there a size at which you want it, `ui.ts` or `world.ts` split, or is one file per feature the rule?
 5. [ASK USER] There is no formatter or linter. Is that deliberate, or should one be added?
 6. [ASK USER] Do you want test coverage measured (and a threshold), or are behaviour tests without a coverage number the intent?
 7. [ASK USER] Is there a backup of the production `/data` volume outside this repository? Nothing here automates one.

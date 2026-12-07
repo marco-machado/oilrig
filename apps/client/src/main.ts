@@ -2,6 +2,7 @@ import { REVISION } from 'three/webgpu';
 import { U } from './state.ts';
 import { UI } from './ui/ui.ts';
 import { Player } from './player/player.ts';
+import { reportRefused } from './refused.ts';
 import { createPipeline } from './render/pipeline.ts';
 import { hideLoading, setLoading } from './loading.ts';
 import { createFrame } from './game/frame.ts';
@@ -22,6 +23,7 @@ async function boot() {
   if (!('gpu' in navigator)) {
     hideLoading();
     app.innerHTML = `<div class="fatal">Oilrig needs WebGPU.<br/>Use a current Chrome or Edge, or Safari 26+.</div>`;
+    reportRefused('no-api');
     return;
   }
   const stage = await buildStage(app);

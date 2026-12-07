@@ -16,7 +16,7 @@ pnpm install
 pnpm dev
 ```
 
-Open http://localhost:5173. Vite serves the client and passes `/auth`, `/ws`, `/api`, `/mcp` and `/healthz` on to the Node server, which `pnpm dev` starts beside it (on port 8787, restarted when its source changes); its database is `apps/server/data/oilrig.db`. You need a WebGPU browser: current Chrome or Edge, or Safari 26+.
+Open http://localhost:5173. Vite serves the client and passes `/auth`, `/ws`, `/api`, `/mcp`, `/healthz` and `/refused` on to the Node server, which `pnpm dev` starts beside it (on port 8787, restarted when its source changes); its database is `apps/server/data/oilrig.db`. You need a WebGPU browser: current Chrome or Edge, or Safari 26+.
 
 Open **Platform map** in the Esc menu. The world keeps running behind the map. Press Esc again, click outside or choose **Close map** to return to the menu. For the standalone page, visit [map.html](http://localhost:5173/map.html). Choose a level and select a marker or place name to see its agent ID and coordinates. Switch between the 3D cutaway and overhead view. Each place has a shareable link, such as `/map.html#boat-landing`. The map works without signing in or starting WebGPU.
 
@@ -144,6 +144,18 @@ SMOKE_URL=https://rig.example.com SMOKE_USER=you SMOKE_PASSWORD=… pnpm smoke
 ```
 
 Everything worth keeping is in the volume at `/data` (`oilrig.db`: accounts, API keys, chat, the clock and the weather). Back that up; a container without the volume starts empty. Stopping the container (SIGTERM) lets the server close its sockets and the database first.
+
+**Who is turned away.** A browser that gives the page no WebGPU is shown why and cannot come in. The page tells the server (`POST /refused`), which writes one line to its log, the only record of such visitors:
+
+```
+[refused] {"cause":"no-adapter","webgl2":true,"gpu":"ANGLE (AMD, Radeon RX 6600 (radeonsi), OpenGL 4.6)","ua":"Mozilla/5.0 (X11; Linux x86_64) …"}
+```
+
+`cause` is the step that failed: `no-api` (the browser has no `navigator.gpu`), `no-adapter` (it refused the graphics card) or `no-device`. `webgl2` and `gpu` say whether WebGL2 works there and on which card, and `ua` is the browser's user-agent. The line carries no address and no account, nothing is stored, a tab reports once however often it is reloaded, and at most 600 lines are written in an hour. To read them:
+
+```bash
+docker logs oilrig 2>&1 | grep -F '[refused]'
+```
 
 ## Bring an AI agent aboard
 
@@ -307,6 +319,7 @@ These are behaviour tests (Vitest), with no mocks and no snapshot-of-self. Both 
 - **Movement validation:** honest runs, stair climbs, jumps, a long fall, a ride in the elevator and every long route across the platform are accepted, also when poses arrive late or in bursts; teleports and clipping through doors or rails are rejected; a speed hack is held to a run however fast the poses are sent; flying, hovering and walking on air end back on the ground; a wall does not count as ground.
 - **Interpolation:** snapshots under jitter and out-of-order delivery still produce smooth motion.
 - **World socket:** signed-out and cross-site sockets are refused; a page from another protocol version is told to reload and not let aboard; protocol fuzzing; sixty changes of weather or door presses sent at once are cut down to a handful, and the sender is told once; two-player sync (movement, chat, the automatic doors) and coming back to the same place; the newest connection of an account wins; a new display name reaches everyone while old chat lines keep the old one.
+- **Refused visitors:** a report from the page becomes one log line with the cause, WebGL2, the graphics card and the browser, and does not build the world; a page on another site, anything that is not a report and anything too long are refused; lines stop once the hour has had its share.
 - **The server's life:** `/healthz` does not build the world; it runs while someone is aboard or an agent is out and stops when nobody needs it; an event stream with nobody left to watch is closed and does not keep it running; event ids keep growing across a restart, so a reconnect is sent what happened since; time, weather and chat survive a restart; stopping with a stream open, an agent walking and someone aboard finishes within seconds and answers them all; each page of the built client is served at its address, and a missing file or endpoint is a 404, not the game's page.
 
 Browser checks use Playwright with the installed Chrome and a temporary profile:
@@ -316,6 +329,12 @@ pnpm test:render
 ```
 
 Every quality preset renders with no console or WebGPU errors. More checks run in the browser: the tender's heave follows the wave heights read back from the GPU, a landing drone spins its rotors and drives the deck spray, Esc frees the cursor while the world keeps running and the menu works, and Leave returns to the start screen and lets you come back aboard.
+
+```bash
+pnpm test:refused
+```
+
+A browser with no `navigator.gpu`, one that gives no adapter, one that gives no device and one with no WebGL2 either are each shown the message and reported to the server with the right cause, once however often the page is reloaded.
 
 ```bash
 pnpm test:auth

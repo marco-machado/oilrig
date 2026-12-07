@@ -48,7 +48,7 @@ File database settings: `PRAGMA journal_mode = WAL; synchronous = NORMAL`. `DATA
 ### 5) Observability for Integrations
 
 - Logging around external calls: no. Server logging is `console.error` on unexpected errors only, with area prefixes.
-- Metrics/tracing coverage: `/healthz` returns `{ ok, players, agents, uptimeSeconds }` and backs the Docker healthcheck. No metrics endpoint, APM or tracing. Client-side performance tooling exists (F3 overlay, `window.__oilrig.perf.report()`, `pnpm perf`, `pnpm bench`).
+- Metrics/tracing coverage: `/healthz` returns `{ ok, players, agents, uptimeSeconds }` and backs the Docker healthcheck. `POST /refused` writes one `[refused]` log line for each visitor the page turns away for want of WebGPU. No metrics endpoint, APM or tracing. Client-side performance tooling exists (F3 overlay, `window.__oilrig.perf.report()`, `pnpm perf`, `pnpm bench`).
 - Missing visibility gaps: no access log, no request ids, no error reporting service, no audit trail for sign-ins or key use beyond `api_keys.lastUsed`.
 
 ### 6) Evidence

@@ -5,6 +5,7 @@ import { afterAll, beforeAll } from 'vitest';
 import WebSocket from 'ws';
 import { type Account, PROTOCOL_VERSION, type ServerMessage, type WelcomeMessage } from '@oilrig/shared';
 import { type ServerVars, type SocketLimits, serverConfig } from '../../apps/server/src/config.ts';
+import type { RefusedLog } from '../../apps/server/src/refused.ts';
 import { type RunningServer, startServer } from '../../apps/server/src/server.ts';
 
 // Each test file runs the real server on a free port, with its own empty database in a
@@ -14,9 +15,9 @@ import { type RunningServer, startServer } from '../../apps/server/src/server.ts
 const TEST_VARS: ServerVars = { ALLOW_SIGNUPS: 'true', WEATHER_SEED: '5', DRONE_START_AWAY: 'true', DRONE_FIRST_ARRIVAL_MINUTES: '1440' };
 
 /** Starts a server of its own (`DATA_DIR` defaults to memory, and no client is served unless `STATIC_DIR` is given). */
-export const startTestServer = (vars: ServerVars = {}, socket: Partial<SocketLimits> = {}) => {
+export const startTestServer = (vars: ServerVars = {}, socket: Partial<SocketLimits> = {}, refused: Partial<RefusedLog> = {}) => {
   const cfg = serverConfig({ ...TEST_VARS, PORT: '0', DATA_DIR: ':memory:', STATIC_DIR: path.join(tmpdir(), 'oilrig-no-client'), ...vars });
-  return startServer({ ...cfg, socket: { ...cfg.socket, ...socket } });
+  return startServer({ ...cfg, socket: { ...cfg.socket, ...socket }, refused: { ...cfg.refused, ...refused } });
 };
 
 /** The file's server. */

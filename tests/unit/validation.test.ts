@@ -107,7 +107,7 @@ describe('movement validation: honest movement', () => {
       [place('terrace'), [[24, 4.5], [28.5, 0], [31, 0], [42, 0]]],
       [place('terrace'), [[-25.3, 7], [-25.3, -15.5], [3.7, -15.5], [3.7, -18.3], [2.5, -18.3], [-4.5, -18.3], [-6, -16.3]]],
       [place('walkway-north'), [[-24.5, -16.3], [-24.5, 0], [-24.5, 16.5], [0, 16.5], [24.5, 16.5], [24.5, 0], [24.5, -16.3], [-6, -16.3]]],
-      [place('walkway-south'), [[-19.4, 16.5], ...tower, [-12.5, 19.3], [-16, 21.8], [-14, 19.4], [-10.5, 19.6], [-10.5, 21], [-7, 21], [-5, 21]]],
+      [place('walkway-south'), [[-19.4, 16.5], ...tower, [-12.5, 19.3], [-16, 21.8], [-14, 19.4], [-10.5, 19.6], [-10.5, 21]]],
     ];
     for (const [start, waypoints] of routes) {
       for (const run of [true, false]) {
@@ -234,13 +234,14 @@ describe('movement validation: cheats', () => {
   });
 
   it('rejects walking on air out over the sea', () => {
-    // South from just beyond the swim platform's rail, over open water, level, at a walk.
-    const start: Vec3 = [-5, DIMS.SWIM.top, DIMS.SWIM.z1 + 1];
+    // East from just beyond the boat landing's rail, over open water, level, at a walk.
+    const L = DIMS.LANDING;
+    const start: Vec3 = [L.x1 + 1, L.top, (L.z0 + L.z1) / 2];
     expect(v.groundUnder(start)).toBeNull();
-    const r = replay(line(start, [0, 0, 0.15], 200));
+    const r = replay(line(start, [0.15, 0, 0], 200));
     expect(r.rejected.some((x) => !x.ok && x.reason === 'unsupported')).toBe(true);
     // The furthest the server ever believed: a jump's length past the edge, not 30 m.
-    expect(r.end[2]).toBeLessThan(DIMS.SWIM.z1 + 7);
+    expect(r.end[0]).toBeLessThan(L.x1 + 7);
   });
 
   it('does not take a wall for ground: no climbing up the pavilion glass', () => {

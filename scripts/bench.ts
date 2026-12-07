@@ -51,7 +51,7 @@ interface Scenario {
 
 const SCENARIOS: Scenario[] = [
   // The six viewpoints of tests/e2e/perf.spec.ts: High, 11:00, fair weather.
-  ...['refn', 'deck', 'interior', 'aerial', 'swim', 'pad'].map((cam): Scenario => ({ id: `high-${cam}`, group: 'typical', query: `cam=${cam}&hour=11&weather=fair&q=high` })),
+  ...['refn', 'deck', 'interior', 'aerial', 'waterline', 'pad'].map((cam): Scenario => ({ id: `high-${cam}`, group: 'typical', query: `cam=${cam}&hour=11&weather=fair&q=high` })),
   { id: 'ultra-refn', group: 'demanding', query: 'cam=refn&hour=11&weather=fair&q=ultra' },
   { id: 'ultra-deck-storm', group: 'demanding', query: 'cam=deck&hour=14&weather=storm&q=ultra' },
   { id: 'high-lounge-night', group: 'demanding', query: 'cam=lounge&hour=22&weather=clear&q=high' },
@@ -95,7 +95,7 @@ const SHOTS: Array<[string, string, [number[], number[]]?]> = [
   ['interior', 'cam=interior&hour=10&weather=fair&q=high'],
   ['interior-night', 'cam=interior&hour=21&weather=clear&q=high'],
   ['helipad', 'cam=helipad&hour=16&weather=fair&q=high'],
-  ['swim', 'cam=swim&hour=11&weather=clear&wind=5&q=high'],
+  ['waterline', 'cam=waterline&hour=11&weather=clear&wind=5&q=high'],
   ['walkway', 'cam=walkway&hour=10&weather=fair&q=high'],
   ['living', 'cam=living&hour=10&weather=fair&q=high'],
   ['doors-dusk', 'cam=doors&hour=18.6&weather=clear&q=high'],
@@ -1476,7 +1476,7 @@ async function cpu(a: Args) {
  * (the thread's own clock, so without waiting), and the garbage collections meanwhile.
  */
 async function thread(a: Args) {
-  const scenarios = SCENARIOS.filter((s) => (a.only ?? ['high-refn', 'high-deck', 'high-interior', 'high-swim']).includes(s.id));
+  const scenarios = SCENARIOS.filter((s) => (a.only ?? ['high-refn', 'high-deck', 'high-interior', 'high-waterline']).includes(s.id));
   const results: any[] = [];
   // Under the cap the main thread works for a sixth of the time and macOS runs it slower for
   // it: the same callbacks then take half as long again. Busy neighbours keep the CPU at speed.

@@ -5,7 +5,7 @@ import { DT, allDoorsOpen, motor, mulberry, world } from './helpers.ts';
 // Bots wander at random (turning, running, jumping) for several simulated minutes.
 // Rails, nets and walls must keep every one of them out of the sea.
 
-const STARTS = ['terrace', 'helipad', 'walkway-east', 'walkway-west', 'tower-top', 'boat-landing', 'swim-platform', 'east-terrace', 'living-room', 'firepit'];
+const STARTS = ['terrace', 'helipad', 'walkway-east', 'walkway-west', 'tower-top', 'boat-landing', 'elevator-landing', 'east-terrace', 'living-room', 'firepit'];
 const MINUTES = 4;
 
 describe('containment', () => {
@@ -29,8 +29,8 @@ describe('containment', () => {
         m.step({ forward: 1, right: rand() < 0.1 ? 1 : 0, run, jump, yaw }, DT);
         lowest = Math.min(lowest, m.state.position[1]);
       }
-      // The lowest walkable surface is the swim platform at +1.2 m; the sea is below +1.
-      expect(lowest).toBeGreaterThan(1);
+      // The lowest walkable surface is the boat landing at +3 m.
+      expect(lowest).toBeGreaterThan(2.8);
       const [x, , z] = m.state.position;
       expect(Math.abs(x)).toBeLessThan(60);
       expect(Math.abs(z)).toBeLessThan(30);

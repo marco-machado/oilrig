@@ -1,5 +1,5 @@
 import { LayoutBuilder } from './builder.ts';
-import { ELEVATOR, HELIPAD, LANDING, LOWER, NORTH_STAIR, PAVILION, SWIM, TERRACE, TOWER } from './dims.ts';
+import { ELEVATOR, HELIPAD, LANDING, LOWER, NORTH_STAIR, PAVILION, TERRACE, TOWER } from './dims.ts';
 import { buildFurniture } from './furniture.ts';
 import { buildHome } from './home.ts';
 import { buildRig } from './rig.ts';
@@ -33,7 +33,6 @@ export function getLayout(): Layout {
   b.place('walkway-west', 'Lower walkway, west', [-24.5, LOWER.top, 0]);
   b.place('tower-top', 'Stair tower, top', [TOWER.x0 + 0.6, LOWER.top, 17.2]);
   b.place('boat-landing', 'Boat landing', [-16, LANDING.top, 21.8]);
-  b.place('swim-platform', 'Swim platform', [-5, SWIM.top, 21]);
   b.place('firepit', 'Firepit lounge', [-9, TERRACE.top, 9.4]);
   const ex = (ELEVATOR.door.x0 + ELEVATOR.door.x1) / 2;
   b.place('elevator-deck', 'Elevator (main deck)', [ex, ELEVATOR.stops[1], 19.1]);

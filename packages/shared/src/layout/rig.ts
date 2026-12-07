@@ -15,7 +15,6 @@ import {
   PILE_TOP,
   RAIL_HEIGHT,
   SECONDARY_COLUMN_INSET,
-  SWIM,
   TENDER,
   TERRACE,
   TOWER,
@@ -278,7 +277,7 @@ function stairTower(b: LayoutBuilder) {
   }
 }
 
-/** Boat landing, swim stair and swim platform at the waterline. */
+/** Boat landing at the waterline. */
 function waterline(b: LayoutBuilder) {
   const L = LANDING;
   // The elevator shaft stands in a cut-out: the car's floor comes down level with the grating,
@@ -287,14 +286,12 @@ function waterline(b: LayoutBuilder) {
   b.slab('boat-landing', { x0: L.x0, x1: L.x1, z0: L.z0, z1: L.z1 }, [shaft], L.top, 0.15, 'grating', { surface: 'grating' });
   b.beam('landing-beam', [L.x0, L.top - 0.45, L.z1], [L.x1, L.top - 0.45, L.z1], 0.6, 0.3);
   b.beam('landing-beam', [L.x0, L.top - 0.45, L.z0], [L.x1, L.top - 0.45, L.z0], 0.6, 0.3);
-  const sz = SWIM.stair;
   b.rail('landing-rail', [
-    [L.x1, L.top, sz.z0],
     [L.x1, L.top, L.z0],
     [L.x0, L.top, L.z0],
     [L.x0, L.top, L.z1],
     [L.x1, L.top, L.z1],
-    [L.x1, L.top, sz.z1],
+    [L.x1, L.top, L.z0],
   ]);
   // Support piles and ties back to the south-west leg.
   for (const [x, z] of [
@@ -312,40 +309,6 @@ function waterline(b: LayoutBuilder) {
   b.prop('ladder', [TENDER.x + 1.5, L.top, L.z1 + 0.15], { size: [0.6, L.top + 0.8, 0] });
   b.light('flood', [L.x0 + 1, L.top + 3.2, L.z1 - 0.3], 0xfff4e0, 40, 18, true, { aim: [0.3, -1, -0.4], cone: 0.25 });
   b.light('flood', [L.x1 - 0.6, L.top + 3.2, L.z1 - 0.3], 0xfff4e0, 40, 18, true, { aim: [-0.3, -1, -0.4], cone: 0.25 });
-
-  // Swim stair down to the platform.
-  const zc = (sz.z0 + sz.z1) / 2;
-  b.stair('swim-stair', [sz.xBottom, SWIM.top, zc], [sz.xTop, L.top, zc], sz.z1 - sz.z0, 10);
-  b.wall('swim-stair-wall', [sz.xTop, sz.z0], [sz.xBottom, sz.z0], SWIM.top, L.top + 1.25);
-  b.wall('swim-stair-wall', [sz.xTop, sz.z1], [sz.xBottom, sz.z1], SWIM.top, L.top + 1.25);
-  for (const z of [sz.z0 + 0.04, sz.z1 - 0.04]) {
-    b.rail('swim-stair-rail', [[sz.xBottom, SWIM.top, z], [sz.xTop, L.top, z]], { collide: false });
-  }
-
-  const S = SWIM;
-  b.boxMinMax('swim-platform', [S.x0, S.top - 0.2, S.z0], [S.x1, S.top, S.z1], 'teak', { surface: 'wood' });
-  b.beam('swim-beam', [S.x0, S.top - 0.45, S.z0 + 0.3], [S.x1, S.top - 0.45, S.z0 + 0.3], 0.5, 0.25);
-  b.beam('swim-beam', [S.x0, S.top - 0.45, S.z1 - 0.3], [S.x1, S.top - 0.45, S.z1 - 0.3], 0.5, 0.25);
-  for (const [x, z] of [
-    [S.x0 + 0.4, S.z1 - 0.4],
-    [S.x1 - 0.4, S.z1 - 0.4],
-    [S.x1 - 0.4, S.z0 + 0.4],
-  ] as const) {
-    b.tube('swim-pile', [x, WORLD.seabed - 1, z], [x, S.top - 0.2, z], 0.3);
-  }
-  // The rail runs on across the ladder bay, like a shut gate (no diving in v1).
-  b.rail('swim-rail', [
-    [S.x0, S.top, sz.z0],
-    [S.x0, S.top, S.z0],
-    [S.x1, S.top, S.z0],
-    [S.x1, S.top, S.z1],
-    [S.ladderX[1], S.top, S.z1],
-    [S.ladderX[0], S.top, S.z1],
-    [S.x0, S.top, S.z1],
-    [S.x0, S.top, sz.z1],
-  ]);
-  b.prop('ladder', [(S.ladderX[0] + S.ladderX[1]) / 2, S.top, S.z1 + 0.15], { size: [0.6, 3.2, 0] });
-  b.light('flood', [S.x1 - 0.3, S.top + 2.6, S.z0 + 0.3], 0xfff4e0, 20, 12, true, { aim: [-0.5, -1, 0.5], cone: 0.25 });
 }
 
 /** Glass elevator shaft standing on the boat landing, reaching up past the main deck edge. */

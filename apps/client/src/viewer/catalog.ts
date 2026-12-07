@@ -423,7 +423,7 @@ const PROPS: Record<PropKind, PropInfo> = {
     light: 'obstruction',
     mount: 'windsock-pole',
   },
-  ladder: { name: 'Ladder', about: 'Steel ladders hanging into the sea: off the swim platform, and off the boat landing beside the tender.', y: (p) => p.size?.[1] ?? 3 },
+  ladder: { name: 'Ladder', about: 'Steel ladder hanging into the sea off the boat landing, beside the tender.', y: (p) => p.size?.[1] ?? 3 },
   fender: { name: 'Fender', about: 'Rubber fender along the edge of the boat landing.', y: () => 0.9 },
   bollard: { name: 'Bollard lamp', about: 'Low lamp posts along the terrace paths. The band under the cap glows at night and lights the deck around it.', y: () => 0, light: 'deckLamp' },
   helipadLight: { name: 'Helipad edge light', about: 'Green dome lights round the helipad: dim by day, bright at night. A few real lights spill green on the deck.', y: () => 0, light: 'helipadEdge' },

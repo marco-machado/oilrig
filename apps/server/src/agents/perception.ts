@@ -177,7 +177,6 @@ export function perceivables(layout: Layout): Perceivable[] {
   };
   stair('north-stair', 'Stair between the deck and the lower walkway', 'stair');
   stair('stair-tower', 'Stair tower down to the boat landing', 'tower-stair');
-  stair('swim-stair', 'Stair down to the swim platform', 'swim-stair');
 
   const H = DIMS.HELIPAD;
   out.push({
@@ -208,8 +207,6 @@ export function perceivables(layout: Layout): Perceivable[] {
   });
   const L = DIMS.LANDING;
   out.push({ id: 'boat-landing', kind: 'deck', name: 'Boat landing', points: [[(L.x0 + L.x1) / 2, L.top + 0.1, (L.z0 + L.z1) / 2]], owns: byElement(new Set(els('boat-landing').map((e) => e.id))), range: 60 });
-  const S = DIMS.SWIM;
-  out.push({ id: 'swim-platform', kind: 'deck', name: 'Swim platform', points: [[(S.x0 + S.x1) / 2, S.top + 0.1, (S.z0 + S.z1) / 2]], owns: byElement(new Set(els('swim-platform').map((e) => e.id))), range: 60 });
   for (const v of layout.vessels) {
     out.push({ id: v.id, kind: v.kind, name: v.name, points: [[v.position[0], 0.9, v.position[2]], [v.position[0] - 2, 0.9, v.position[2]], [v.position[0] + 2, 0.9, v.position[2]]], owns: () => false, range: 80 });
   }

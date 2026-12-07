@@ -12,7 +12,7 @@ const [size, dpr] = (process.env.TRACE_SIZE ?? '1800x925@2').split('@');
 const [width, height] = size.split('x').map(Number);
 test.use({ viewport: { width, height }, deviceScaleFactor: Number(dpr ?? 1) });
 
-const CAMS = (process.env.TRACE_CAMS ?? 'refn,deck,interior,aerial,swim,pad').split(',');
+const CAMS = (process.env.TRACE_CAMS ?? 'refn,deck,interior,aerial,waterline,pad').split(',');
 const SECONDS = Number(process.env.TRACE_SECONDS ?? 10);
 const QUALITY = process.env.TRACE_QUALITY ?? 'high';
 

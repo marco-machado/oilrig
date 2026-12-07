@@ -19,6 +19,14 @@ export function setTarget(param: AudioParam, value: number, time: number, smooth
 export const SPEED_OF_SOUND = 343;
 const SFX = '/sfx/';
 
+/**
+ * Where the door meets its stop in door-slide.mp3 (s): the rollers run up to it and the thud
+ * begins there, where the file's level jumps. A newly generated file has it elsewhere: the
+ * door test in tests/e2e/render.spec.ts finds the thud in the file itself and fails until this
+ * agrees.
+ */
+const DOOR_STOP = 1.22;
+
 /** Match the impact of each mono step to its own surface and pace. Measure the
  * decoded attack once, since the tails vary in length and the files are lossy. */
 export function prepareSteps(samples: Float32Array, rate: number, cuts: Array<[number, number]>) {
@@ -81,6 +89,8 @@ export class SoundEngine {
   private readonly steps = new Map<string, ReturnType<typeof prepareSteps>>();
   private readonly lastStep = new Map<string, number>();
   private lift: LoopVoice | null = null;
+  /** Each sliding door's latest sound, and when its door stops (context time). */
+  private readonly sliding = new Map<string, { src: AudioBufferSourceNode; gain: GainNode; stops: number }>();
   /**
    * Riding in a vehicle's cabin (the drone sets it): `inside`, its own hum is close and muffled
    * and the outside is quieter; `slipstream`, the speed through the air, is wind rush.
@@ -325,20 +335,45 @@ export class SoundEngine {
     this.place(v.panner, carCenter[0], carCenter[1], carCenter[2]);
   }
 
-  /** A one-shot sample at a point in the world. */
-  playAt(name: 'elevator-chime.mp3' | 'elevator-doors.mp3' | 'door-slide.mp3', at: Vec3, level = 1, refDistance = 4) {
+  /**
+   * A one-shot sample at a point in the world. With `lands`, the moment `lands.at` s into the
+   * file is heard `lands.in` s from now: the sample starts that far ahead of it, part-way in.
+   */
+  playAt(name: 'elevator-chime.mp3' | 'elevator-doors.mp3' | 'door-slide.mp3', at: Vec3, level = 1, refDistance = 4, lands?: { at: number; in: number }) {
     const ctx = this.ctx;
     const buf = this.buffers.get(name);
     if (!ctx || !buf) return;
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.playbackRate.value = 0.96 + Math.random() * 0.08;
+    const rate = 0.96 + Math.random() * 0.08;
+    src.playbackRate.value = rate;
+    const from = lands ? Math.max(0, lands.at - lands.in * rate) : 0;
     const g = ctx.createGain();
-    g.gain.value = level;
+    g.gain.value = from > 0 ? 0 : level;
+    if (from > 0) {
+      // A sample that starts part-way in fades in, or its first instant is a click.
+      g.gain.setValueAtTime(0, ctx.currentTime);
+      g.gain.linearRampToValueAtTime(level, ctx.currentTime + 0.08);
+    }
     const p = this.panner(refDistance, 1.2);
     this.place(p, at[0], at[1], at[2], 0.001);
     src.connect(g).connect(p).connect(this.master);
-    src.start();
+    src.start(0, from);
+    return { src, gain: g };
+  }
+
+  /** A sliding door that will be `seconds` on the move: its rollers, then the thud as it stops. */
+  doorSlide(id: string, at: Vec3, seconds: number) {
+    const now = this.ctx?.currentTime ?? 0;
+    // A door that turns back part-way never reaches the stop its sound was going to thud for.
+    const was = this.sliding.get(id);
+    if (was && now < was.stops) {
+      was.gain.gain.cancelScheduledValues(now);
+      was.gain.gain.setTargetAtTime(0, now, 0.02);
+      was.src.stop(now + 0.15);
+    }
+    const voice = this.playAt('door-slide.mp3', at, 0.7, 3, { at: DOOR_STOP, in: seconds });
+    if (voice) this.sliding.set(id, { ...voice, stops: now + seconds });
   }
 
   thunder(delaySeconds: number) {

@@ -156,7 +156,7 @@ export async function buildStage(app: HTMLElement) {
   sound.setVolume(settings.volume);
   const droneSound = new DroneSound(sound);
   atmosphere.onLightning = (d) => sound.thunder(d);
-  doors.onMove = (def) => sound.playAt('door-slide.mp3', def.center, 0.7, 3);
+  doors.onMove = (def, seconds) => sound.doorSlide(def.id, def.center, seconds);
 
   // Player.
   const controls = new Controls(renderer.domElement);

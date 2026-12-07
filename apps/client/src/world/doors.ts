@@ -31,8 +31,8 @@ export class Doors {
   readonly group = new Group();
   private readonly views = new Map<string, DoorView>();
   private readonly sw: Pick<StaticWorld, 'setDoorOpen'>;
-  /** Called when a door starts to move (for its sound). */
-  onMove: ((def: DoorDef, open: boolean) => void) | null = null;
+  /** Called when a door starts to move, with how long until it stops (s): less than a full slide when it turns back part-way. For its sound. */
+  onMove: ((def: DoorDef, seconds: number) => void) | null = null;
 
   constructor(layout: Layout, materials: MaterialSet, sw: Pick<StaticWorld, 'setDoorOpen'>) {
     this.sw = sw;
@@ -115,7 +115,7 @@ export class Doors {
   setOpen(id: string, open: boolean) {
     const v = this.views.get(id);
     if (!v || v.open === open) return;
-    this.onMove?.(v.def, open);
+    this.onMove?.(v.def, Math.abs((open ? 1 : 0) - v.t) * SLIDE);
     v.open = open;
     this.sw.setDoorOpen(id, open);
   }

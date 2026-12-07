@@ -8,7 +8,7 @@ test.use({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 });
 
 const QUALITY = process.env.PERF_QUALITY ?? 'high';
 
-for (const cam of ['refn', 'deck', 'interior', 'aerial', 'swim', 'pad']) {
+for (const cam of ['refn', 'deck', 'interior', 'aerial', 'waterline', 'pad']) {
   test(`${QUALITY} @1440p from ${cam}`, async ({ page }) => {
     await page.goto(`/?offline&perf&cam=${cam}&hour=11&weather=fair&q=${QUALITY}`);
     await page.waitForFunction(() => (window as any).__oilrig?.stats.frames > 30, undefined, { timeout: 60_000 });

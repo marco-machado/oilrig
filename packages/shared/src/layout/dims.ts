@@ -60,15 +60,6 @@ export const TOWER = {
 export const TOWER_X1 = TOWER.x0 + TOWER.landing * 2 + TOWER.run;
 
 export const LANDING = { x0: -22, x1: -9.6, z0: 18, z1: 23, top: 3 } as const;
-export const SWIM = {
-  x0: -7.1,
-  x1: -2.1,
-  z0: 19.5,
-  z1: 22.5,
-  top: 1.2,
-  ladderX: [-5.2, -4.0] as const,
-  stair: { xTop: -9.6, xBottom: -7.1, z0: 20.4, z1: 21.6 },
-} as const;
 
 export const RAIL_HEIGHT = 1.1;
 /**

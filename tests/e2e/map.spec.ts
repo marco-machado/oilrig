@@ -65,8 +65,8 @@ test('the in-game map stays over the world and returns focus to the menu', async
   expect(await enabled()).toBe(false);
   const history = await page.evaluate(() => window.history.length);
   await map.getByRole('link', { name: 'Landing', exact: true }).click();
-  await map.locator('#places a[href="#swim-platform"]').click();
-  await expect(map.locator('h2')).toHaveText('Swim platform');
+  await map.locator('#places a[href="#elevator-landing"]').click();
+  await expect(map.locator('h2')).toHaveText('Elevator (boat landing)');
   expect(await page.evaluate(() => window.history.length)).toBe(history);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
@@ -74,7 +74,7 @@ test('the in-game map stays over the world and returns focus to the menu', async
   // The dialog hides and hands focus back at once; its close event, which frees the controls, comes a task later.
   await expect.poll(enabled).toBe(true);
   await page.keyboard.press('Enter');
-  await expect(map.locator('h2')).toHaveText('Swim platform');
+  await expect(map.locator('h2')).toHaveText('Elevator (boat landing)');
   await map.getByRole('button', { name: 'Close map' }).click();
   await expect(opener).toBeFocused();
   await opener.click();

@@ -18,7 +18,7 @@ const SHOTS: Array<[string, string]> = [
   ['fog', `cam=aerial&${SUMMER}&hour=9&weather=fog`],
   ['interior', `cam=interior&${SUMMER}&hour=10&weather=fair`],
   ['helipad', `cam=helipad&${SUMMER}&hour=16&weather=fair`],
-  ['swim-platform', `cam=swim&${SUMMER}&hour=11&weather=clear&wind=5`],
+  ['waterline', `cam=waterline&${SUMMER}&hour=11&weather=clear&wind=5`],
   ['lower-walkway', `cam=walkway&${SUMMER}&hour=10&weather=fair`],
   ['living-room', `cam=living&${SUMMER}&hour=10&weather=fair`],
   ['doors', `cam=doors&${SUMMER}&hour=18.6&weather=clear`],

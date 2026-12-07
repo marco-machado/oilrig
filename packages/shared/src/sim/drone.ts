@@ -67,7 +67,7 @@ const CLIMB_ACCEL = 1.5;
 const CRUISE_SPEED = 32;
 const CRUISE_ACCEL = 3;
 const MOVE_SPEED = 8;
-/** The platform and its waterline decks, with room for the drone's span. */
+/** The platform and its waterline deck, with room for the drone's span. */
 const FOOTPRINT = { x0: -36, x1: 58, z0: -27, z1: 30 };
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);

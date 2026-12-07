@@ -18,7 +18,7 @@ const CAMERAS: Record<string, { position: Vec3; target: Vec3 }> = {
   aerial: { position: [95, 70, 95], target: [5, 10, 0] },
   deck: { position: [4, 21.7, 12], target: [4, 21, -5] },
   helipad: { position: [55, 26, 22], target: [40, 20, 0] },
-  swim: { position: [-5, 2.85, 21.2], target: [-12, -6, 6] },
+  waterline: { position: [-5, 2.85, 21.2], target: [-12, -6, 6] },
   interior: { position: [3, 21.8, -1], target: [-12, 21.2, -8] },
   walkway: { position: [-24.5, 17.65, 8], target: [-24.5, 17.2, -8] },
   living: { position: [-5.2, 21.55, -11.3], target: [-9.4, 20.5, -7.6] },

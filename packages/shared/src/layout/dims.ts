@@ -93,6 +93,11 @@ export const DRONE = {
   rotorHz: 4.14,
   /** Hull: nose and tail tips along z, widest half-width, roof and keel heights above the skids, the cabin floor. */
   body: { nose: -3.32, tail: 3.34, halfWidth: 1.18, roof: 2.22, belly: 0.4, floor: 0.611 } as const,
+  /**
+   * The two runners it stands on: how far each is from the centre line, and the ends (z) of the
+   * flat patch it bears on. The hull reaches 1.6 m beyond them at each end and 0.4 m to each side.
+   */
+  skids: { x: 0.802, front: -1.7, back: 1.6 } as const,
   /** Nobody may stand this close to the pad centre while it lands: its fans reach 5 m out. */
   clearRadius: 7,
   /** Seats in the body frame (cushion top): the pilot on the left, the passenger on the right. */
@@ -111,7 +116,7 @@ export const DRONE = {
   maxClimb: 7,
   maxDescent: 5,
   maxYawRate: 1.5,
-  /** Lowest the skids may go over open water: clear of the swell and its spray. Over a deck it lands as anywhere. */
+  /** Lowest the skids may go over open water: clear of the swell and its spray. Over a floor that takes both runners it lands. */
   minSeaAltitude: 10,
   maxAltitude: 600,
 } as const;

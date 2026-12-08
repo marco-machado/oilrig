@@ -107,7 +107,7 @@ function landingGear(parts: Fittings, m: Finishes, side: number) {
     const toe = Math.max(0, -t - 0.76) / 0.24;
     const y = 0.096 * toe ** 2 + 0.036 * t ** 10;
     const base = sole ? 0.049 - 0.025 * taper : 0.075;
-    return new Vector3(side * (0.802 + (sole ? 0.083 : 0.091) * taper * round(cos(u * TAU))),
+    return new Vector3(side * (D.skids.x + (sole ? 0.083 : 0.091) * taper * round(cos(u * TAU))),
       y + base + (sole ? 0.024 : 0.051) * taper * round(sin(u * TAU)),
       t * 2.12 - 0.104);
   };
@@ -116,7 +116,7 @@ function landingGear(parts: Fittings, m: Finishes, side: number) {
   for (const sign of [-1, 1]) {
     const strut = (u: number, v: number) => {
       const flare = 0.048 * v ** 5 + 0.031 * (1 - v) ** 6;
-      const x = 0.802 - 0.336 * v ** 1.45;
+      const x = D.skids.x - 0.336 * v ** 1.45;
       const z = sign * (1.455 - 0.579 * v + 0.094 * sin(PI * v)) - 0.124;
       return new Vector3(side * (x + (0.05 + flare) * cos(TAU * u)),
         0.08 + (sign < 0 ? 0.49 : 0.801) * v, z + (0.165 + 2.6 * flare) * sin(TAU * u));

@@ -242,30 +242,40 @@ test('a touch screen plays the game: stick, look and buttons, on foot and in the
   expect(errors).toEqual([]);
 });
 
-test('held upright, the buttons and the instruments still fit', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/?touch&offline&q=low&hour=14&weather=fair&name=Pilot');
-  await page.getByRole('button', { name: 'Come aboard' }).tap();
-  await page.evaluate(() => (window as any).__oilrig.interact('drone'));
-  await page.waitForFunction(() => (window as any).__oilrig.player.seated);
-  await page.touchscreen.tap(...(await centre(page, '.oh-touch__btn--view')));
-  await expect(page.locator('.oh-flight')).toBeVisible();
-  await expect(page.locator('.oh-flight')).not.toHaveClass(/oh-flight--summary/);
-  const fit = await page.evaluate(() => {
-    const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-    const pad = rect('.oh-touch__pad');
-    const top = rect('.oh-touch__top');
-    const flight = rect('.oh-flight');
-    return {
-      aboveInstruments: flight.top - pad.bottom,
-      belowTopRow: pad.top - top.bottom,
-      onScreen: pad.left >= 0 && pad.right <= innerWidth && flight.left >= 0 && flight.right <= innerWidth && flight.bottom <= innerHeight,
-      // The compass has a row of its own here, and the chat starts under its heading.
-      chatUnderCompass: rect('.oh-chat').top - rect('.oh-compass-deg').bottom,
-    };
+// The sizes a phone really gives the page: held upright, and sideways in a browser that keeps
+// its bars (an iPhone's Safari leaves 874 × 318 inside the insets, less with a second tab open).
+for (const [width, height] of [[390, 844], [874, 318], [812, 292]]) {
+  test(`at ${width} × ${height} the pilot's buttons, the instruments and the chat keep clear of each other`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/?touch&offline&q=low&hour=14&weather=fair&name=Pilot');
+    await page.getByRole('button', { name: 'Come aboard' }).tap();
+    await page.evaluate(() => (window as any).__oilrig.interact('drone'));
+    await page.waitForFunction(() => (window as any).__oilrig.player.seated);
+    await expect.poll(() => buttons(page)).toEqual(['jump', 'use', 'descend', 'home', 'look', 'view', 'chat', 'menu']);
+    await page.touchscreen.tap(...(await centre(page, '.oh-touch__btn--view')));
+    await expect(page.locator('.oh-flight')).toBeVisible();
+    await expect(page.locator('.oh-flight')).not.toHaveClass(/oh-flight--summary/);
+    const fit = await page.evaluate(() => {
+      const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      const pad = rect('.oh-touch__pad');
+      const top = rect('.oh-touch__top');
+      const flight = rect('.oh-flight');
+      const chat = rect('.oh-chat');
+      const heading = rect('.oh-compass-deg');
+      return {
+        aboveInstruments: flight.top - pad.bottom,
+        belowTopRow: pad.top - top.bottom,
+        onScreen: pad.left >= 0 && pad.right <= innerWidth && flight.left >= 0 && flight.right <= innerWidth && flight.bottom <= innerHeight,
+        // Clear of the stick's part of the screen (player/touch.ts STICK_ZONE), where a thumb must find no button.
+        rightOfStick: pad.left - innerWidth * 0.42,
+        // The chat starts under the compass's heading (which has a row of its own on a narrow screen) or ends short of it.
+        chatClearOfHeading: Math.max(chat.top - heading.bottom, heading.left - chat.right),
+      };
+    });
+    expect(fit.aboveInstruments).toBeGreaterThan(8);
+    expect(fit.belowTopRow).toBeGreaterThan(8);
+    expect(fit.onScreen).toBe(true);
+    if (width > height) expect(fit.rightOfStick).toBeGreaterThan(0);
+    expect(fit.chatClearOfHeading).toBeGreaterThan(4);
   });
-  expect(fit.aboveInstruments).toBeGreaterThan(8);
-  expect(fit.belowTopRow).toBeGreaterThan(8);
-  expect(fit.onScreen).toBe(true);
-  expect(fit.chatUnderCompass).toBeGreaterThan(4);
-});
+}

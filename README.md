@@ -346,7 +346,7 @@ A browser with no `navigator.gpu`, one that gives no adapter, one that gives no 
 pnpm test:touch
 ```
 
-The game played by touch at the size of a phone held sideways: the stick walks and runs while a second finger looks, the buttons jump, change the view and open the chat and the menu, a tap on the prompt boards the drone, and in the pilot's seat the arrows climb and descend, a drag steers, a drag from the eye looks around without turning it and the house flies it home. A second check holds the phone upright and measures that the buttons and the instruments fit.
+The game played by touch at the size of a phone held sideways: the stick walks and runs while a second finger looks, the buttons jump, change the view and open the chat and the menu, a tap on the prompt boards the drone, and in the pilot's seat the arrows climb and descend, a drag steers, a drag from the eye looks around without turning it and the house flies it home. More checks measure that the pilot's buttons, the instruments and the chat keep clear of each other with the phone upright, and at the sizes a phone's browser leaves when held sideways with its bars showing.
 
 ```bash
 pnpm test:auth

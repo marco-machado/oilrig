@@ -1362,7 +1362,6 @@
 
 .oh-fatal {
   display: flex;
-  align-items: center;
   padding: 32px var(--intro-left);
   overflow: auto;
   background: var(--still-sea);
@@ -1372,6 +1371,8 @@
 }
 
 .oh-fatal .oh-intro {
+  /* In the middle, and from the top where the screen is too short for it (a phone held sideways): it then scrolls. */
+  margin-block: auto;
   animation: oh-rise var(--dur-4) var(--ease-out) both;
 }
 

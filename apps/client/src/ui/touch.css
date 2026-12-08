@@ -83,6 +83,21 @@
   }
 }
 
+/*
+ * A phone held sideways in a browser that keeps its bars leaves some 300 px of height: no room
+ * for the pilot's row above the others and under the view, chat and menu buttons. There the two
+ * rows stand side by side, fly home farthest from the thumb, a little closer to the instruments.
+ */
+@media (max-height: 360px) {
+  .oh-touch {
+    --lift: 120px;
+  }
+
+  .oh-touch__pad {
+    flex-direction: row;
+  }
+}
+
 /* No backdrop blur here: it is a full extra pass on a phone's GPU. */
 .oh-touch__btn {
   display: grid;

@@ -22,6 +22,7 @@
     "test:render": "playwright test tests/e2e/render.spec.ts",
     "test:auth": "playwright test tests/e2e/auth.spec.ts",
     "test:refused": "playwright test tests/e2e/refused.spec.ts",
+    "test:touch": "playwright test tests/e2e/touch.spec.ts",
     "perf": "PERF=1 playwright test tests/e2e/perf.spec.ts",
     "trace": "TRACE=1 playwright test tests/e2e/trace.spec.ts",
     "trace:report": "node scripts/trace-report.ts",

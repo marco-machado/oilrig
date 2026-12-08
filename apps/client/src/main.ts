@@ -74,7 +74,10 @@ async function boot() {
     g.touch?.setActive(locked && g.joined);
   };
   renderer.domElement.addEventListener('click', () => {
-    if (g.joined && !ui.overlayVisible) controls.lock();
+    if (!g.joined || ui.overlayVisible) return;
+    // No Esc on a touch screen: a tap back into the world closes the chat (which resumes).
+    if (g.touch && ui.chatOpen) ui.closeChat();
+    else controls.lock();
   });
   document.addEventListener('keydown', (e) => {
     if (!g.joined || ui.overlayVisible) return;

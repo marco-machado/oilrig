@@ -343,6 +343,12 @@ pnpm test:refused
 A browser with no `navigator.gpu`, one that gives no adapter, one that gives no device and one with no WebGL2 either are each shown the message and reported to the server with the right cause, once however often the page is reloaded.
 
 ```bash
+pnpm test:touch
+```
+
+The game played by touch at the size of a phone held sideways: the stick walks and runs while a second finger looks, the buttons jump, change the view and open the chat and the menu, a tap on the prompt boards the drone, and in the pilot's seat the arrows climb and descend, a drag steers, a drag from the eye looks around without turning it and the house flies it home. A second check holds the phone upright and measures that the buttons and the instruments fit.
+
+```bash
 pnpm test:auth
 ```
 

@@ -242,11 +242,19 @@ test('a touch screen plays the game: stick, look and buttons, on foot and in the
   expect(errors).toEqual([]);
 });
 
-// The sizes a phone really gives the page: held upright, and sideways in a browser that keeps
-// its bars (an iPhone's Safari leaves 874 × 318 inside the insets, less with a second tab open).
-for (const [width, height] of [[390, 844], [874, 318], [812, 292]]) {
+// The sizes a phone really gives the page, with the insets of its notch and home indicator: held
+// upright, and sideways in a browser that keeps its bars (an iPhone 17 Pro's Safari leaves
+// 874 × 338, and 292 of height with a second tab open).
+const PHONES: { width: number; height: number; insets: { top?: number; right?: number; bottom?: number; left?: number } }[] = [
+  { width: 390, height: 844, insets: { top: 62, bottom: 34 } },
+  { width: 874, height: 338, insets: { left: 62, right: 62, bottom: 20 } },
+  { width: 874, height: 292, insets: { left: 62, right: 62, bottom: 20 } },
+];
+
+for (const { width, height, insets } of PHONES) {
   test(`at ${width} × ${height} the pilot's buttons, the instruments and the chat keep clear of each other`, async ({ page }) => {
     await page.setViewportSize({ width, height });
+    await (await page.context().newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets });
     await page.goto('/?touch&offline&q=low&hour=14&weather=fair&name=Pilot');
     await page.getByRole('button', { name: 'Come aboard' }).tap();
     await page.evaluate(() => (window as any).__oilrig.interact('drone'));
@@ -255,27 +263,43 @@ for (const [width, height] of [[390, 844], [874, 318], [812, 292]]) {
     await page.touchscreen.tap(...(await centre(page, '.oh-touch__btn--view')));
     await expect(page.locator('.oh-flight')).toBeVisible();
     await expect(page.locator('.oh-flight')).not.toHaveClass(/oh-flight--summary/);
-    const fit = await page.evaluate(() => {
+    // A busy chat: its oldest lines give way before it runs under the instruments.
+    await page.evaluate(() => {
+      for (let i = 1; i <= 6; i++) (window as any).__oilrig.ui.addChat({ system: `Line ${i} of a busy chat, long enough to wrap on a narrow screen and then some.` });
+    });
+    const fit = await page.evaluate((insets) => {
       const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      const hud = rect('.oh-hud');
       const pad = rect('.oh-touch__pad');
       const top = rect('.oh-touch__top');
       const flight = rect('.oh-flight');
       const chat = rect('.oh-chat');
       const heading = rect('.oh-compass-deg');
+      const aboard = document.querySelector('.oh-presence')!;
+      const inside = (r: DOMRect) => r.left >= hud.left && r.right <= hud.right && r.top >= hud.top && r.bottom <= hud.bottom;
       return {
+        // The HUD keeps inside the insets, and the buttons and the instruments inside the HUD.
+        hud: [hud.left, hud.top, innerWidth - hud.right, innerHeight - hud.bottom],
+        insets: [insets.left ?? 0, insets.top ?? 0, insets.right ?? 0, insets.bottom ?? 0],
+        inside: inside(pad) && inside(top) && inside(flight),
         aboveInstruments: flight.top - pad.bottom,
         belowTopRow: pad.top - top.bottom,
-        onScreen: pad.left >= 0 && pad.right <= innerWidth && flight.left >= 0 && flight.right <= innerWidth && flight.bottom <= innerHeight,
         // Clear of the stick's part of the screen (player/touch.ts STICK_ZONE), where a thumb must find no button.
         rightOfStick: pad.left - innerWidth * 0.42,
         // The chat starts under the compass's heading (which has a row of its own on a narrow screen) or ends short of it.
         chatClearOfHeading: Math.max(chat.top - heading.bottom, heading.left - chat.right),
+        chatAboveInstruments: flight.top - chat.bottom,
+        // Who is aboard has no room beside the compass on a phone.
+        aboardShown: aboard.getClientRects().length > 0,
       };
-    });
+    }, insets);
+    expect(fit.hud).toEqual(fit.insets);
+    expect(fit.inside).toBe(true);
     expect(fit.aboveInstruments).toBeGreaterThan(8);
     expect(fit.belowTopRow).toBeGreaterThan(8);
-    expect(fit.onScreen).toBe(true);
     if (width > height) expect(fit.rightOfStick).toBeGreaterThan(0);
     expect(fit.chatClearOfHeading).toBeGreaterThan(4);
+    expect(fit.chatAboveInstruments).toBeGreaterThan(4);
+    expect(fit.aboardShown).toBe(false);
   });
 }

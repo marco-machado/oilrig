@@ -179,13 +179,16 @@
 
 /*
  * The chat moves up, clear of the stick and of the on-screen keyboard (aboard the drone too).
- * It ends short of the compass's heading, which hangs under the middle of the screen beside it.
+ * It ends short of the compass's heading, which hangs under the middle of the screen beside it,
+ * and above the drone's instruments: on a short screen its oldest lines give way to the newest.
  */
 .is-touch .oh-chat,
 .is-touch .oh-chat:has(~ .oh-flight:not([hidden])) {
-  top: 60px;
+  --chat-top: 60px;
+  top: var(--chat-top);
   bottom: auto;
   width: min(440px, calc(50% - 56px));
+  max-height: calc(100% - var(--chat-top) - var(--flight-height, 0px) - 22px);
   flex-direction: column-reverse;
 }
 
@@ -193,7 +196,7 @@
 @media (max-width: 760px) {
   .is-touch .oh-chat,
   .is-touch .oh-chat:has(~ .oh-flight:not([hidden])) {
-    top: 136px;
+    --chat-top: 136px;
     width: min(440px, calc(100vw - 32px));
   }
 }
@@ -219,15 +222,13 @@
   right: 180px;
 }
 
-/* A phone held sideways has no room for the wind and the sea beside the compass... */
+/*
+ * A phone has no room for the wind and the sea beside the compass, nor for who is aboard
+ * between it and the buttons: inside the notch's insets the screen is narrower than its width
+ * says (the menu says who is aboard too).
+ */
 @media (max-width: 960px) {
-  .is-touch .oh-status__seg:nth-child(n + 3) {
-    display: none;
-  }
-}
-
-/* ...and held upright, none for who is aboard beside the buttons (the menu says it too). */
-@media (max-width: 520px) {
+  .is-touch .oh-status__seg:nth-child(n + 3),
   .is-touch .oh-presence {
     display: none;
   }

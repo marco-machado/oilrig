@@ -36,6 +36,22 @@ export function onTap(target: HTMLElement, action: () => void) {
   target.addEventListener('click', () => action());
 }
 
+/**
+ * Keeps the touches that land on an element the page's own. A browser makes a scroll of the
+ * first move the page lets pass (one that `touch-action: none` then drops), and from there
+ * until every finger has lifted Chrome lets no touch event be cancelled, another finger's
+ * included: `onTap` then takes none of them for a tap. Taking each move keeps them cancelable.
+ */
+export function ownTouches(target: HTMLElement) {
+  target.addEventListener(
+    'touchmove',
+    (e) => {
+      if (e.cancelable) e.preventDefault();
+    },
+    { passive: false },
+  );
+}
+
 /** Sets text only when it changed: most HUD setters run every frame. */
 export function setText(e: Element, text: string) {
   if (e.textContent !== text) e.textContent = text;

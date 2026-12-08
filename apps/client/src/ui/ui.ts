@@ -20,6 +20,7 @@ import {
   kbd,
   keys,
   onTap,
+  ownTouches,
   pill,
   reveal,
   row,
@@ -580,6 +581,7 @@ export class UI {
     this.perfHud.append(el('div', { class: 'oh-perf-top' }, el('div', { class: 'oh-fps' }, this.hudFps, el('span', { class: 'oh-fps__u' }, 'FPS')), this.hudHealth.el), this.hudGraph, this.hudCaption);
     this.perfHud.hidden = true;
     onTap(this.prompt, () => this.touchUse?.());
+    ownTouches(this.prompt);
     // No Esc on a touch screen: tapping back into the world closes the chat.
     this.chatInput.addEventListener('blur', () => {
       if (this.touchUse && this.chatOpen) this.closeChat();

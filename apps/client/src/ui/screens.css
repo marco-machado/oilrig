@@ -1385,6 +1385,17 @@
   animation: oh-fade-out 360ms var(--ease-in) forwards;
 }
 
+/*
+ * The start screen and the menu cover the world. On their way out they take no touches, so a
+ * thumb that lands while one fades reaches the stick (which starts where a finger lands).
+ */
+.oh-join.is-leaving,
+.oh-join.is-leaving *,
+.oh-menu.is-leaving,
+.oh-menu.is-leaving * {
+  pointer-events: none;
+}
+
 .oh-join__scrim {
   position: absolute;
   inset: 0;

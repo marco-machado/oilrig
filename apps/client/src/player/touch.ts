@@ -1,5 +1,5 @@
 import { isPhone } from '../render/quality.ts';
-import { el, onTap } from '../ui/components/dom.ts';
+import { el, onTap, ownTouches } from '../ui/components/dom.ts';
 import { type IconName, icon } from '../ui/components/icons.ts';
 import type { Controls } from './controls.ts';
 import { STICK_RADIUS, stickVector } from './stick.ts';
@@ -101,6 +101,9 @@ export class TouchControls {
     this.root.hidden = true;
     this.setSeat('foot');
 
+    // A thumb on the stick or on a button must not leave the other fingers' taps dead.
+    ownTouches(surface);
+    ownTouches(this.root);
     surface.addEventListener('pointerdown', (e) => this.down(e));
     surface.addEventListener('pointermove', (e) => this.move(e));
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) surface.addEventListener(type, (e) => this.up(e));

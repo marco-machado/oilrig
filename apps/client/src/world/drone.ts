@@ -576,7 +576,7 @@ export class DroneSeat {
         controls.yaw = 0;
       }
       controls.pitch = D.boardingPitch;
-      g.ui.addChat({ system: next === 0 ? 'You take the pilot’s seat. Space to lift off.' : `You take the ${SEAT_NAMES[next]} seat.` });
+      g.ui.addChat({ system: next === 0 ? `You take the pilot’s seat. ${g.touch ? 'Hold the up arrow' : 'Space'} to lift off.` : `You take the ${SEAT_NAMES[next]} seat.` });
     } else {
       // Stood up (climbed out, or the server let us go): look the way we were looking.
       if (this.mine !== null && (this.mine > 0 || this.autopilot) && pose) controls.yaw += pose.yaw;

@@ -220,6 +220,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
     // display (on a narrow screen, or looking up from it) gets a readout instead.
     const seatIndex = player.seated ? seat.mine : null;
     const aboard = seatIndex !== null;
+    g.touch?.setSeat(seatIndex === null ? 'foot' : seatIndex === 0 ? 'pilot' : 'passenger');
     const summary = aboard && !chase.on && Math.abs(seat.viewPitch()) < 0.45
       && Math.cos(seat.viewYaw(dpose) - dpose.yaw) > 0.8
       && !drone.manta.displayFits(camera);

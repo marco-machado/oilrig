@@ -22,6 +22,7 @@ import {
 } from '@oilrig/shared';
 import type { NetClient } from '../net/client.ts';
 import type { Player } from '../player/player.ts';
+import type { TouchControls } from '../player/touch.ts';
 import type { UI } from '../ui/ui.ts';
 import { DronePoses, type DroneSeat } from '../world/drone.ts';
 import { ChaseCamera } from './chaseCamera.ts';
@@ -45,6 +46,8 @@ export class Game {
   ui!: UI;
   player!: Player;
   net!: NetClient;
+  /** The on-screen controls, on a touch screen. */
+  touch: TouchControls | null = null;
 
   // ---------- shared world state (server-driven when online) ----------
   clock: ClockConfig = makeClock({ realTime: false, dayLengthMinutes: 120 });

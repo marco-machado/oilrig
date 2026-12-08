@@ -63,6 +63,8 @@ In the cabin, the display on the pilot's side shows the live flight instruments;
 
 Gamepads work too: left stick moves, right stick looks, A jumps (climbs in the drone, B descends, or use the triggers), X interacts, LB runs, Y flies the drone home, RB (held) looks around from the pilot's seat, and a click of the right stick switches the view.
 
+On a phone or tablet the controls are on the screen: a stick appears under your thumb on the lower left (drag it well past its ring to run), dragging anywhere else looks around, and buttons jump, use what you are looking at, switch to the view from behind and back, open the chat and open the menu. In the pilot's seat the jump button climbs, and three more buttons appear: one descends, one flies home, and the eye looks around without turning the drone (put a finger on it and drag; the view swings back when you let go). The interaction prompt can be tapped too. A first visit on a phone starts on the Low preset with automatic resolution on; Settings changes both. `?touch` shows these controls on a desktop, for testing with a mouse. Phones need WebGPU like everything else: iOS or iPadOS 26 or later (any browser), or a current Chrome on Android 12 or later (Android 16 or later with a PowerVR graphics chip; Samsung's Xclipse chips and Firefox for Android are not supported by their browsers yet).
+
 ### Time and weather
 
 Esc → **Time & weather**: drag the time of day, pick the speed of the day (paused, real time, a 2-hour day, a 24-minute day, a 6-minute day), and pick the weather (or **Forecast** for the seeded weather model). Online, changes apply to everyone and show up in the chat; a change of weather eases in over about 25 seconds. Offline they are only for you. Under broken cloud the sun still shines between the clouds; as the sky closes (overcast, rain, storm) its direct light and its shadows fade out, and under rain or a storm the grey deck of cloud is the only light there is by day.
@@ -339,6 +341,12 @@ pnpm test:refused
 ```
 
 A browser with no `navigator.gpu`, one that gives no adapter, one that gives no device and one with no WebGL2 either are each shown the message and reported to the server with the right cause, once however often the page is reloaded.
+
+```bash
+pnpm test:touch
+```
+
+The game played by touch at the size of a phone held sideways: the stick walks and runs while a second finger looks, the buttons jump, change the view and open the chat and the menu, a tap on the prompt boards the drone, and in the pilot's seat the arrows climb and descend, a drag steers, a drag from the eye looks around without turning it and the house flies it home. More checks measure that the pilot's buttons, the instruments and the chat keep clear of each other with the phone upright, and at the sizes a phone's browser leaves when held sideways with its bars showing.
 
 ```bash
 pnpm test:auth

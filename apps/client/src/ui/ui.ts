@@ -3,7 +3,7 @@ import { whenLoaded } from '../loading.ts';
 import { buildAccount } from './account.ts';
 import { COORDS } from './coords.ts';
 import type { PerfReport } from '../perf.ts';
-import { QUALITY, type QualityName } from '../render/quality.ts';
+import { QUALITY, type QualityName, isPhone } from '../render/quality.ts';
 import {
   type IconName,
   badge,
@@ -19,6 +19,8 @@ import {
   input,
   kbd,
   keys,
+  onTap,
+  ownTouches,
   pill,
   reveal,
   row,
@@ -61,8 +63,9 @@ export interface Settings {
 
 const SETTINGS_KEY = 'oilrig.settings';
 
+/** Saved settings over the defaults; a phone starts with automatic resolution on. */
 export function loadSettings(defaultQuality: QualityName): Settings {
-  const base: Settings = { quality: defaultQuality, fov: 72, sensitivity: 1, invertY: false, volume: 0.8, autoResolution: false };
+  const base: Settings = { quality: defaultQuality, fov: 72, sensitivity: 1, invertY: false, volume: 0.8, autoResolution: isPhone() };
   try {
     const raw = readStored(SETTINGS_KEY);
     if (raw) return { ...base, ...JSON.parse(raw) };
@@ -142,6 +145,9 @@ function healthOf(r: PerfReport): ['good' | 'warn' | 'bad', string] {
   return ['bad', 'Struggling'];
 }
 
+/** A row of the Controls sheet that says in words what a key row shows as keycaps. */
+const touchRow = (label: string, how: string) => el('div', { class: 'oh-row oh-row--keys' }, el('span', { class: 'oh-row__title' }, label), el('span', { class: 'oh-caption' }, how));
+
 /**
  * The DOM overlay: sign in, the HUD, chat, who's aboard, and the menu
  * (Esc frees the cursor) with its section sheets and the log out dialog. Built from the
@@ -177,6 +183,22 @@ export class UI {
   private readonly toast = el('div', { class: 'oh-toast oh-glass', role: 'status' });
   private toastTimer = 0;
   private promptText: string | null = null;
+  /** On a touch screen: what a tap on the prompt does (it then reads "Tap" for the key). */
+  private touchUse: (() => void) | null = null;
+  private readonly touchSection = section(
+    'Touch screen',
+    group(
+      touchRow('Move and fly', 'Stick under your left thumb'),
+      touchRow('Run', 'Drag the stick past its ring'),
+      touchRow('Look around', 'Drag anywhere else'),
+      touchRow('Jump', 'Arrow up'),
+      touchRow('Use the elevator and the drone', 'Use, or tap the prompt'),
+      touchRow('View from behind, and back', 'Camera'),
+      touchRow('Climb and descend in the drone', 'Hold an arrow'),
+      touchRow('Look around without turning the drone', 'Drag from the eye'),
+      touchRow('Fly home and land on the helipad', 'House'),
+    ),
+  );
   private readonly chat = el('div', { class: 'oh-chat oh-joined-only' });
   private chatBurst = 0;
   private readonly chatLog = el('div', { class: 'oh-chat__log', role: 'log', 'aria-live': 'polite' });
@@ -558,6 +580,12 @@ export class UI {
     this.aboard.hidden = true;
     this.perfHud.append(el('div', { class: 'oh-perf-top' }, el('div', { class: 'oh-fps' }, this.hudFps, el('span', { class: 'oh-fps__u' }, 'FPS')), this.hudHealth.el), this.hudGraph, this.hudCaption);
     this.perfHud.hidden = true;
+    onTap(this.prompt, () => this.touchUse?.());
+    ownTouches(this.prompt);
+    // No Esc on a touch screen: tapping back into the world closes the chat.
+    this.chatInput.addEventListener('blur', () => {
+      if (this.touchUse && this.chatOpen) this.closeChat();
+    });
     this.toast.hidden = true;
     this.hud.append(
       this.shutter,
@@ -573,9 +601,19 @@ export class UI {
     );
   }
 
-  /** Adds an overlay that something else keeps (the drone's flight overlay) on top of the HUD. */
+  /** Adds an overlay that something else keeps (the drone's flight overlay, the touch controls) on top of the HUD. */
   mount(overlay: HTMLElement) {
     this.hud.append(overlay);
+  }
+
+  /**
+   * A touch screen: a tap on the prompt does `use` (the prompt reads "Tap" for the key), a tap
+   * back into the world closes the chat, and the Controls sheet starts with the touch controls.
+   */
+  setTouch(use: () => void) {
+    this.touchUse = use;
+    this.sheets.controls.setEyebrow('Touch screen, gamepad and keyboard');
+    this.sheets.controls.body.prepend(this.touchSection);
   }
 
   /** Turns the compass to where the camera looks (degrees clockwise from north). */
@@ -597,7 +635,7 @@ export class UI {
     }
     // "E · Open the door": the key becomes a keycap.
     const m = /^(\S+) · (.+)$/.exec(text);
-    this.prompt.replaceChildren(...(m ? [kbd(m[1]), m[2]] : [text]));
+    this.prompt.replaceChildren(...(m ? [kbd(this.touchUse ? 'Tap' : m[1]), m[2]] : [text]));
     this.prompt.classList.toggle('is-plain', !m);
     this.prompt.hidden = false;
   }
@@ -1046,7 +1084,7 @@ export class UI {
 
   private buildControls() {
     const s = this.sheets.controls;
-    s.setEyebrow('Keyboard, mouse and gamepad');
+    s.setEyebrow('Keyboard, mouse, gamepad and touch screen');
     const keyRow = (combo: string, label: string) => el('div', { class: 'oh-row oh-row--keys' }, el('span', { class: 'oh-row__title' }, label), keys(combo));
     s.body.append(
       section(
@@ -1091,6 +1129,7 @@ export class UI {
           keyRow('Right\u00a0stick\u00a0click', 'Switch the view'),
         ),
       ),
+      this.touchSection,
       el('p', { class: 'oh-note' }, icon('info'), el('span', {}, 'The sliding doors open by themselves as you walk up to them. Over open water the drone stays 10 m above the sea.')),
     );
   }

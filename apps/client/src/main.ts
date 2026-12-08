@@ -3,8 +3,10 @@ import { U } from './state.ts';
 import { UI } from './ui/ui.ts';
 import { showFatal } from './ui/fatal.ts';
 import { Player } from './player/player.ts';
+import { TouchControls, wantsTouchControls } from './player/touch.ts';
 import { reportRefused } from './refused.ts';
 import { createPipeline } from './render/pipeline.ts';
+import { isPhone } from './render/quality.ts';
 import { hideLoading, setLoading } from './loading.ts';
 import { createFrame } from './game/frame.ts';
 import { Game } from './game/game.ts';
@@ -23,7 +25,11 @@ async function boot() {
   const app = document.getElementById('app')!;
   if (!('gpu' in navigator)) {
     hideLoading();
-    showFatal(app, 'Oilrig needs WebGPU.', 'This browser does not offer it. Use a current Chrome or Edge, or Safari 26+.');
+    // A phone or tablet gets WebGPU with its system, not by changing browser.
+    const needs = isPhone()
+      ? 'On iPhone and iPad that takes iOS or iPadOS 26 or later, in any browser; on Android, a current Chrome on Android 12 or later.'
+      : 'Use a current Chrome or Edge, or Safari 26+.';
+    showFatal(app, 'Oilrig needs WebGPU.', `This browser does not offer it. ${needs}`);
     reportRefused('no-api');
     return;
   }
@@ -48,10 +54,32 @@ async function boot() {
   }));
   g.net = createNet(g);
 
+  const openChat = () => {
+    ui.openChat();
+    ui.setCursorFree(false);
+    controls.unlock();
+  };
+  // A touch screen: the on-screen stick and buttons, and no pointer lock (see Controls.touch).
+  if (wantsTouchControls()) {
+    const touch = (g.touch = new TouchControls(controls, renderer.domElement, { onMenu: () => controls.unlock(), onChat: openChat }));
+    controls.touch = true;
+    document.documentElement.classList.add('is-touch');
+    ui.mount(touch.root);
+    ui.setTouch(() => controls.press('interact'));
+  }
+
   // Esc frees the cursor without pausing anything: the toolbar and panels become usable.
-  controls.onPointerLockChange = (locked) => ui.setCursorFree(!locked && g.joined && !ui.chatOpen);
+  controls.onPointerLockChange = (locked) => {
+    ui.setCursorFree(!locked && g.joined && !ui.chatOpen);
+    g.touch?.setActive(locked && g.joined);
+  };
   renderer.domElement.addEventListener('click', () => {
-    if (g.joined && !ui.overlayVisible) controls.lock();
+    if (!g.joined || ui.overlayVisible) return;
+    // A thumb lifting from the stick under the menu or the chat is not a tap on the world.
+    if (g.touch?.endedPlay) return;
+    // No Esc on a touch screen: a tap back into the world closes the chat (which resumes).
+    if (g.touch && ui.chatOpen) ui.closeChat();
+    else controls.lock();
   });
   document.addEventListener('keydown', (e) => {
     if (!g.joined || ui.overlayVisible) return;
@@ -59,9 +87,7 @@ async function boot() {
     if (ui.cursorFree && e.target instanceof HTMLButtonElement && e.code === 'Enter') return;
     if (e.code === 'KeyT' || e.code === 'Enter') {
       e.preventDefault();
-      ui.openChat();
-      ui.setCursorFree(false);
-      controls.unlock();
+      openChat();
     }
     if (e.code === 'Tab') {
       e.preventDefault();

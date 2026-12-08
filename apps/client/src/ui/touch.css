@@ -1,0 +1,252 @@
+/* On-screen controls of a touch screen (player/touch.ts), and what the HUD changes for them. */
+
+.oh-touch {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.oh-touch__ring {
+  position: absolute;
+  width: calc(var(--r) * 2);
+  height: calc(var(--r) * 2);
+  margin: calc(var(--r) * -1) 0 0 calc(var(--r) * -1);
+  border-radius: 50%;
+  border: 1.5px solid rgba(232, 239, 242, 0.34);
+  background: rgba(10, 24, 34, 0.22);
+}
+
+.oh-touch__ring.is-running {
+  border-color: var(--oh-rig);
+}
+
+.oh-touch__knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  border-radius: 50%;
+  background: rgba(232, 239, 242, 0.5);
+}
+
+.oh-touch__top,
+.oh-touch__row {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.oh-touch__top {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
+/* The buttons under the right thumb: the pilot's own row above the ones every seat has. */
+.oh-touch__pad {
+  position: absolute;
+  right: 20px;
+  bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+/*
+ * Aboard the drone its instruments keep the bottom of the screen and the buttons sit above
+ * them: at one height for the whole flight (--lift, the height of the instruments from behind
+ * the drone), so they do not move under the thumb as the readout comes and goes with the view.
+ */
+.oh-touch {
+  --lift: 150px;
+}
+
+.oh-touch.is-aboard .oh-touch__pad {
+  bottom: max(var(--lift), calc(var(--flight-height, 0px) + 32px));
+}
+
+@media (max-width: 760px), (max-height: 540px) {
+  .oh-touch {
+    --lift: 126px;
+  }
+}
+
+@media (max-width: 600px) {
+  .oh-touch {
+    --lift: 164px;
+  }
+}
+
+/*
+ * A phone held sideways in a browser that keeps its bars leaves some 300 px of height: no room
+ * for the pilot's row above the others and under the view, chat and menu buttons. There the two
+ * rows stand side by side, fly home farthest from the thumb, a little closer to the instruments.
+ */
+@media (max-height: 360px) {
+  .oh-touch {
+    --lift: 120px;
+  }
+
+  .oh-touch__pad {
+    flex-direction: row;
+  }
+}
+
+/* No backdrop blur here: it is a full extra pass on a phone's GPU. */
+.oh-touch__btn {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border: 1.5px solid rgba(232, 239, 242, 0.3);
+  border-radius: 50%;
+  background: rgba(10, 24, 34, 0.42);
+  color: var(--oh-ink);
+  font: 600 13px/1 var(--font-ui);
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.oh-touch__btn.is-down,
+.oh-touch__btn:active {
+  background: rgba(232, 239, 242, 0.3);
+}
+
+.oh-touch__btn .oh-i {
+  width: 24px;
+  height: 24px;
+}
+
+.oh-touch__btn--jump {
+  width: 72px;
+  height: 72px;
+}
+
+.oh-touch__top .oh-touch__btn {
+  width: 44px;
+  height: 44px;
+}
+
+/* The game itself: no scrolling, zooming, selecting or callouts under the fingers. */
+.is-touch,
+.is-touch body {
+  overscroll-behavior: none;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.is-touch input,
+.is-touch textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.is-touch #app canvas {
+  touch-action: none;
+}
+
+/* Scrolling stays possible inside the menu's sheets and the start screen. */
+.is-touch .oh-menu,
+.is-touch .oh-join {
+  touch-action: pan-y;
+}
+
+/* The HUD keeps clear of the notch, the rounded corners and the home indicator. */
+.is-touch .oh-hud {
+  top: env(safe-area-inset-top);
+  right: env(safe-area-inset-right);
+  bottom: env(safe-area-inset-bottom);
+  left: env(safe-area-inset-left);
+}
+
+/* Keyboard hints mean nothing here. */
+.is-touch .oh-keys,
+.is-touch .oh-chatbox__hint,
+.is-touch .oh-rail__hint,
+.is-touch .oh-nav__meta .oh-kbd {
+  display: none;
+}
+
+/*
+ * The chat moves up, clear of the stick and of the on-screen keyboard (aboard the drone too).
+ * It ends short of the compass's heading, which hangs under the middle of the screen beside it,
+ * and above the drone's instruments: on a short screen its oldest lines give way to the newest.
+ */
+.is-touch .oh-chat,
+.is-touch .oh-chat:has(~ .oh-flight:not([hidden])) {
+  --chat-top: 60px;
+  top: var(--chat-top);
+  bottom: auto;
+  width: min(440px, calc(50% - 56px));
+  max-height: calc(100% - var(--chat-top) - var(--flight-height, 0px) - 22px);
+  flex-direction: column-reverse;
+}
+
+/* On a narrow screen the compass is on a row of its own, and the chat starts under it (aboard the drone too). */
+@media (max-width: 760px) {
+  .is-touch .oh-chat,
+  .is-touch .oh-chat:has(~ .oh-flight:not([hidden])) {
+    --chat-top: 136px;
+    width: min(440px, calc(100vw - 32px));
+  }
+}
+
+/* The prompt is a button: a tap uses what it names. */
+.is-touch .oh-prompt {
+  pointer-events: auto;
+  height: 40px;
+}
+
+/* The buttons say what the keys would: of the hints, only who is aboard stays. */
+.is-touch .oh-flight__hint > span:not(.oh-flight__seat) {
+  display: none;
+}
+
+.is-touch .oh-flight__hint {
+  min-height: 0;
+  padding: 3px 10px;
+}
+
+/* Room for the view, chat and menu buttons in the corner. */
+.is-touch .oh-presence {
+  right: 180px;
+}
+
+/*
+ * A phone has no room for the wind and the sea beside the compass, nor for who is aboard
+ * between it and the buttons: inside the notch's insets the screen is narrower than its width
+ * says (the menu says who is aboard too).
+ */
+@media (max-width: 960px) {
+  .is-touch .oh-status__seg:nth-child(n + 3),
+  .is-touch .oh-presence {
+    display: none;
+  }
+}
+
+/* A start screen taller than the screen (a phone held sideways) starts at the top and scrolls. */
+@media (max-height: 560px) {
+  .is-touch .oh-join {
+    overflow-y: auto;
+  }
+
+  .is-touch .oh-join__scrim {
+    position: fixed;
+  }
+
+  .is-touch .oh-join__col {
+    top: 0;
+    padding: 20px 0;
+    transform: none;
+  }
+}

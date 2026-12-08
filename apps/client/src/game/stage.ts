@@ -15,7 +15,7 @@ import { Controls } from '../player/controls.ts';
 import { reportNoWebGPU } from '../refused.ts';
 import { DynamicResolution } from '../render/dynamicResolution.ts';
 import { lampLightAt } from '../render/localLight.ts';
-import { QUALITY, loadQualityName } from '../render/quality.ts';
+import { QUALITY, isPhone, loadQualityName } from '../render/quality.ts';
 import { StableClusteredLighting } from '../render/stableClusteredLighting.ts';
 import { loadSettings } from '../ui/ui.ts';
 import { Doors } from '../world/doors.ts';
@@ -67,7 +67,11 @@ export async function buildStage(app: HTMLElement) {
   const [avatars] = await Promise.all([Avatars.create(sw.stairs), init]);
   if (!(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend) {
     hideLoading();
-    showFatal(app, 'WebGPU could not be initialised on this device.', 'The browser has WebGPU but could not start it on this graphics card. Updating the browser or the graphics driver may help.', true);
+    // A phone has no graphics driver to update: what can change there is its system.
+    const help = isPhone()
+      ? 'The browser has WebGPU but could not start it on this device. Updating its system and browser may help; some phones’ graphics chips are not supported yet.'
+      : 'The browser has WebGPU but could not start it on this graphics card. Updating the browser or the graphics driver may help.';
+    showFatal(app, 'WebGPU could not be initialised on this device.', help, true);
     void reportNoWebGPU();
     return null;
   }

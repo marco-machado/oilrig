@@ -226,6 +226,8 @@ test('a touch screen plays the game: stick, look and buttons, on foot and in the
   const say = page.getByLabel('Chat message');
   await expect(say).toBeFocused();
   await expect(controls).toBeHidden();
+  // Open, it ends short of the compass's heading beside it.
+  expect(await page.evaluate(() => document.querySelector('.oh-compass-deg')!.getBoundingClientRect().left - document.querySelector('.oh-chat')!.getBoundingClientRect().right)).toBeGreaterThan(4);
   await say.fill('Hello from a phone');
   await say.press('Enter');
   await expect(page.locator('.oh-chat__line').last()).toContainText('Hello from a phone');

@@ -162,12 +162,15 @@
   display: none;
 }
 
-/* The chat moves up, clear of the stick and of the on-screen keyboard (aboard the drone too). */
+/*
+ * The chat moves up, clear of the stick and of the on-screen keyboard (aboard the drone too).
+ * It ends short of the compass's heading, which hangs under the middle of the screen beside it.
+ */
 .is-touch .oh-chat,
 .is-touch .oh-chat:has(~ .oh-flight:not([hidden])) {
   top: 60px;
   bottom: auto;
-  width: min(440px, 58vw);
+  width: min(440px, calc(50% - 56px));
   flex-direction: column-reverse;
 }
 

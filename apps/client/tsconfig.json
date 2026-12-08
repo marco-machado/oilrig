@@ -3,7 +3,10 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
-    "types": ["vite/client"]
+    "types": ["vite/client"],
+    // Shared physics uses the same bindings in the Node compat and browser WASM packages.
+    "paths": { "@dimforge/rapier3d-compat": ["./node_modules/@dimforge/rapier3d/rapier.d.ts"] }
   },
-  "include": ["src", "../../packages/shared/src"]
+  // audio.test.ts and drone-view.test.ts run in Node with the unit tests, but what they import needs the settings above.
+  "include": ["src", "../../packages/shared/src", "../../tests/unit/audio.test.ts", "../../tests/unit/drone-view.test.ts"]
 }

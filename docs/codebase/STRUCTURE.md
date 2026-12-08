@@ -1,0 +1,62 @@
+# Codebase Structure
+
+Verified on 2026-12-06 at commit `81739b3`. 391 tracked files.
+
+## Core Sections (Required)
+
+### 1) Top-Level Map
+
+| Path | Purpose | Evidence |
+|------|---------|----------|
+| `packages/shared/` | `@oilrig/shared`: world layout as data, Rapier colliders, character motor, deterministic sims, zod protocol, snapshot interpolation. Imported as source by client, server and tests | `packages/shared/src/index.ts` |
+| `apps/server/` | `@oilrig/server`: the one Node process (HTTP, `/ws`, `/auth`, `/api/v1`, `/mcp`, static files, SQLite) | `apps/server/src/server.ts` |
+| `apps/client/` | `@oilrig/client`: Vite app (game, sign-up, map, object viewer, Design Studio) | `apps/client/vite.config.ts` |
+| `tests/unit/` | Vitest project `unit`: shared code and the world driven directly | `vitest.config.ts` |
+| `tests/server/` | Vitest project `server`: the real server over HTTP and WebSockets | `tests/server/helpers.ts` |
+| `tests/e2e/` | Playwright specs (render, auth, map, design-studio, perf, trace, screenshots) | `playwright.config.ts` |
+| `scripts/` | Node-run TypeScript tools: `dev`, `check`, `verify-auth`, `bench`, `smoke`, `bot`, `sfx`, `trace-report` | `package.json` scripts |
+| `docs/` | Performance notes, postmortems, cloud-session setup, Design Studio guide, place pictures, UI design reference | `docs/*.md` |
+| `assets/` | Sound masters (`assets/sfx`), encoded by `pnpm sfx --encode` into `apps/client/public/sfx` | `README.md`, `scripts/sfx.ts` |
+| `.github/workflows/check.yml` | CI: `pnpm check` on PRs and pushes to main | the file |
+| `.claude/` | Agent settings, the dev-server guard hook, launch configs, skills (ten `threejs-*` skills pinned in `skills-lock.json`, plus `verify-auth-races`) | `.claude/settings.json`, `skills-lock.json` |
+| `Dockerfile` | The container image | the file |
+| `CLAUDE.md`, `AGENTS.md`, `README.md` | Agent rules; Codex browser-test notes; features, API, deploy | the files |
+
+Not source (gitignored): `node_modules`, `dist`, `bench-results/` (1.1 GB), `output/` (106 MB), `test-results/`, `apps/server/data*`, `.idea/`. `.claude/worktrees/` (1.5 GB, three git worktrees) is excluded locally through `.git/info/exclude`, not `.gitignore`.
+
+### 2) Entry Points
+
+- Main runtime entry: `apps/server/src/main.ts` (reads env, calls `startServer`, handles SIGINT/SIGTERM).
+- Client entries (Vite `rolldownOptions.input`): `index.html` -> `src/main.ts` (game), `signup.html` -> `src/signup.ts`, `map.html` -> `src/map/`, `viewer.html` -> `src/viewer/`. `design-studio.html` -> `src/design-studio/` is built by the separate `vite.studio.config.ts`.
+- Secondary entry points: `scripts/dev.ts` (spawns the server under `node --watch-path` plus Vite), `scripts/check.ts`, `scripts/verify-auth.ts`, `scripts/bench.ts`, `scripts/smoke.ts`, `scripts/bot.ts`, `scripts/sfx.ts`, `scripts/trace-report.ts`.
+- How entry is selected: `package.json` scripts (`start`, `dev`, `build`, `studio`); the Docker `CMD` is `node apps/server/src/main.ts`.
+
+### 3) Module Boundaries
+
+| Boundary | What belongs here | What must not be here |
+|----------|-------------------|------------------------|
+| `packages/shared/src/layout` | Every structural element, place and zone as data (`getLayout()`); dimensions in `dims.ts` | Rendering or server code |
+| `packages/shared/src/physics` | Colliders from the layout (`buildStaticWorld`), `CharacterMotor`, stairs, triangles | A second character controller |
+| `packages/shared/src/sim` | Deterministic models evaluated on both sides: astronomy, clock, weather, drone, elevator, doors | State that differs per side |
+| `packages/shared/src/protocol` | zod schemas for socket messages (`PROTOCOL_VERSION = 6`) and accounts | Transport code |
+| `apps/server/src/server.ts` | Everything platform-specific: HTTP listener, WS upgrade, static files, world lifecycle | World logic (CLAUDE.md) |
+| `apps/server/src/world` | `World`, `WorldRuntime`, pose validation, budgets, the `WorldStore` interface | HTTP or socket knowledge |
+| `apps/server/src/agents` | Navmesh, agent bodies and tasks, perception, elevator rides | REST or MCP specifics |
+| `apps/server/src/api` | `ApiService` (shared behaviour), `rest.ts`, `mcp.ts`, keys, rate limits, event log | Behaviour implemented in only one of REST or MCP |
+| `apps/server/src/auth`, `db` | `/auth` routes, origin policy, password hashing; `Accounts`, `SqlWorldStore`, `Database` | An `await` between a re-read and its write |
+| `apps/client/src/game` | Wiring: `stage`, `game`, `session`, `messages`, `interact`, `precompile`, `frame` | Geometry or movement rules (those live in `shared`) |
+| `apps/client/src/world`, `env`, `render`, `net`, `player`, `ui` | Meshes from the layout, sky/ocean/weather/audio, post pipeline, socket and avatars, controls, DOM UI | |
+
+### 4) Naming and Organization Rules
+
+- File naming pattern: camelCase `.ts` in the client (`stableClusteredLighting.ts`, `avatarBody.ts`, `chaseCamera.ts`); lower-case single words in server and shared; two kebab-case exceptions (`apps/server/src/db/world-store.ts`, `tests/unit/chat-command.test.ts`). Tests are `<topic>.test.ts` (Vitest) and `<topic>.spec.ts` (Playwright).
+- Directory organization pattern: by domain within each package (`world`, `agents`, `api`, `auth`, `db`; `layout`, `physics`, `sim`, `protocol`, `net`), not by technical layer.
+- Import aliasing or path conventions: the only alias is the workspace package `@oilrig/shared` (and `@oilrig/shared/*` -> `src/*`). Everything else is relative with the `.ts` extension. Tests import server code relatively (`../../apps/server/src/...`). One tsconfig `paths` entry maps `@dimforge/rapier3d-compat` to the browser package's types for the client.
+
+### 5) Evidence
+
+- scan.py output ("DIRECTORY TREE", "MONOREPO SIGNALS"), `git ls-files`, `git worktree list`, `git check-ignore -v`, `du -sh`
+- `package.json`, `apps/client/vite.config.ts`, `apps/client/vite.studio.config.ts`, `.gitignore`
+- `packages/shared/src/index.ts`, `packages/shared/package.json`
+- `apps/server/src/main.ts`, `apps/server/src/server.ts`, `apps/server/src/world/runtime.ts`
+- `CLAUDE.md` (stated boundaries, cross-checked against the imports in the files above)

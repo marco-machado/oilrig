@@ -18,14 +18,13 @@ const SHOTS: Array<[string, string]> = [
   ['fog', `cam=aerial&${SUMMER}&hour=9&weather=fog`],
   ['interior', `cam=interior&${SUMMER}&hour=10&weather=fair`],
   ['helipad', `cam=helipad&${SUMMER}&hour=16&weather=fair`],
-  ['swim-platform', `cam=swim&${SUMMER}&hour=11&weather=clear&wind=5`],
+  ['waterline', `cam=waterline&${SUMMER}&hour=11&weather=clear&wind=5`],
   ['lower-walkway', `cam=walkway&${SUMMER}&hour=10&weather=fair`],
   ['living-room', `cam=living&${SUMMER}&hour=10&weather=fair`],
   ['doors', `cam=doors&${SUMMER}&hour=18.6&weather=clear`],
   ['elevator', `cam=elevator&${SUMMER}&hour=16&weather=fair`],
   ['elevator-from-landing', `cam=lift&${SUMMER}&hour=15&weather=fair`],
   ['firepit-lounge', `cam=lounge&${SUMMER}&hour=19.4&weather=clear`],
-  ['hammock-nets', `cam=hammocks&${SUMMER}&hour=10&weather=fair`],
   ['tender', `cam=tender&${SUMMER}&hour=10&weather=fair`],
   ['drone-landing', `cam=pad&${SUMMER}&hour=16&weather=fair&drone=descend&droneT=14`],
   ['drone-parked', `cam=drone3q&${SUMMER}&hour=17.5&weather=fair&drone=landed&droneT=60`],
@@ -38,7 +37,7 @@ for (const [name, query] of SHOTS) {
   test(`capture ${name}`, async ({ page }) => {
     mkdirSync(OUT, { recursive: true });
     await page.goto(`/?offline&q=high&${query}`);
-    await page.waitForFunction(() => (window as any).__oceanHome?.stats.frames > 30, undefined, { timeout: 60_000 });
+    await page.waitForFunction(() => (window as any).__oilrig?.stats.frames > 30, undefined, { timeout: 60_000 });
     await page.waitForTimeout(7000); // exposure adaptation, probe bake, temporal AA
     await page.addStyleTag({ content: '.hud{display:none!important}' });
     await page.waitForTimeout(300);
@@ -55,7 +54,7 @@ test('side-by-side with the reference', async ({ page }) => {
       <img src="data:image/png;base64,${ref}" style="width:1536px;height:1024px;object-fit:cover">
       <img src="data:image/png;base64,${ours}" style="width:1536px;height:1024px">
     </div>
-    <div style="display:flex;height:80px;align-items:center"><div style="width:1536px;text-align:center">Reference</div><div style="width:1536px;text-align:center">Ocean Home (High, 1536×1024, cam=ref)</div></div>
+    <div style="display:flex;height:80px;align-items:center"><div style="width:1536px;text-align:center">Reference</div><div style="width:1536px;text-align:center">Oilrig (High, 1536×1024, cam=ref)</div></div>
   </body>`);
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(OUT, 'compare-reference.png') });

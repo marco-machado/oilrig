@@ -1,6 +1,6 @@
-import { type Account, type ApiKeyInfo, DisplayName, MAX_KEYS_PER_USER, NET, Password } from '@ocean-home/shared';
+import { type Account, type ApiKeyInfo, DisplayName, MAX_KEYS_PER_USER, NET, Password } from '@oilrig/shared';
 import { AuthError, auth } from '../net/auth.ts';
-import { button, el, field, group, icon, iconButton, input, row, section, setButton, setText, type sheet } from './components/index.ts';
+import { type ConfirmDialog, button, el, field, group, icon, iconButton, input, row, section, setButton, setText, type sheet } from './components/index.ts';
 
 // The Account section of the menu: display name, password, and API keys for AI agents.
 
@@ -20,7 +20,7 @@ function status() {
 
 const errorText = (err: unknown) => (err instanceof AuthError ? err.message : 'Something went wrong.');
 
-export function buildAccount(s: ReturnType<typeof sheet>, onChanged: (a: Account) => void) {
+export function buildAccount(s: ReturnType<typeof sheet>, dialog: ConfirmDialog, onChanged: (a: Account) => void) {
   let account: Account | null = null;
   s.setEyebrow('Signed in');
 
@@ -98,7 +98,14 @@ export function buildAccount(s: ReturnType<typeof sheet>, onChanged: (a: Account
               k.name,
               `${k.prefix}… · ${when(k.lastUsed)}`,
               iconButton('trash', `Revoke ${k.name}`, async () => {
-                if (!confirm(`Revoke "${k.name}"? Agents using it lose access and its avatars leave.`)) return;
+                const revoke = await dialog.ask({
+                  icon: 'trash',
+                  title: `Revoke “${k.name}”?`,
+                  body: 'Agents using this key lose access, and their avatars leave the platform. This cannot be undone.',
+                  confirm: 'Revoke key',
+                  cancel: 'Keep it',
+                });
+                if (!revoke) return;
                 try {
                   await auth.revokeKey(k.id);
                   keyStatus.set(`Revoked "${k.name}".`);

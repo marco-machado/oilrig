@@ -1,53 +1,23 @@
-import {
-  CapsuleGeometry,
-  Color,
-  CylinderGeometry,
-  Group,
-  Mesh,
-  MeshStandardNodeMaterial,
-  SphereGeometry,
-} from 'three/webgpu';
+import { Group, type PerspectiveCamera, Vector3 } from 'three/webgpu';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { InterpolationBuffer, NET, type PlayerInfo, type PlayerPose, type Vec3 } from '@ocean-home/shared';
+import { InterpolationBuffer, NET, type PlayerInfo, type PlayerPose, type StairFlight, type Vec3 } from '@oilrig/shared';
+import { Gait } from '../player/gait.ts';
+import { type AvatarModel, createAvatarBody, loadAvatarModel } from './avatarBody.ts';
 
-interface Avatar {
+/** A body and the frame of its feet. */
+type Figure = ReturnType<typeof createAvatarBody>;
+
+interface Avatar extends Figure {
   info: PlayerInfo;
-  root: Group;
-  head: Mesh;
-  legs: [Group, Group];
-  knees: [Group, Group];
-  arms: [Group, Group];
-  elbows: [Group, Group];
   buffer: InterpolationBuffer;
-  phase: number;
+  gait: Gait;
   label: CSS2DObject;
+  projected: Vector3;
+  tagWidth: number;
   tag: HTMLElement;
   bubble: HTMLElement;
   bubbleUntil: number;
 }
-
-/**
- * A limb hung from its joint: the capsule's top cap is centred on the pivot and the next joint
- * sits at the bottom cap's centre, `length` below, so a bent joint stays closed.
- */
-function limb(geo: CapsuleGeometry, mat: MeshStandardNodeMaterial, child?: Group) {
-  const length = geo.parameters.height;
-  const pivot = new Group();
-  const m = new Mesh(geo, mat);
-  m.position.y = -length / 2;
-  m.castShadow = true;
-  pivot.add(m);
-  if (child) {
-    child.position.y = -length;
-    pivot.add(child);
-  }
-  return pivot;
-}
-
-// Proportions of a 1.80 m person (the player collider): hips 0.93, shoulders 1.47, eyes 1.65.
-const HIP_Y = 0.93;
-const HIP_X = 0.09;
-const SHOULDER_Y = 1.42;
 
 /** A speech bubble that has had its time plays its exit animation, then hides. */
 function expireBubble(a: Avatar, now: number) {
@@ -60,50 +30,72 @@ function expireBubble(a: Avatar, now: number) {
   }
 }
 
-/** Procedural figures for the other people on board, with name tags and chat bubbles. */
+export interface SeatedPose {
+  position: Vec3;
+  yaw: number;
+  pitch?: number;
+  roll?: number;
+}
+
+/**
+ * Sitting in the drone: thighs level, shins down to the cabin floor (as far below the cushion
+ * as DRONE.seats and DRONE.body.floor say), hands on the lap. The root is the feet frame; the caller puts it DRONE.seatedHips below the
+ * cushion in the body frame, so the hips rest on the seat whatever the cabin's bank.
+ */
+function sit(a: Figure, seat: SeatedPose) {
+  a.root.visible = true;
+  a.root.position.set(seat.position[0], seat.position[1], seat.position[2]);
+  a.root.rotation.set(seat.pitch ?? 0, seat.yaw, seat.roll ?? 0, 'YXZ');
+  a.pose(null, 0, 0);
+}
+
+/** Place the figure at the player's feet as the movement clips blend. */
+function stride(a: Figure, s: { p: Vec3; yaw: number; pitch: number }, gait: Gait, dt: number) {
+  a.root.visible = true;
+  a.root.position.set(s.p[0], s.p[1], s.p[2]);
+  a.root.rotation.set(0, s.yaw, 0, 'YXZ');
+  a.pose(gait, s.pitch, dt);
+}
+
+/** Animated figures for the other people on board, with name tags and chat bubbles. */
 export class Avatars {
   readonly group = new Group();
   private readonly avatars = new Map<string, Avatar>();
-  private readonly skin = new MeshStandardNodeMaterial({ color: new Color(0xd9b49a), roughness: 0.7 });
-  private readonly pants = new MeshStandardNodeMaterial({ color: new Color(0x2a2f36), roughness: 0.85 });
-  // Torso 0.30 wide and 0.25 deep, from the hips (0.84) to the shoulders (1.47).
-  private readonly torsoGeo = new CapsuleGeometry(0.125, 0.38, 6, 14).scale(1.2, 1, 1);
-  private readonly neckGeo = new CylinderGeometry(0.05, 0.055, 0.14, 12);
-  // Hip to knee 0.44, knee to sole 0.49: standing, the soles are at y = 0.
-  private readonly thighGeo = new CapsuleGeometry(0.07, 0.44, 4, 10);
-  private readonly shinGeo = new CapsuleGeometry(0.055, 0.435, 4, 10);
-  // Shoulder to elbow 0.31, elbow to fingertips 0.41: hanging, the hands end at 0.70.
-  private readonly upperArmGeo = new CapsuleGeometry(0.05, 0.31, 4, 10);
-  private readonly forearmGeo = new CapsuleGeometry(0.042, 0.368, 4, 10);
-  // 0.24 tall from the chin (1.54) to the crown (1.78).
-  private readonly headGeo = new SphereGeometry(0.12, 18, 14).scale(0.82, 1, 0.92);
+  private readonly crew: Avatar[] = [];
+  private crewLabel?: CSS2DObject;
+  /** This browser's own player, drawn only for the view from behind. */
+  private self: (Figure & { color: string }) | null = null;
+  private preparedBody?: Figure;
+  private readonly model: AvatarModel;
+  private readonly stairs: StairFlight[];
   selfId: string | null = null;
+
+  private constructor(model: AvatarModel, stairs: StairFlight[]) {
+    this.model = model;
+    this.stairs = stairs;
+  }
+
+  static async create(stairs: StairFlight[] = []) {
+    return new Avatars(await loadAvatarModel(), stairs);
+  }
+
+  /** The first visible player reuses the body compiled during loading. */
+  prepareBody() {
+    this.preparedBody ??= createAvatarBody(this.model, '#ffffff');
+    return this.preparedBody;
+  }
+
+  private body(color: string) {
+    const body = this.preparedBody ?? createAvatarBody(this.model, color);
+    this.preparedBody = undefined;
+    body.material.color.set(color);
+    return body;
+  }
 
   add(info: PlayerInfo) {
     if (info.id === this.selfId || this.avatars.has(info.id)) return;
-    const shirt = new MeshStandardNodeMaterial({ color: new Color(info.color), roughness: 0.75 });
-    const root = new Group();
-    const torso = new Mesh(this.torsoGeo, shirt);
-    torso.position.y = 1.155;
-    torso.castShadow = true;
-    const neck = new Mesh(this.neckGeo, this.skin);
-    neck.position.y = 1.515;
-    neck.castShadow = true;
-    const head = new Mesh(this.headGeo, this.skin);
-    head.position.y = 1.66;
-    head.castShadow = true;
-    const knees: [Group, Group] = [limb(this.shinGeo, this.pants), limb(this.shinGeo, this.pants)];
-    const legL = limb(this.thighGeo, this.pants, knees[0]);
-    const legR = limb(this.thighGeo, this.pants, knees[1]);
-    legL.position.set(-HIP_X, HIP_Y, 0);
-    legR.position.set(HIP_X, HIP_Y, 0);
-    const elbows: [Group, Group] = [limb(this.forearmGeo, shirt), limb(this.forearmGeo, shirt)];
-    const armL = limb(this.upperArmGeo, shirt, elbows[0]);
-    const armR = limb(this.upperArmGeo, shirt, elbows[1]);
-    // Shoulders 0.49 across the arms, inside the 0.60 collider.
-    armL.position.set(-0.195, SHOULDER_Y, 0);
-    armR.position.set(0.195, SHOULDER_Y, 0);
-    root.add(torso, neck, head, legL, legR, armL, armR);
+    const body = this.body(info.color);
+    const { root } = body;
 
     const tagEl = document.createElement('div');
     tagEl.className = 'tag';
@@ -133,15 +125,12 @@ export class Avatars {
     this.group.add(root);
     this.avatars.set(info.id, {
       info,
-      root,
-      head,
-      legs: [legL, legR],
-      knees,
-      arms: [armL, armR],
-      elbows,
+      ...body,
       buffer: new InterpolationBuffer(),
-      phase: 0,
+      gait: new Gait(this.stairs),
       label,
+      projected: new Vector3(),
+      tagWidth: 0,
       tag: tagEl,
       bubble,
       bubbleUntil: 0,
@@ -154,6 +143,7 @@ export class Avatars {
     if (!a) return;
     a.info = { ...a.info, name };
     a.tag.firstChild!.textContent = name;
+    a.tagWidth = 0;
   }
 
   remove(id: string) {
@@ -161,25 +151,30 @@ export class Avatars {
     if (!a) return;
     a.label.element.remove();
     this.group.remove(a.root);
+    a.dispose();
     this.avatars.delete(id);
   }
 
   clear() {
     for (const id of [...this.avatars.keys()]) this.remove(id);
+    if (this.crewLabel) this.crewLabel.visible = false;
   }
 
   snapshot(t: number, poses: PlayerPose[]) {
     for (const p of poses) {
       const a = this.avatars.get(p.id);
       if (!a) continue;
-      a.buffer.push({ t, p: p.p, yaw: p.yaw, pitch: p.pitch, speed: p.speed });
+      a.buffer.push({ t, p: p.p, yaw: p.yaw, pitch: p.pitch, speed: p.speed, grounded: p.grounded });
     }
+    for (const a of this.avatars.values()) a.buffer.hold(t);
   }
 
-  say(id: string, text: string) {
+  /** `privately`: a private line to this browser's player, which the bubble marks as such. */
+  say(id: string, text: string, privately = false) {
     const a = this.avatars.get(id);
     if (!a) return;
     a.bubble.textContent = text;
+    a.bubble.classList.toggle('is-private', privately);
     // Pop in again for each new message, even over one still showing.
     a.bubble.classList.remove('is-leaving');
     a.bubble.hidden = true;
@@ -189,44 +184,107 @@ export class Avatars {
   }
 
   /** `seated`: people in the drone, their feet (root) placed in its cabin, following its attitude. */
-  update(serverNow: number, dt: number, seated?: Map<string, { position: Vec3; yaw: number; pitch?: number; roll?: number }>) {
+  update(serverNow: number, dt: number, seated?: Map<string, SeatedPose>) {
     const renderT = serverNow - NET.interpolationDelayMs;
     const now = performance.now();
     for (const [id, a] of this.avatars) {
       const seat = seated?.get(id);
+      a.label.visible = true;
       if (seat) {
-        // Sitting: thighs level, shins down to the cabin floor (0.44 below the cushion), hands
-        // on the lap. The root is the feet frame; the caller puts it DRONE.seatedHips below the
-        // cushion in the body frame, so the hips rest on the seat whatever the cabin's bank.
-        a.root.visible = true;
-        a.root.position.set(seat.position[0], seat.position[1], seat.position[2]);
-        a.root.rotation.set(seat.pitch ?? 0, seat.yaw, seat.roll ?? 0, 'YXZ');
-        a.legs[0].position.x = -HIP_X;
-        a.legs[1].position.x = HIP_X;
-        a.legs[0].rotation.x = a.legs[1].rotation.x = 1.5;
-        a.knees[0].rotation.x = a.knees[1].rotation.x = -1.45;
-        a.arms[0].rotation.x = a.arms[1].rotation.x = 0.35;
-        a.elbows[0].rotation.x = a.elbows[1].rotation.x = 1.1;
-        expireBubble(a, now);
-        continue;
+        a.gait.reset();
+        sit(a, seat);
+      } else {
+        const s = a.buffer.sample(renderT);
+        if (!s) continue;
+        // A held snapshot can still report the last moving speed. Use displacement
+        // on screen for the stride, and the reported speed for walk/run selection.
+        const dx = s.p[0] - a.root.position.x;
+        const dz = s.p[2] - a.root.position.z;
+        const distance = Math.hypot(dx, dz);
+        const dy = s.p[1] - a.root.position.y;
+        const discontinuity = !a.root.visible || distance > 1 || Math.abs(dy) > 1;
+        if (discontinuity) a.gait.reset();
+        const moving = !discontinuity && distance > 0;
+        const vy = discontinuity || dt <= 0 ? 0 : dy / dt;
+        a.gait.move(dt, {
+          p: s.p, grounded: s.grounded ?? true, vy,
+          speed: moving ? s.speed : 0, angle: Math.atan2(-dx, -dz) - s.yaw,
+          travel: moving ? distance : 0,
+        });
+        stride(a, s, a.gait, dt);
       }
-      const s = a.buffer.sample(renderT);
-      if (!s) continue;
-      a.root.visible = true;
-      a.root.position.set(s.p[0], s.p[1], s.p[2]);
-      a.root.rotation.set(0, s.yaw, 0, 'YXZ');
-      a.head.rotation.x = s.pitch * 0.6;
-      a.phase += dt * Math.min(s.speed, 7) * 2.6;
-      const swing = Math.sin(a.phase) * Math.min(1, s.speed / 3) * 0.55;
-      a.legs[0].position.x = -HIP_X;
-      a.legs[1].position.x = HIP_X;
-      a.legs[0].rotation.x = swing;
-      a.legs[1].rotation.x = -swing;
-      a.knees[0].rotation.x = a.knees[1].rotation.x = 0;
-      a.arms[0].rotation.x = -swing * 0.8;
-      a.arms[1].rotation.x = swing * 0.8;
-      a.elbows[0].rotation.x = a.elbows[1].rotation.x = 0.1;
       expireBubble(a, now);
+    }
+  }
+
+  /** Collapse overlapping seat tags into one count. Speech stays attached to its speaker. */
+  arrangeCrewLabels(seated: Map<string, SeatedPose>, camera: PerspectiveCamera, aboard: boolean, chase: boolean) {
+    if (this.crewLabel) this.crewLabel.visible = false;
+    const crew = this.crew;
+    crew.length = 0;
+    for (const id of seated.keys()) {
+      const a = this.avatars.get(id);
+      if (!a) continue;
+      if (aboard && chase) a.label.visible = !a.bubble.hidden;
+      else crew.push(a);
+    }
+    if (crew.length < 2) return;
+    camera.updateMatrixWorld();
+    let overlap = false;
+    for (const a of crew) {
+      const p = a.label.getWorldPosition(a.projected).project(camera);
+      if (p.z > 1 || p.z < -1) continue;
+      // Cache the measured width once CSS2D has mounted the label.
+      if (!a.tagWidth && a.tag.isConnected && a.label.element.style.display !== 'none') a.tagWidth = a.tag.offsetWidth;
+      for (const b of crew) {
+        if (b === a) break;
+        const q = b.projected;
+        if (q.z > 1 || q.z < -1) continue;
+        const width = (a.tagWidth || 80) + (b.tagWidth || 80) + 12;
+        if (Math.abs(p.x - q.x) * innerWidth < width && Math.abs(p.y - q.y) * innerHeight < 56) overlap = true;
+      }
+    }
+    if (!overlap) return;
+    for (const a of crew) a.label.visible = !a.bubble.hidden;
+    if (aboard || crew.some(a => !a.bubble.hidden)) return;
+    if (!this.crewLabel) {
+      const tag = document.createElement('div');
+      tag.className = 'tag';
+      this.crewLabel = new CSS2DObject(tag);
+      this.crewLabel.center.set(0.5, 1);
+      this.group.add(this.crewLabel);
+    }
+    const label = this.crewLabel;
+    const text = `${crew.length} aboard`;
+    if (label.element.textContent !== text) label.element.textContent = text;
+    label.position.set(0, 0, 0);
+    for (const a of crew) label.position.add(a.root.position);
+    label.position.divideScalar(crew.length);
+    label.position.y += 3.2;
+    label.visible = true;
+  }
+
+  /**
+   * This browser's own player as the view from behind shows them: seated in the drone, or on
+   * foot where they stand. `null` hides the figure (the view from the eyes has no body).
+   */
+  showSelf(color: string, pose: { seat: SeatedPose } | { p: Vec3; yaw: number; pitch: number; gait: Gait } | null, dt = 0) {
+    if (!pose) {
+      if (this.self) this.self.root.visible = false;
+      return;
+    }
+    if (!this.self) {
+      this.self = { ...this.body(color), color };
+      this.group.add(this.self.root);
+    }
+    if (this.self.color !== color) {
+      this.self.color = color;
+      this.self.material.color.set(color);
+    }
+    if ('seat' in pose) sit(this.self, pose.seat);
+    else {
+      // Reset the pose on reveal so first-person turns never become queued pivots.
+      stride(this.self, pose, pose.gait, this.self.root.visible ? dt : 0);
     }
   }
 

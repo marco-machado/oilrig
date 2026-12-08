@@ -179,7 +179,7 @@ export class LayoutBuilder {
   /**
    * Invisible solid wedge whose top surface runs from `bottom` to `top`. Rapier's
    * character controller cannot autostep a capsule over steps much taller than
-   * ~0.1 m, so anything stepped (stairs, pool steps) walks on one of these.
+   * ~0.1 m, so anything stepped (stairs) walks on one of these.
    */
   ramp(kind: string, bottom: Vec3, top: Vec3, width: number, surface: Surface) {
     const dx = top[0] - bottom[0];

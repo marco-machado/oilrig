@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230a1822'/%3E%3Crect x='11' y='6.4' width='10' height='5' rx='.8' fill='%237fd8e333' stroke='%237fd8e3' stroke-width='1.3'/%3E%3Cpath d='M6 12h20' stroke='%23f2b40c' stroke-width='2.2' stroke-linecap='round'/%3E%3Cpath d='M9.5 12v12.5M22.5 12v12.5M9.5 15.8l13 5.2M22.5 15.8l-13 5.2' stroke='%23f2b40c' stroke-width='1.7' fill='none' stroke-linecap='round'/%3E%3Cpath d='M4.5 24c1.9 0 1.9-1.2 3.8-1.2s1.9 1.2 3.8 1.2 1.9-1.2 3.8-1.2 1.9 1.2 3.8 1.2 1.9-1.2 3.8-1.2 1.9 1.2 3.8 1.2' stroke='%233f9cc4' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
+    <title>Platform map · Oilrig</title>
+    <link rel="stylesheet" href="/src/ui/base.css" />
+    <link rel="stylesheet" href="/src/map/map.css" />
+  </head>
+  <body class="oh">
+    <main>
+      <header>
+        <a href="/" aria-label="Oilrig home">Oilrig</a>
+        <h1>Platform map</h1>
+      </header>
+      <nav id="levels" aria-label="Levels"></nav>
+      <aside>
+        <div class="eyebrow">Locations <span id="count"></span></div>
+        <nav id="places" aria-label="Places on this level"></nav>
+      </aside>
+      <section id="chart" aria-label="Platform model">
+        <canvas aria-hidden="true"></canvas>
+        <div id="markers"></div>
+      </section>
+      <div id="detail" aria-live="polite"></div>
+      <div id="tools">
+        <div id="compass" aria-hidden="true">
+          <svg viewBox="-40 -40 80 80">
+            <circle r="31" fill="none" stroke="currentColor" stroke-dasharray="1 5.087"/>
+            <path fill="currentColor" d="M0 -19L9 12 0 7 -9 12Z"/>
+            <path fill="#487584" d="M0 -19V7L9 12Z"/>
+          </svg>
+          <span>N</span>
+        </div>
+        <button id="view" type="button" class="oh-btn oh-btn--secondary oh-btn--sm" aria-pressed="false">Top view</button>
+      </div>
+      <div id="position"></div>
+    </main>
+    <script type="module" src="/src/map/map.ts"></script>
+  </body>
+</html>

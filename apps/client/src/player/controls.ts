@@ -1,4 +1,4 @@
-import type { MoveInput } from '@ocean-home/shared';
+import type { MoveInput } from '@oilrig/shared';
 
 const PITCH_LIMIT = Math.PI / 2 - 0.01;
 
@@ -7,7 +7,7 @@ export interface ControlSettings {
   invertY: boolean;
 }
 
-export type TouchAction = 'jump' | 'interact' | 'home';
+export type TouchAction = 'jump' | 'interact' | 'home' | 'view';
 
 /**
  * Keyboard, mouse (pointer lock), gamepad and touch input for first-person movement.
@@ -25,7 +25,11 @@ export class Controls {
   private jumpQueued = false;
   private interactQueued = false;
   private homeQueued = false;
-  private padPrev = { jump: false, interact: false, home: false };
+  private viewQueued = false;
+  /** Right mouse button (or RB) held: looking around without steering the drone. */
+  private lookHeld = false;
+  private padLook = false;
+  private padPrev = { jump: false, interact: false, home: false, view: false };
   private readonly element: HTMLElement;
   onPointerLockChange: ((locked: boolean) => void) | null = null;
   /** A touch screen: no pointer lock, input comes from the on-screen controls. */
@@ -33,6 +37,7 @@ export class Controls {
   private touchLocked = false;
   private readonly stick = { forward: 0, right: 0, run: false };
   private touchClimb = 0;
+  private touchLook = false;
 
   constructor(element: HTMLElement) {
     this.element = element;
@@ -41,20 +46,35 @@ export class Controls {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       this.keys.add(e.code);
       if (e.code === 'Space') {
-        this.jumpQueued = true;
+        if (!e.repeat) this.jumpQueued = true;
         e.preventDefault();
       }
       if (e.code === 'KeyE') this.interactQueued = true;
       if (e.code === 'KeyH') this.homeQueued = true;
+      if (e.code === 'KeyV' && !e.repeat) this.viewQueued = true;
     });
     document.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.lookHeld = false;
+    });
+    document.addEventListener('mousedown', (e) => {
+      if (e.button === 2 && this.locked) this.lookHeld = true;
+    });
+    document.addEventListener('mouseup', (e) => {
+      if (e.button === 2) this.lookHeld = false;
+    });
+    // The right button looks around; it never opens the browser's menu over the game.
+    element.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('mousemove', (e) => {
       if (this.touch || !this.locked) return;
       this.look(e.movementX * 0.0022, e.movementY * 0.0022);
     });
     document.addEventListener('pointerlockchange', () => {
-      if (!this.locked) this.keys.clear();
+      if (!this.locked) {
+        this.keys.clear();
+        this.lookHeld = false;
+      }
       this.onPointerLockChange?.(this.locked);
     });
   }
@@ -83,11 +103,17 @@ export class Controls {
     this.touchClimb = up;
   }
 
+  /** The on-screen look-around button of the drone, held like the right mouse button. */
+  setLook(held: boolean) {
+    this.touchLook = held;
+  }
+
   /** An on-screen button, as one press of its key. */
   press(action: TouchAction) {
     if (!this.enabled) return;
     if (action === 'jump') this.jumpQueued = true;
     else if (action === 'interact') this.interactQueued = true;
+    else if (action === 'view') this.viewQueued = true;
     else this.homeQueued = true;
   }
 
@@ -98,6 +124,7 @@ export class Controls {
       this.keys.clear();
       this.setStick(0, 0, false);
       this.touchClimb = 0;
+      this.touchLook = false;
     }
     this.onPointerLockChange?.(locked);
   }
@@ -126,13 +153,25 @@ export class Controls {
     else if (this.locked) document.exitPointerLock();
   }
 
+  /** V (a click of the right stick, the on-screen view button): whether the view was switched since the last call. */
+  takeView() {
+    const v = this.viewQueued;
+    this.viewQueued = false;
+    return v && this.enabled;
+  }
+
+  /** Whether the look-around button is held (right mouse button, RB, or the on-screen one). */
+  get looking() {
+    return this.enabled && (this.lookHeld || this.padLook || this.touchLook);
+  }
+
   private gamepad(): Gamepad | null {
     const pads = navigator.getGamepads?.() ?? [];
     for (const p of pads) if (p && p.connected) return p;
     return null;
   }
 
-  /** Flying the drone: stick in the view frame, Space climbs, Shift or C descends, H (or Y) flies home. */
+  /** Flying the drone: stick in the view frame, Space climbs, Shift or C descends, H (or Y) flies home, the right mouse button (or RB) looks around. */
   sampleFlight(dt: number) {
     const walk = this.sample(dt);
     const k = this.keys;
@@ -144,7 +183,7 @@ export class Controls {
       const pad = this.gamepad();
       if (pad) up += (pad.buttons[7]?.value ?? 0) - (pad.buttons[6]?.value ?? 0) + (pad.buttons[0]?.pressed ? 1 : 0) - (pad.buttons[1]?.pressed ? 1 : 0);
     }
-    return { forward: walk.forward, right: walk.right, up: Math.max(-1, Math.min(1, up)), interact: walk.interact, home: walk.home, yaw: this.yaw };
+    return { forward: walk.forward, right: walk.right, up: Math.max(-1, Math.min(1, up)), interact: walk.interact, home: walk.home, look: this.looking, yaw: this.yaw };
   }
 
   /** Samples the current input. Consumes queued jump/interact/home presses. */
@@ -181,12 +220,15 @@ export class Controls {
       const pj = !!pad.buttons[0]?.pressed;
       const pi = !!pad.buttons[2]?.pressed;
       const ph = !!pad.buttons[3]?.pressed;
+      const pv = !!pad.buttons[11]?.pressed;
       if (pj && !this.padPrev.jump) jump = true;
       if (pi && !this.padPrev.interact) interact = true;
       if (ph && !this.padPrev.home) home = true;
-      this.padPrev = { jump: pj, interact: pi, home: ph };
+      if (pv && !this.padPrev.view) this.viewQueued = true;
+      this.padPrev = { jump: pj, interact: pi, home: ph, view: pv };
+      this.padLook = !!pad.buttons[5]?.pressed;
       if (pad.buttons[10]?.pressed || pad.buttons[4]?.pressed) run = true;
-    }
+    } else this.padLook = false;
     return { forward, right, run, jump, interact, home, yaw: this.yaw };
   }
 }

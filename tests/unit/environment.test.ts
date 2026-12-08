@@ -9,7 +9,7 @@ import {
   celestialAt,
   gameTime,
   makeClock,
-} from '@ocean-home/shared';
+} from '@oilrig/shared';
 import { makeWorld, who } from './helpers.ts';
 
 // People can set the time of day, the speed of the day and the weather. These tests check
@@ -65,7 +65,14 @@ describe('weather control', () => {
     const world = await makeWorld();
     const inbox = (name: string) => {
       const got: ServerMessage[] = [];
-      const conn = { send: (m: ServerMessage) => got.push(m), sendRaw: (j: string) => got.push(JSON.parse(j)), close: () => undefined };
+      const conn = {
+        send: (m: ServerMessage) => got.push(m),
+        sendRaw(json: string) {
+          got.push(JSON.parse(json));
+          return true;
+        },
+        close: () => undefined,
+      };
       return { got, conn, player: world.join(conn, who(name)) };
     };
     const a = inbox('Host');

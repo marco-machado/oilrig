@@ -1,5 +1,5 @@
 {
-  "name": "ocean-home",
+  "name": "oilrig",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.11.2",
@@ -7,33 +7,41 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "pnpm --filter @ocean-home/client dev",
-    "build": "pnpm --filter @ocean-home/client build",
-    "preview": "pnpm --filter @ocean-home/client preview",
-    "deploy": "pnpm build && pnpm --filter @ocean-home/client exec wrangler deploy",
-    "cf-typegen": "pnpm --filter @ocean-home/client exec wrangler types -c ../server/wrangler.jsonc --strict-vars=false ../server/worker-configuration.d.ts",
+    "dev": "node scripts/dev.ts",
+    "studio": "pnpm --filter @oilrig/client exec vite --config vite.studio.config.ts --open /design-studio.html",
+    "studio:build": "pnpm --filter @oilrig/client exec vite build --config vite.studio.config.ts",
+    "build": "pnpm --filter @oilrig/client build",
+    "start": "node apps/server/src/main.ts",
+    "preview": "pnpm build && pnpm start",
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
-    "test:workers": "vitest run --project workers",
-    "typecheck": "pnpm cf-typegen && tsc -p tsconfig.json && tsc -p apps/client && tsc -p apps/server && tsc -p tests/unit && tsc -p tests/workers",
+    "test:server": "vitest run --project server",
+    "typecheck": "tsc -p tsconfig.json && tsc -p apps/client && tsc -p apps/server && tsc -p tests/unit && tsc -p tests/server",
+    "check": "node scripts/check.ts && pnpm typecheck && pnpm test && pnpm verify:auth",
+    "verify:auth": "node scripts/verify-auth.ts",
     "test:render": "playwright test tests/e2e/render.spec.ts",
     "test:auth": "playwright test tests/e2e/auth.spec.ts",
+    "test:refused": "playwright test tests/e2e/refused.spec.ts",
     "perf": "PERF=1 playwright test tests/e2e/perf.spec.ts",
     "trace": "TRACE=1 playwright test tests/e2e/trace.spec.ts",
     "trace:report": "node scripts/trace-report.ts",
+    "bench": "node scripts/bench.ts",
     "screenshots": "SHOTS=1 playwright test tests/e2e/screenshots.spec.ts",
     "bot": "node scripts/bot.ts",
-    "sfx": "node scripts/sfx.ts"
+    "smoke": "node scripts/smoke.ts",
+    "sfx": "node scripts/sfx.ts",
+    "ui-page": "node scripts/ui-page.ts"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.8.5",
     "@dimforge/rapier3d-compat": "0.21.0",
     "@modelcontextprotocol/client": "2.4.0",
-    "@ocean-home/shared": "workspace:*",
+    "@oilrig/shared": "workspace:*",
     "@playwright/test": "1.65.1",
     "@types/node": "^26.6.6",
+    "@types/ws": "^8.18.2",
     "typescript": "7.0.2",
     "vite": "8.3.8",
-    "vitest": "5.1.1"
+    "vitest": "5.1.1",
+    "ws": "^8.23.0"
   }
 }

@@ -11,6 +11,7 @@ import {
   PMREMGenerator,
   PerspectiveCamera,
   Scene,
+  type SkinnedMesh,
   Sphere,
   Vector3,
   WebGPURenderer,
@@ -19,7 +20,7 @@ import { abs, color, float, fog, fract, fwidth, max, min, mix, positionWorld, ra
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
-import '../ui/style.css';
+import '../ui/components.css';
 import './viewer.css';
 import { U } from '../state.ts';
 import { createMaterials } from '../world/materials/index.ts';
@@ -71,8 +72,12 @@ function measure(root: Object3D) {
     const mesh = o as Mesh;
     if (mesh.isMesh) {
       const g = mesh.geometry;
-      if (!g.boundingBox) g.computeBoundingBox();
-      box.union(tmp.copy(g.boundingBox!).applyMatrix4(mesh.matrixWorld));
+      // The avatar's geometry bounds describe its T-pose. Measure the displayed pose.
+      const skinned = mesh as SkinnedMesh;
+      if (skinned.isSkinnedMesh) skinned.computeBoundingBox();
+      else if (!g.boundingBox) g.computeBoundingBox();
+      const bounds = skinned.isSkinnedMesh ? skinned.boundingBox : g.boundingBox;
+      box.union(tmp.copy(bounds!).applyMatrix4(mesh.matrixWorld));
       const count = (mesh as InstancedMesh).isInstancedMesh ? (mesh as InstancedMesh).count : 1;
       triangles += ((g.index ? g.index.count : g.getAttribute('position').count) / 3) * count;
       meshes++;
@@ -318,7 +323,8 @@ async function boot() {
     let next = cache.get(e.id);
     const fresh = !next;
     if (!next) {
-      next = e.build(materials);
+      next = await e.build(materials);
+      if (my !== token) return;
       next.update?.(0, time);
       cache.set(e.id, next);
     }

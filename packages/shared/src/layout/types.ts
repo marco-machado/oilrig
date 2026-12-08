@@ -16,7 +16,6 @@ export type MaterialId =
   | 'glassThin'
   | 'helideck'
   | 'rubber'
-  | 'poolTile'
   | 'corten'
   | 'soil'
   | 'lamp'
@@ -25,7 +24,7 @@ export type MaterialId =
   | 'stone';
 
 /** Footstep / interaction class of a walkable surface. */
-export type Surface = 'metal' | 'grating' | 'wood' | 'stone' | 'tile' | 'hollow' | 'soft';
+export type Surface = 'metal' | 'grating' | 'wood' | 'stone' | 'hollow' | 'soft';
 
 interface ElementBase {
   id: string;
@@ -108,7 +107,7 @@ export interface DoorDef {
 
 export interface ZoneDef {
   id: string;
-  kind: 'indoor' | 'pool' | 'helipad';
+  kind: 'indoor' | 'helipad';
   min: Vec3;
   max: Vec3;
 }
@@ -119,8 +118,7 @@ export type LightKind =
   | 'bulkhead'
   | 'flood'
   | 'helipadEdge'
-  | 'obstruction'
-  | 'poolLight';
+  | 'obstruction';
 
 export interface LightDef {
   id: string;
@@ -157,7 +155,7 @@ export interface PropDef {
   rotationY?: number;
 }
 
-export type FurnitureKind = 'outdoor-sofa' | 'firepit' | 'sun-lounger' | 'hammock-net';
+export type FurnitureKind = 'outdoor-sofa' | 'firepit';
 
 /**
  * A piece of furniture. `position` is the centre of the footprint at floor level; `size` is

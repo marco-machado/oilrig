@@ -1,4 +1,4 @@
-import { DIMS, type DronePhase, type DroneState, type Vec3, type WeatherState, droneFarPoint, droneHoverPoint, yawFacing } from '@ocean-home/shared';
+import { DIMS, type DronePhase, type DroneState, type Vec3, type WeatherState, droneFarPoint, droneHoverPoint, yawFacing } from '@oilrig/shared';
 import type { QualityName } from './render/quality.ts';
 
 const PRESET_WEATHER: Record<string, Partial<WeatherState>> = {
@@ -18,14 +18,13 @@ const CAMERAS: Record<string, { position: Vec3; target: Vec3 }> = {
   aerial: { position: [95, 70, 95], target: [5, 10, 0] },
   deck: { position: [4, 21.7, 12], target: [4, 21, -5] },
   helipad: { position: [55, 26, 22], target: [40, 20, 0] },
-  swim: { position: [-5, 2.85, 21.2], target: [-12, -6, 6] },
+  waterline: { position: [-5, 2.85, 21.2], target: [-12, -6, 6] },
   interior: { position: [3, 21.8, -1], target: [-12, 21.2, -8] },
   walkway: { position: [-24.5, 17.65, 8], target: [-24.5, 17.2, -8] },
   living: { position: [-5.2, 21.55, -11.3], target: [-9.4, 20.5, -7.6] },
   kitchen: { position: [0.5, 21.7, -4.2], target: [5.5, 20.6, -9.6] },
   bedroom: { position: [-16.6, 21.6, -4.6], target: [-12.6, 20.4, -10.8] },
   lounge: { position: [-3.6, 22.2, 16.5], target: [-9, 20.3, 11.6] },
-  hammocks: { position: [-9.5, 17.7, -15.2], target: [-16.5, 16.4, -18] },
   tender: { position: [-7.5, 6.5, 34], target: [-15.5, 0.6, 25] },
   pad: { position: [27.5, 23.5, 17], target: [42, 21, 0] },
   drone: { position: [31.5, 22.4, 10.5], target: [42, 21.6, 0] },

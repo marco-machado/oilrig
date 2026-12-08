@@ -1,7 +1,7 @@
-import { MAX_KEYS_PER_USER } from '@ocean-home/shared';
+import { MAX_KEYS_PER_USER } from '@oilrig/shared';
 import { AgentError } from '../agents/manager.ts';
 
-// API keys look like `ohk_<id>_<secret>` and belong to a user. Only a SHA-256 of the whole
+// API keys look like `ork_<id>_<secret>` and belong to a user. Only a SHA-256 of the whole
 // key is stored; the plaintext is shown once, when the key is created.
 
 export const DEFAULT_RATE_PER_MINUTE = 120;
@@ -43,21 +43,26 @@ export async function sha256Hex(text: string) {
 
 export const hashKey = sha256Hex;
 
-/** Creates a key for a user, up to MAX_KEYS_PER_USER active at a time. */
-export async function createApiKey(store: KeyStore, ownerId: string, name: string) {
+/** Creates a key for a user, up to MAX_KEYS_PER_USER active at a time. `allowed` is asked after
+ * the hashing, just before the key is added: null when it says no (the session behind the
+ * request ended meanwhile). */
+export async function createApiKey(store: KeyStore, ownerId: string, name: string, allowed: () => boolean = () => true) {
+  const id = hex(randomBytes(4));
+  const key = `ork_${id}_${base64url(randomBytes(24))}`;
+  const hash = await hashKey(key);
+  const ratePerMinute = DEFAULT_RATE_PER_MINUTE;
+  // Checked, counted and added without awaiting in between, so requests made at once cannot pass the limit.
+  if (!allowed()) return null;
   if (store.activeKeys(ownerId).length >= MAX_KEYS_PER_USER) {
     throw new AgentError('too-many-keys', `You already have ${MAX_KEYS_PER_USER} keys. Revoke one first.`, 409);
   }
-  const id = hex(randomBytes(4));
-  const key = `ohk_${id}_${base64url(randomBytes(24))}`;
-  const ratePerMinute = DEFAULT_RATE_PER_MINUTE;
-  store.addApiKey({ id, ownerId, name, hash: await hashKey(key), prefix: `ohk_${id}`, ratePerMinute });
-  return { id, key, name, prefix: `ohk_${id}`, ratePerMinute };
+  store.addApiKey({ id, ownerId, name, hash, prefix: `ork_${id}`, ratePerMinute });
+  return { id, key, name, prefix: `ork_${id}`, ratePerMinute };
 }
 
 /** Looks a bearer token up; revoked or unknown keys give null. */
 export async function verifyApiKey(store: KeyStore, token: string): Promise<ApiKeyRow | null> {
-  if (!/^ohk_[0-9a-f]{8}_[A-Za-z0-9_-]{32}$/.test(token)) return null;
+  if (!/^ork_[0-9a-f]{8}_[A-Za-z0-9_-]{32}$/.test(token)) return null;
   const row = store.apiKeyByHash(await hashKey(token));
   if (!row || row.revoked) return null;
   return row;

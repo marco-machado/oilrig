@@ -1,11 +1,14 @@
 import { NavMeshQuery, type NavMesh, type Obstacle, type TileCache, init as initRecast } from '@recast-navigation/core';
 import { generateTileCache } from '@recast-navigation/generators';
-import { PLAYER, type StaticWorld, type Vec3, droneBodyBoxes, staticTriangles } from '@ocean-home/shared';
+import { DIMS, PLAYER, type StaticWorld, type Vec3, droneSolids, staticTriangles } from '@oilrig/shared';
 
 // Navigation mesh for AI agents, generated from the same colliders the character
 // controller collides with. Doorways are left open (agents open doors as they reach
-// them), the parked drone is a dynamic obstacle, and the elevator is left out (agents take
-// the stairs).
+// them), and the parked drone is a dynamic obstacle. The elevator car has a floor at each
+// stop and its gates are left open, so a route can end in the car or start from it; no route
+// goes from one stop to the other, so routes between the decks take the stairs (a move_to with
+// elevator rides instead, as legs that end in the car and start from it). Where the car is
+// not, its closed gate is a collider: an agent sent there stops at the gate.
 
 const CS = 0.1;
 const CH = 0.05;
@@ -23,8 +26,6 @@ export interface PathResult {
   length: number;
 }
 
-export type RecastImpl = Parameters<typeof initRecast>[0];
-
 let recastReady: Promise<void> | null = null;
 
 export class NavigationMesh {
@@ -39,11 +40,16 @@ export class NavigationMesh {
     this.query = new NavMeshQuery(navMesh);
   }
 
-  /** `impl`: the Recast WASM module factory (Workers pass a precompiled one; default: the inline build). */
-  static async build(sw: StaticWorld, impl?: RecastImpl): Promise<NavigationMesh> {
-    recastReady ??= initRecast(impl);
+  static async build(sw: StaticWorld): Promise<NavigationMesh> {
+    recastReady ??= initRecast();
     await recastReady;
-    const soup = staticTriangles(sw, (info) => !info.doorId && info.kind !== 'drone' && info.kind !== 'elevator-car');
+    const soup = staticTriangles(sw, (info) => !info.doorId && info.kind !== 'drone' && info.kind !== 'elevator-car' && info.kind !== 'elevator-gate');
+    const { x0, x1, z0, z1, stops } = DIMS.ELEVATOR;
+    for (const y of stops) {
+      const i = soup.positions.length / 3;
+      soup.positions.push(x0, y, z0, x0, y, z1, x1, y, z1, x1, y, z0);
+      soup.indices.push(i, i + 1, i + 2, i, i + 2, i + 3); // facing up
+    }
     const result = generateTileCache(soup.positions, soup.indices, {
       bounds: [BOUNDS[0] as [number, number, number], BOUNDS[1] as [number, number, number]],
       cs: CS,
@@ -69,18 +75,23 @@ export class NavigationMesh {
     for (let i = 0; i < 64; i++) if (this.tileCache.update(this.navMesh).upToDate) break;
   }
 
-  /** Blocks (or frees) the area taken by the parked drone. */
+  /** Blocks (or frees) the area taken by the parked drone: its hull, and the fans beside it, which stand at chest height. */
   setDrone(stand: { position: Vec3; yaw: number } | null) {
     for (const o of this.drone) this.tileCache.removeObstacle(o);
     this.drone = [];
     if (stand !== null) {
-      // Only the cabin: the rotor ducts are overhead, and people walk under them.
-      for (const box of droneBodyBoxes(stand.position, stand.yaw).slice(0, 1)) {
-        const r = this.tileCache.addBoxObstacle(
-          { x: box.center[0], y: box.center[1] - box.half[1] - 0.2, z: box.center[2] },
-          { x: box.half[0] + 0.1, y: box.half[1] + 0.4, z: box.half[2] + 0.1 },
-          box.yaw,
-        );
+      // Each obstacle reaches from under the deck the drone stands on to over its roof, and a
+      // body's width beyond the part itself: the mesh is cut back from the platform's own
+      // walls when it is generated, but not from an obstacle, and between the hull and a fan
+      // it would otherwise leave a strip too narrow to stand in.
+      const base = stand.position[1] - 0.6;
+      const height = DIMS.DRONE.body.roof + 0.8;
+      const margin = PLAYER.radius + 0.05;
+      for (const solid of droneSolids(stand.position, stand.yaw)) {
+        const r =
+          solid.shape === 'box'
+            ? this.tileCache.addBoxObstacle({ x: solid.center[0], y: base + height / 2, z: solid.center[2] }, { x: solid.half[0] + margin, y: height / 2, z: solid.half[2] + margin }, solid.yaw)
+            : this.tileCache.addCylinderObstacle({ x: solid.center[0], y: base, z: solid.center[2] }, solid.radius + margin, height);
         if (r.success) this.drone.push(r.obstacle);
       }
     }

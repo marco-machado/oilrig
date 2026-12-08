@@ -1,16 +1,16 @@
 import { type Page, expect, test } from '@playwright/test';
 
-// Accounts end to end against the dev Worker: sign up, come aboard, leave, the same account
+// Accounts end to end against the dev server: sign up, come aboard, leave, the same account
 // in a second tab, sign out, sign back in. 5175 runs with sign-ups closed (the default).
 
-const CLOSED = 'http://localhost:5175';
+const CLOSED = process.env.PW_CLOSED_URL ?? 'http://localhost:5175';
 const stamp = Date.now().toString(36);
 const username = `e2e-${stamp}`;
 const displayName = `E2E ${stamp}`;
 const password = 'ocean breeze 2026';
 
-const loaded = (page: Page) => page.waitForFunction(() => (window as any).__oceanHome?.stats.frames > 5, undefined, { timeout: 60_000 });
-const joined = (page: Page) => page.evaluate(() => (window as any).__oceanHome.ui.joined as boolean);
+const loaded = (page: Page) => page.waitForFunction(() => (window as any).__oilrig?.stats.frames > 5, undefined, { timeout: 60_000 });
+const joined = (page: Page) => page.evaluate(() => (window as any).__oilrig.ui.joined as boolean);
 
 test('the sign-up page says sign-ups are closed when ALLOW_SIGNUPS is not "true"', async ({ page }) => {
   await page.goto(`${CLOSED}/signup`);

@@ -1,9 +1,8 @@
-/* On-screen controls of a touch screen (player/touch.ts). */
+/* On-screen controls of a touch screen (player/touch.ts), and what the HUD changes for them. */
 
 .oh-touch {
-  position: fixed;
+  position: absolute;
   inset: 0;
-  z-index: 9;
   pointer-events: none;
   -webkit-user-select: none;
   user-select: none;
@@ -36,21 +35,52 @@
 }
 
 .oh-touch__top,
-.oh-touch__pad {
-  position: absolute;
+.oh-touch__row {
   display: flex;
   align-items: flex-end;
   gap: 12px;
 }
 
 .oh-touch__top {
-  top: calc(12px + env(safe-area-inset-top));
-  right: calc(12px + env(safe-area-inset-right));
+  position: absolute;
+  top: 12px;
+  right: 12px;
 }
 
+/* The buttons under the right thumb: the pilot's own row above the ones every seat has. */
 .oh-touch__pad {
-  right: calc(20px + env(safe-area-inset-right));
-  bottom: calc(24px + env(safe-area-inset-bottom));
+  position: absolute;
+  right: 20px;
+  bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+/*
+ * Aboard the drone its instruments keep the bottom of the screen and the buttons sit above
+ * them: at one height for the whole flight (--lift, the height of the instruments from behind
+ * the drone), so they do not move under the thumb as the readout comes and goes with the view.
+ */
+.oh-touch {
+  --lift: 150px;
+}
+
+.oh-touch.is-aboard .oh-touch__pad {
+  bottom: max(var(--lift), calc(var(--flight-height, 0px) + 32px));
+}
+
+@media (max-width: 760px), (max-height: 540px) {
+  .oh-touch {
+    --lift: 126px;
+  }
+}
+
+@media (max-width: 600px) {
+  .oh-touch {
+    --lift: 164px;
+  }
 }
 
 /* No backdrop blur here: it is a full extra pass on a phone's GPU. */
@@ -85,8 +115,7 @@
   height: 72px;
 }
 
-.oh-touch__btn--menu,
-.oh-touch__btn--chat {
+.oh-touch__top .oh-touch__btn {
   width: 44px;
   height: 44px;
 }
@@ -117,6 +146,14 @@
   touch-action: pan-y;
 }
 
+/* The HUD keeps clear of the notch, the rounded corners and the home indicator. */
+.is-touch .oh-hud {
+  top: env(safe-area-inset-top);
+  right: env(safe-area-inset-right);
+  bottom: env(safe-area-inset-bottom);
+  left: env(safe-area-inset-left);
+}
+
 /* Keyboard hints mean nothing here. */
 .is-touch .oh-keys,
 .is-touch .oh-chatbox__hint,
@@ -125,13 +162,21 @@
   display: none;
 }
 
-/* The chat moves up, clear of the stick and of the on-screen keyboard. */
-.is-touch .oh-chat {
-  top: calc(60px + env(safe-area-inset-top));
+/* The chat moves up, clear of the stick and of the on-screen keyboard (aboard the drone too). */
+.is-touch .oh-chat,
+.is-touch .oh-chat:has(~ .oh-flight:not([hidden])) {
+  top: 60px;
   bottom: auto;
-  left: calc(16px + env(safe-area-inset-left));
   width: min(440px, 58vw);
   flex-direction: column-reverse;
+}
+
+/* On a narrow screen the compass is on a row of its own, and the chat starts under it. */
+@media (max-width: 760px) {
+  .is-touch .oh-chat {
+    top: 126px;
+    width: min(440px, calc(100vw - 32px));
+  }
 }
 
 /* The prompt is a button: a tap uses what it names. */
@@ -140,16 +185,48 @@
   height: 40px;
 }
 
-/* The buttons say what the keys would. */
-.is-touch .oh-flight__hint {
+/* The buttons say what the keys would: of the hints, only who is aboard stays. */
+.is-touch .oh-flight__hint > span:not(.oh-flight__seat) {
   display: none;
 }
 
-/* Room for the chat and menu buttons in the corner. */
-.is-touch .oh-presence {
-  right: calc(124px + env(safe-area-inset-right));
+.is-touch .oh-flight__hint {
+  min-height: 0;
+  padding: 3px 10px;
 }
 
-.is-touch .oh-status {
-  left: calc(16px + env(safe-area-inset-left));
+/* Room for the view, chat and menu buttons in the corner. */
+.is-touch .oh-presence {
+  right: 180px;
+}
+
+/* A phone held sideways has no room for the wind and the sea beside the compass... */
+@media (max-width: 960px) {
+  .is-touch .oh-status__seg:nth-child(n + 3) {
+    display: none;
+  }
+}
+
+/* ...and held upright, none for who is aboard beside the buttons (the menu says it too). */
+@media (max-width: 520px) {
+  .is-touch .oh-presence {
+    display: none;
+  }
+}
+
+/* A start screen taller than the screen (a phone held sideways) starts at the top and scrolls. */
+@media (max-height: 560px) {
+  .is-touch .oh-join {
+    overflow-y: auto;
+  }
+
+  .is-touch .oh-join__scrim {
+    position: fixed;
+  }
+
+  .is-touch .oh-join__col {
+    top: 0;
+    padding: 20px 0;
+    transform: none;
+  }
 }

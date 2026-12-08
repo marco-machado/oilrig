@@ -1,4 +1,4 @@
-import { type Account, CLOCK_RATES, type ChatEntry, type PlayerInfo, WEATHER_KINDS, type WeatherKind, type WeatherMode, type WeatherState } from '@ocean-home/shared';
+import { type Account, CLOCK_RATES, type ChatEntry, type PlayerInfo, WEATHER_KINDS, type WeatherKind, type WeatherMode, type WeatherState } from '@oilrig/shared';
 import { whenLoaded } from '../loading.ts';
 import { buildAccount } from './account.ts';
 import { COORDS } from './coords.ts';
@@ -7,6 +7,7 @@ import { QUALITY, type QualityName, isPhone } from '../render/quality.ts';
 import {
   type IconName,
   badge,
+  confirmDialog,
   bars,
   brandMark,
   button,
@@ -35,8 +36,12 @@ import {
 } from './components/index.ts';
 import './components.css';
 import './screens.css';
+import { readStored } from '../storage.ts';
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+/** The HUD compass: pixels per degree, and how far its tape runs past a full turn at each end. */
+const COMPASS_PX = 2;
+const COMPASS_LEAD = 90;
 const compass = (deg: number) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
@@ -54,13 +59,13 @@ export interface Settings {
   autoResolution: boolean;
 }
 
-const SETTINGS_KEY = 'ocean-home.settings';
+const SETTINGS_KEY = 'oilrig.settings';
 
 /** Saved settings over the defaults; a phone starts with automatic resolution on. */
 export function loadSettings(defaultQuality: QualityName): Settings {
   const base: Settings = { quality: defaultQuality, fov: 72, sensitivity: 1, invertY: false, volume: 0.8, autoResolution: isPhone() };
   try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
+    const raw = readStored(SETTINGS_KEY);
     if (raw) return { ...base, ...JSON.parse(raw) };
   } catch {
     // storage unavailable
@@ -93,6 +98,7 @@ export interface UIHandlers {
   /** Look around alone, without the server. */
   onExploreOffline(): void;
   onResume(): void;
+  onMapChange(open: boolean): void;
   onChat(text: string): void;
   onSettings(s: Settings, qualityChanged: boolean): void;
   onEnv(change: EnvChange): void;
@@ -101,28 +107,6 @@ export interface UIHandlers {
   onLeave(): void;
   /** The sun's elevation in degrees at a local hour today, for the words under the clock. */
   sunElevationAt(hour: number): number;
-}
-
-export interface FlightHud {
-  pilot: boolean;
-  altitude: number;
-  ground: number | null;
-  speed: number;
-  climb: number;
-  heading: number;
-  /** Body attitude (radians) for the horizon. */
-  pitch: number;
-  roll: number;
-  /** Rotor speed as a fraction of hover rpm. */
-  rotor: number;
-  grounded: boolean;
-  /** Rotors coming up to speed for a lift-off. */
-  spooling: boolean;
-  seats: string;
-  /** Flying itself home: what it is doing and how far it has to go (m). */
-  autopilot: { stage: string; distance: number } | null;
-  /** Standing on the helipad (nowhere to fly home to). */
-  atPad: boolean;
 }
 
 type Section = 'account' | 'env' | 'settings' | 'perf' | 'controls';
@@ -159,8 +143,11 @@ function healthOf(r: PerfReport): ['good' | 'warn' | 'bad', string] {
   return ['bad', 'Struggling'];
 }
 
+/** A row of the Controls sheet that says in words what a key row shows as keycaps. */
+const touchRow = (label: string, how: string) => el('div', { class: 'oh-row oh-row--keys' }, el('span', { class: 'oh-row__title' }, label), el('span', { class: 'oh-caption' }, how));
+
 /**
- * The DOM overlay: sign in, the HUD, chat, who's aboard, the drone instruments, and the menu
+ * The DOM overlay: sign in, the HUD, chat, who's aboard, and the menu
  * (Esc frees the cursor) with its section sheets and the log out dialog. Built from the
  * components in ./components; styles in base.css, components.css and screens.css.
  */
@@ -185,34 +172,42 @@ export class UI {
   private readonly presenceDot = el('span', { class: 'oh-dot' });
   private readonly presenceText = el('span', {}, 'Offline');
   private readonly presence = el('div', { class: 'oh-presence oh-glass oh-joined-only is-offline' }, this.presenceDot, this.presenceText);
+  private readonly compassStrip = el('div', { class: 'oh-compass__strip' });
+  private readonly compass = el('div', { class: 'oh-compass oh-glass oh-joined-only', 'aria-hidden': 'true' }, el('div', { class: 'oh-compass__tape' }, this.compassStrip), el('i', { class: 'oh-compass__mark' }));
+  private readonly compassDeg = el('div', { class: 'oh-compass-deg oh-glass oh-joined-only', 'aria-hidden': 'true' }, '000°');
+  private headingShown = Number.NaN;
   private readonly prompt = el('div', { class: 'oh-prompt oh-glass oh-joined-only' });
   private readonly shutter = el('div', { class: 'oh-shutter', 'aria-hidden': 'true' });
   private readonly toast = el('div', { class: 'oh-toast oh-glass', role: 'status' });
   private toastTimer = 0;
   private promptText: string | null = null;
   /** On a touch screen: what a tap on the prompt does (it then reads "Tap" for the key). */
-  touchUse: (() => void) | null = null;
+  private touchUse: (() => void) | null = null;
+  private readonly touchSection = section(
+    'Touch screen',
+    group(
+      touchRow('Move and fly', 'Stick under your left thumb'),
+      touchRow('Run', 'Drag the stick past its ring'),
+      touchRow('Look around', 'Drag anywhere else'),
+      touchRow('Jump', 'Arrow up'),
+      touchRow('Use the elevator and the drone', 'Use, or tap the prompt'),
+      touchRow('View from behind, and back', 'Camera'),
+      touchRow('Climb and descend in the drone', 'Hold an arrow'),
+      touchRow('Look around without turning the drone', 'Drag from the eye'),
+      touchRow('Fly home and land on the helipad', 'House'),
+    ),
+  );
   private readonly chat = el('div', { class: 'oh-chat oh-joined-only' });
   private chatBurst = 0;
   private readonly chatLog = el('div', { class: 'oh-chat__log', role: 'log', 'aria-live': 'polite' });
   private readonly chatInput = input({ type: 'text', maxlength: '280', placeholder: 'Say something…', 'aria-label': 'Chat message' });
-  private readonly chatBox = el('div', { class: 'oh-chatbox' }, this.chatInput, el('div', { class: 'oh-chatbox__hint', 'aria-hidden': 'true' }, el('span', {}, kbd('Enter'), 'send'), el('span', {}, kbd('Esc'), 'cancel')));
+  private readonly chatBox = el(
+    'div',
+    { class: 'oh-chatbox' },
+    this.chatInput,
+    el('div', { class: 'oh-chatbox__hint', 'aria-hidden': 'true' }, el('span', { class: 'oh-chatbox__whisper' }, kbd('/w Name'), 'whisper'), el('span', {}, kbd('Enter'), 'send'), el('span', {}, kbd('Esc'), 'cancel')),
+  );
   private readonly aboard = el('div', { class: 'oh-aboard oh-glass oh-glass--strong' });
-  private readonly flight = el('div', { class: 'oh-flight' });
-  private flightBuilt: {
-    values: HTMLElement[];
-    hint: HTMLElement;
-    mode: string;
-    ap: HTMLElement;
-    apStage: HTMLElement;
-    apDistance: HTMLElement;
-    horizon: HTMLElement;
-    state: HTMLElement;
-    rotorBar: HTMLElement;
-    attitude: string;
-    rotor: number;
-    flightState: string;
-  } | null = null;
   private players: PlayerInfo[] = [];
   private connected = false;
   private self: PlayerInfo | null = null;
@@ -228,7 +223,7 @@ export class UI {
   private readonly hudFps = el('span', { class: 'oh-fps__n' }, '—');
   private readonly hudHealth = pill('idle', 'Measuring');
   private readonly hudGraph = el('canvas', { class: 'oh-graph' });
-  private readonly hudCaption = el('div', { class: 'oh-caption' }, ' ');
+  private readonly hudCaption = el('div', { class: 'oh-caption oh-caption--mono' }, ' ');
   private perfHudOn = false;
   private lastReport: PerfReport | null = null;
   private lastHistory: number[] = [];
@@ -242,9 +237,8 @@ export class UI {
   private readonly identityMeta = el('span', {});
   private readonly sheets: Record<Section, ReturnType<typeof sheet>>;
   private section: Section | null = null;
-  private readonly dialog = el('div', { class: 'oh-dialog-backdrop' });
-  private readonly dialogBody = el('p', { class: 'oh-dialog__body', id: 'oh-logout-desc' });
-  private readonly stayButton = button({ label: 'Stay aboard', variant: 'secondary', onClick: () => this.closeDialog() });
+  private readonly mapDialog = el('dialog', { class: 'oh-map', 'aria-label': 'Platform map' });
+  private readonly confirm = confirmDialog();
 
   // Time & weather sheet
   private readonly clockBig = el('div', { class: 'oh-clock__time' }, '--:--');
@@ -281,7 +275,7 @@ export class UI {
   // Performance sheet
   private readonly fpsBig = el('span', { class: 'oh-fps__n' }, '—');
   private readonly healthBig = pill('idle', 'Measuring');
-  private readonly frameLine = el('div', { class: 'oh-caption', style: 'font: 500 12px/1.3 var(--font-mono)' }, ' ');
+  private readonly frameLine = el('div', { class: 'oh-caption oh-caption--mono' }, ' ');
   private readonly graph = el('canvas', { class: 'oh-graph' });
   private readonly stats = statGrid({ cpu: 'CPU', gpu: 'GPU', long: 'Long frames', draws: 'Draw calls', tris: 'Triangles', compute: 'Compute', memory: 'Memory', textures: 'Textures', canvas: 'Canvas' });
   private readonly cpuBars = bars();
@@ -326,7 +320,7 @@ export class UI {
     };
     this.buildHud();
     this.buildJoin();
-    this.accountSheet = buildAccount(this.sheets.account, (a) => {
+    this.accountSheet = buildAccount(this.sheets.account, this.confirm, (a) => {
       this.account = a;
       this.refreshAccount();
       this.handlers.onAccountChanged(a);
@@ -335,20 +329,20 @@ export class UI {
     this.buildSettings();
     this.buildPerf();
     this.buildControls();
-    this.buildDialog();
     this.buildMenu();
     this.refreshAccount();
     this.root.append(this.hud, this.veil, this.menu, this.join);
     document.body.appendChild(this.root);
 
     document.addEventListener('keydown', (e) => {
+      if (this.mapDialog.open) return;
       if (e.code === 'F3') {
         e.preventDefault();
         this.setPerfHud(!this.perfHudOn);
       }
       // Esc with the cursor already free closes the dialog, then the open section.
       if (e.code === 'Escape' && this.cursorFree && !this.chatOpen) {
-        if (shown(this.dialog)) this.closeDialog();
+        if (this.confirm.open) this.confirm.dismiss();
         else this.openSection(null);
       }
     });
@@ -387,7 +381,7 @@ export class UI {
     this.signOutLink.addEventListener('click', () => this.handlers.onSignOut());
     const form = el(
       'form',
-      { class: 'oh-join__card oh-glass oh-glass--strong oh-enter', style: '--i: 3', novalidate: '' },
+      { class: 'oh-intro__card oh-glass oh-glass--strong oh-enter', style: '--i: 3', novalidate: '' },
       this.serverLine,
       this.whoLine,
       this.credentials,
@@ -410,10 +404,10 @@ export class UI {
       el('div', { class: 'oh-join__scrim' }),
       el(
         'div',
-        { class: 'oh-join__col' },
-        el('div', { class: 'oh-join__brand oh-enter', style: '--i: 0' }, brandMark(40), el('span', { class: 'oh-eyebrow' }, COORDS)),
-        el('h1', { class: 'oh-wordmark oh-enter', style: '--i: 1' }, 'Ocean Home'),
-        el('p', { class: 'oh-join__tagline oh-enter', style: '--i: 2' }, 'A glass pavilion on a converted platform, 20 m above the open ocean.'),
+        { class: 'oh-intro oh-join__col' },
+        el('div', { class: 'oh-intro__brand oh-enter', style: '--i: 0' }, brandMark(40), el('span', { class: 'oh-eyebrow' }, COORDS)),
+        el('h1', { class: 'oh-wordmark oh-enter', style: '--i: 1' }, 'Oilrig'),
+        el('p', { class: 'oh-intro__tagline oh-enter', style: '--i: 2' }, 'A glass pavilion on a converted platform, 20 m above the open ocean.'),
         form,
       ),
       el('div', { class: 'oh-join__foot oh-enter', style: '--i: 5' }, el('div', { class: 'oh-keys' }, ...essentials.map(([k, l]) => el('span', {}, keys(k), l))), this.conditions),
@@ -539,7 +533,7 @@ export class UI {
   }
 
   get overlayVisible() {
-    return shown(this.join);
+    return shown(this.join) || this.mapDialog.open;
   }
 
   /** After leaving (or being sent off): back to the start screen, with a word on why. */
@@ -550,7 +544,6 @@ export class UI {
     this.chat.classList.remove('is-open');
     this.chatBox.remove();
     this.chatLog.replaceChildren();
-    this.setFlight(null);
     this.setPrompt(null);
     reveal(this.aboard, false);
     this.self = null;
@@ -572,6 +565,14 @@ export class UI {
 
   private buildHud() {
     this.status.append(this.clockEl, el('span', { class: 'oh-status__seg' }, this.wxIcon, this.wxText), this.windEl, el('span', { class: 'oh-status__seg', title: 'Wave height' }, icon('waves'), this.seasText));
+    // The tape runs past a full turn at both ends, so the window never shows where it stops.
+    for (let deg = -COMPASS_LEAD; deg <= 360 + COMPASS_LEAD; deg += 15) {
+      const d = ((deg % 360) + 360) % 360;
+      const kind = d % 90 === 0 ? 'is-cardinal' : d % 45 === 0 ? 'is-inter' : 'is-minor';
+      const pt = el('span', { class: `oh-compass__pt ${kind}${d === 0 ? ' is-north' : ''}` }, d % 45 === 0 ? COMPASS[d / 45] : d % 30 === 0 ? String(d) : '');
+      pt.style.left = `${(deg + COMPASS_LEAD) * COMPASS_PX}px`;
+      this.compassStrip.append(pt);
+    }
     this.prompt.hidden = true;
     this.chat.append(this.chatLog);
     this.aboard.hidden = true;
@@ -582,19 +583,44 @@ export class UI {
     this.chatInput.addEventListener('blur', () => {
       if (this.touchUse && this.chatOpen) this.closeChat();
     });
-    this.flight.hidden = true;
     this.toast.hidden = true;
     this.hud.append(
       this.shutter,
       this.toast,
       this.status,
+      this.compass,
+      this.compassDeg,
       this.presence,
       el('div', { class: 'oh-crosshair oh-joined-only' }),
       this.prompt,
       this.chat,
       el('div', { class: 'oh-hud-right' }, this.aboard, this.perfHud),
-      this.flight,
     );
+  }
+
+  /** Adds an overlay that something else keeps (the drone's flight overlay, the touch controls) on top of the HUD. */
+  mount(overlay: HTMLElement) {
+    this.hud.append(overlay);
+  }
+
+  /**
+   * A touch screen: a tap on the prompt does `use` (the prompt reads "Tap" for the key), a tap
+   * back into the world closes the chat, and the Controls sheet starts with the touch controls.
+   */
+  setTouch(use: () => void) {
+    this.touchUse = use;
+    this.sheets.controls.setEyebrow('Touch screen, gamepad and keyboard');
+    this.sheets.controls.body.prepend(this.touchSection);
+  }
+
+  /** Turns the compass to where the camera looks (degrees clockwise from north). */
+  setHeading(deg: number) {
+    if (!this.isJoined) return;
+    const h = Math.round((((deg % 360) + 360) % 360) * 10) / 10;
+    if (h === this.headingShown) return;
+    this.headingShown = h;
+    this.compassStrip.style.transform = `translateX(${-(h + COMPASS_LEAD) * COMPASS_PX}px)`;
+    setText(this.compassDeg, `${String(Math.round(h) % 360).padStart(3, '0')}°`);
   }
 
   setPrompt(text: string | null) {
@@ -677,6 +703,14 @@ export class UI {
     if ('system' in entry) {
       line.classList.add('oh-chat__line--sys');
       line.textContent = entry.system;
+    } else if (entry.to) {
+      // Private: "To Name" on a line this browser's player sent, the sender's name and a mark on one they got.
+      const sent = entry.from === this.self?.id;
+      const color = this.colors.get(sent ? entry.to.id : entry.from);
+      if (color) line.style.setProperty('--c', color);
+      line.classList.add('oh-chat__line--private');
+      if (sent) line.append(el('b', {}, `To ${entry.to.name}`), entry.text);
+      else line.append(el('b', {}, entry.name), el('span', { class: 'oh-chat__private' }, 'private'), entry.text);
     } else {
       const color = this.colors.get(entry.from);
       if (color) line.style.setProperty('--c', color);
@@ -751,99 +785,6 @@ export class UI {
     this.toastTimer = window.setTimeout(() => reveal(this.toast, false, 260), 2600);
   }
 
-  /** Instruments while flying or riding in the drone, or null to hide them. Runs every frame. */
-  setFlight(f: FlightHud | null) {
-    if (!f) {
-      if (!this.flight.hidden) reveal(this.flight, false);
-      return;
-    }
-    if (!this.flightBuilt) {
-      const gauges = el('div', { class: 'oh-gauges oh-glass' });
-      // Attitude indicator: a round window on the horizon, which banks and slides with the cabin.
-      const horizon = el('div', { class: 'oh-horizon__disc' }, el('div', { class: 'oh-horizon__sky' }), el('div', { class: 'oh-horizon__line' }), el('div', { class: 'oh-horizon__ticks' }));
-      const state = el('span', { class: 'oh-horizon__state' }, '');
-      const rotorBar = el('i', {});
-      const horizonBox = el(
-        'div',
-        { class: 'oh-gauge oh-gauge--horizon' },
-        el('div', { class: 'oh-horizon' }, horizon, el('div', { class: 'oh-horizon__wings', 'aria-hidden': 'true' })),
-        el('div', { class: 'oh-horizon__side' }, state, el('span', { class: 'oh-rotor' }, el('span', { class: 'oh-rotor__track' }, rotorBar), el('span', { class: 'oh-rotor__label' }, 'RPM'))),
-      );
-      gauges.append(horizonBox);
-      const values: HTMLElement[] = [];
-      for (const [label, unit] of [
-        ['ALT', 'm'],
-        ['AGL', 'm'],
-        ['SPD', 'km/h'],
-        ['V/S', 'm/s'],
-        ['HDG', '°'],
-      ]) {
-        const v = el('span', {});
-        values.push(v);
-        gauges.append(el('div', { class: 'oh-gauge' }, el('span', { class: 'oh-gauge__label' }, label), el('span', { class: 'oh-gauge__value' }, v, el('span', { class: 'oh-gauge__unit' }, unit))));
-      }
-      const hint = el('div', { class: 'oh-flight__hint oh-glass' });
-      const apStage = el('span', {});
-      const apDistance = el('span', { class: 'oh-autopilot__dist' });
-      const ap = el('div', { class: 'oh-autopilot oh-glass', role: 'status' }, el('span', { class: 'oh-autopilot__dot', 'aria-hidden': 'true' }), el('b', {}, 'Autopilot'), apStage, apDistance);
-      ap.hidden = true;
-      this.flight.append(ap, gauges, hint);
-      this.flightBuilt = { values, hint, mode: '', ap, apStage, apDistance, horizon, state, rotorBar, attitude: '', rotor: -1, flightState: '' };
-    }
-    reveal(this.flight, true);
-    const b = this.flightBuilt;
-    const [alt, agl, spd, vs, hdg] = b.values;
-    setText(alt, String(Math.round(f.altitude)));
-    setText(agl, f.ground === null ? '—' : Math.max(0, f.ground).toFixed(1));
-    setText(spd, String(Math.round(f.speed * 3.6)));
-    setText(vs, `${f.climb >= 0 ? '+' : ''}${f.climb.toFixed(1)}`);
-    setText(hdg, String(Math.round(((f.heading % 360) + 360) % 360)).padStart(3, '0'));
-    // Horizon: nose up slides the line down; a right bank (roll < 0) tilts it anticlockwise.
-    const rollDeg = (f.roll * 180) / Math.PI;
-    const pitchPx = Math.max(-26, Math.min(26, (f.pitch * 180) / Math.PI * 1.6));
-    const attitude = `${rollDeg.toFixed(1)}|${pitchPx.toFixed(1)}`;
-    if (attitude !== b.attitude) {
-      b.attitude = attitude;
-      b.horizon.style.transform = `rotate(${rollDeg.toFixed(1)}deg) translateY(${pitchPx.toFixed(1)}px)`;
-    }
-    const rotor = Math.round(Math.min(1, Math.max(0, f.rotor)) * 100);
-    if (rotor !== b.rotor) {
-      b.rotor = rotor;
-      b.rotorBar.style.width = `${rotor}%`;
-    }
-    const flightState = f.autopilot ? 'AUTO' : f.spooling ? 'SPOOL' : f.grounded ? 'PARKED' : f.speed > 3 ? (Math.abs(f.climb) > 1.2 ? (f.climb > 0 ? 'CLIMB' : 'DESCENT') : 'CRUISE') : Math.abs(f.climb) > 0.8 ? (f.climb > 0 ? 'CLIMB' : 'DESCENT') : 'HOVER';
-    if (flightState !== b.flightState) {
-      b.flightState = flightState;
-      setText(b.state, flightState);
-      b.state.dataset.state = flightState.toLowerCase();
-    }
-    if (f.autopilot) {
-      setText(b.apStage, f.autopilot.stage);
-      const d = f.autopilot.distance;
-      setText(b.apDistance, d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d)} m`);
-    }
-    reveal(b.ap, !!f.autopilot);
-    const mode = `${f.pilot}|${f.grounded}|${f.spooling}|${f.seats}|${!!f.autopilot}|${f.atPad}`;
-    if (mode !== b.mode) {
-      b.mode = mode;
-      const home: Array<[string | null, string]> = f.atPad ? [] : [['H', 'fly home']];
-      const items: Array<[string | null, string]> = f.pilot
-        ? f.autopilot
-          ? [
-              ['H', 'take over'],
-              [null, 'or move the stick'],
-              [null, 'Mouse looks around'],
-            ]
-          : f.grounded
-            ? [['Space', f.spooling ? 'hold to lift off' : 'lift off'], ...home, ['E', 'climb out']]
-            : [['W A S D', 'fly'], [null, 'Mouse steer'], ['Space', 'climb'], ['Shift / C', 'descend'], ...home]
-        : f.grounded
-          ? [['E', 'climb out']]
-          : [[null, 'Riding along · look around with the mouse']];
-      b.hint.replaceChildren(el('span', { class: 'oh-flight__seat' }, f.seats), ...items.map(([k, label]) => el('span', {}, k ? keys(k) : null, label)));
-    }
-  }
-
   // ---------------------------------------------------------------- menu
 
   private buildMenu() {
@@ -856,10 +797,31 @@ export class UI {
       this.navItems.set(id, b);
       nav.append(b);
     }
+    const mapButton = el('button', { type: 'button', class: 'oh-nav__item', 'aria-haspopup': 'dialog' },
+      icon('compass'), 'Platform map', el('span', { class: 'oh-nav__meta' }, icon('chev')));
+    nav.append(mapButton);
+    // Only load the chart on demand. Removing the frame releases its WebGL context.
+    const map = this.mapDialog;
+    let lastPlace = '';
+    mapButton.addEventListener('click', () => {
+      const frame = el('iframe', { title: 'Platform map', src: '/map.html' + lastPlace });
+      map.append(frame);
+      map.showModal();
+      this.handlers.onMapChange(true);
+      map.addEventListener('close', () => {
+        lastPlace = frame.contentWindow?.location.hash ?? '';
+        frame.remove();
+        this.handlers.onMapChange(false);
+        if (this.cursorFree) mapButton.focus();
+      }, { once: true });
+    });
+    map.addEventListener('click', e => {
+      if (e.target === map) map.close();
+    });
     const rail = el(
       'nav',
       { class: 'oh-rail oh-glass oh-glass--strong', 'aria-label': 'Menu' },
-      el('div', { class: 'oh-brand' }, brandMark(38), el('div', {}, el('div', { class: 'oh-brand__name' }, 'Ocean Home'), el('div', { class: 'oh-brand__sub' }, COORDS))),
+      el('div', { class: 'oh-brand' }, brandMark(38), el('div', {}, el('div', { class: 'oh-brand__name' }, 'Oilrig'), el('div', { class: 'oh-brand__sub' }, COORDS))),
       el('div', { class: 'oh-identity' }, this.identityAvatar, el('div', {}, this.identityName, el('div', { class: 'oh-identity__meta' }, this.identityDot, this.identityMeta))),
       el(
         'div',
@@ -868,9 +830,9 @@ export class UI {
         el('p', { class: 'oh-rail__hint' }, 'or click anywhere in the world'),
       ),
       nav,
-      el('div', { class: 'oh-rail__foot' }, button({ label: 'Leave', variant: 'quiet-danger', block: true, icon: 'logout', onClick: () => this.openDialog() })),
+      el('div', { class: 'oh-rail__foot' }, button({ label: 'Leave', variant: 'quiet-danger', block: true, icon: 'logout', onClick: () => this.askLeave() })),
     );
-    this.menu.append(scrim, rail, ...Object.values(this.sheets).map((s) => s.el), this.dialog);
+    this.menu.append(scrim, rail, map, ...Object.values(this.sheets).map((s) => s.el), this.confirm.el);
     this.menu.hidden = true;
   }
 
@@ -901,53 +863,28 @@ export class UI {
   setCursorFree(free: boolean) {
     this.cursorFree = free && this.joined;
     this.hud.classList.toggle('is-menu', this.cursorFree);
-    reveal(this.status, !this.cursorFree);
+    // The sheets open across the top of the screen: the status and the compass step aside.
+    for (const e of [this.status, this.compass, this.compassDeg]) reveal(e, !this.cursorFree);
     if (this.cursorFree) {
       this.refreshIdentity();
       reveal(this.menu, true);
       return;
     }
+    this.mapDialog.close();
     if (!this.menu.hidden) reveal(this.menu, false, 220);
-    this.closeDialog();
+    this.confirm.dismiss();
     this.closePanels();
   }
 
-  private buildDialog() {
-    const confirm = button({
-      label: 'Leave',
-      variant: 'danger',
+  private async askLeave() {
+    const leave = await this.confirm.ask({
       icon: 'logout',
-      onClick: () => {
-        this.closeDialog();
-        this.handlers.onLeave();
-      },
+      title: 'Leave the platform?',
+      body: this.connected ? 'You’ll go back to the start screen, still signed in. Everyone aboard will see that you left.' : 'You’ll go back to the start screen.',
+      confirm: 'Leave',
+      cancel: 'Stay aboard',
     });
-    this.dialog.append(
-      el(
-        'div',
-        { class: 'oh-dialog oh-glass oh-glass--strong', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'oh-logout-title', 'aria-describedby': 'oh-logout-desc' },
-        el('div', { class: 'oh-dialog__icon' }, icon('logout')),
-        el('h2', { class: 'oh-dialog__title', id: 'oh-logout-title' }, 'Leave the platform?'),
-        this.dialogBody,
-        el('div', { class: 'oh-dialog__actions' }, this.stayButton, confirm),
-      ),
-    );
-    this.dialog.addEventListener('click', (e) => {
-      if (e.target === this.dialog) this.closeDialog();
-    });
-    this.dialog.hidden = true;
-  }
-
-  private openDialog() {
-    this.dialogBody.textContent = this.connected
-      ? 'You’ll go back to the start screen, still signed in. Everyone aboard will see that you left.'
-      : 'You’ll go back to the start screen.';
-    reveal(this.dialog, true);
-    this.stayButton.focus();
-  }
-
-  private closeDialog() {
-    reveal(this.dialog, false, 200);
+    if (leave) this.handlers.onLeave();
   }
 
   // ---------------------------------------------------------------- time & weather
@@ -1144,8 +1081,7 @@ export class UI {
 
   private buildControls() {
     const s = this.sheets.controls;
-    s.setEyebrow('Keyboard, mouse and gamepad');
-    const textRow = (label: string, how: string) => el('div', { class: 'oh-row oh-row--keys' }, el('span', { class: 'oh-row__title' }, label), el('span', { class: 'oh-caption' }, how));
+    s.setEyebrow('Keyboard, mouse, gamepad and touch screen');
     const keyRow = (combo: string, label: string) => el('div', { class: 'oh-row oh-row--keys' }, el('span', { class: 'oh-row__title' }, label), keys(combo));
     s.body.append(
       section(
@@ -1154,7 +1090,8 @@ export class UI {
           keyRow('W A S D', 'Move'),
           keyRow('Shift', 'Run'),
           keyRow('Space', 'Jump'),
-          keyRow('E', 'Use doors, elevator, drone'),
+          keyRow('E', 'Use the elevator and the drone'),
+          keyRow('V', 'View from behind, and back'),
           keyRow('T / Enter', 'Chat'),
           keyRow('Tab', 'Who’s aboard (hold)'),
           keyRow('Esc', 'Menu'),
@@ -1164,19 +1101,33 @@ export class UI {
       ),
       section(
         'Flying the drone',
-        group(keyRow('W A S D', 'Fly'), keyRow('Space', 'Climb'), keyRow('Shift / C', 'Descend'), keyRow('H', 'Fly home and land on the helipad'), keyRow('E', 'Climb out once landed')),
-      ),
-      section(
-        'Touch screen',
         group(
-          textRow('Move', 'Stick under your left thumb'),
-          textRow('Run', 'Drag the stick past its ring'),
-          textRow('Look around', 'Drag anywhere else'),
-          textRow('Use doors, elevator, drone', 'Use, or tap the prompt'),
-          textRow('Drone', 'Hold the arrows to climb and descend'),
+          keyRow('W A S D', 'Fly'),
+          keyRow('Space', 'Climb'),
+          keyRow('Shift / C', 'Descend'),
+          keyRow('Right\u00a0mouse', 'Hold to look around without turning the drone'),
+          keyRow('V', 'Chase view, and back to the cabin'),
+          keyRow('H', 'Fly home and land on the helipad'),
+          keyRow('E', 'Climb out once landed'),
         ),
       ),
-      el('p', { class: 'oh-note' }, icon('alert'), el('span', {}, 'Gamepad: left stick moves, right stick looks, A jumps, X uses, LB runs, Y flies the drone home.')),
+      section(
+        'Gamepad',
+        group(
+          keyRow('Left\u00a0stick', 'Move and fly'),
+          keyRow('Right\u00a0stick', 'Look'),
+          keyRow('A', 'Jump'),
+          keyRow('X', 'Use the elevator and the drone'),
+          keyRow('LB', 'Run'),
+          keyRow('RT / A', 'Climb in the drone'),
+          keyRow('LT / B', 'Descend in the drone'),
+          keyRow('RB', 'Hold to look around in the drone'),
+          keyRow('Y', 'Fly home and land on the helipad'),
+          keyRow('Right\u00a0stick\u00a0click', 'Switch the view'),
+        ),
+      ),
+      this.touchSection,
+      el('p', { class: 'oh-note' }, icon('info'), el('span', {}, 'The sliding doors open by themselves as you walk up to them. Over open water the drone stays 10 m above the sea.')),
     );
   }
 }

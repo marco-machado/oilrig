@@ -1,5 +1,5 @@
 import type { LayoutBuilder } from './builder.ts';
-import { PAVILION, POOL, TERRACE } from './dims.ts';
+import { PAVILION, TERRACE } from './dims.ts';
 import type { Rect, Vec3 } from './types.ts';
 
 const GLASS_T = 0.04;
@@ -60,11 +60,10 @@ function facade(b: LayoutBuilder, f: Facade) {
 export function buildHome(b: LayoutBuilder) {
   const P = PAVILION;
   const floorRect: Rect = { x0: P.x0, x1: P.x1, z0: P.z0, z1: P.z1 };
-  const poolRect: Rect = { x0: POOL.x0, x1: POOL.x1, z0: POOL.z0, z1: POOL.z1 };
   const terraceRect: Rect = { x0: TERRACE.x0, x1: TERRACE.x1, z0: TERRACE.z0, z1: TERRACE.z1 };
 
-  // Teak terrace around the pavilion and pool.
-  b.slab('terrace', terraceRect, [floorRect, poolRect], TERRACE.top, 0.15, 'teak', { surface: 'wood' });
+  // Teak terrace around the pavilion.
+  b.slab('terrace', terraceRect, [floorRect], TERRACE.top, 0.15, 'teak', { surface: 'wood' });
 
   // Pavilion floor, roof and fascia.
   b.boxMinMax('pavilion-floor', [P.x0, 19.9, P.z0], [P.x1, P.floor, P.z1], 'concrete', { surface: 'stone' });
@@ -110,7 +109,7 @@ export function buildHome(b: LayoutBuilder) {
   alongX('door-south-1', 'Living room sliding door', southDoors[0], P.z1, 1);
   alongX('door-south-2', 'Kitchen sliding door', southDoors[1], P.z1, 1);
   alongX('door-north', 'North sliding door', northDoor, P.z0, -1);
-  alongZ('door-east', 'Pool sliding door', eastDoor, P.x1, 1);
+  alongZ('door-east', 'East sliding door', eastDoor, P.x1, 1);
   alongZ('door-west', 'West sliding door', westDoor, P.x0, -1);
 
   // Recessed downlights.
@@ -120,32 +119,9 @@ export function buildHome(b: LayoutBuilder) {
     }
   }
 
-  // Pool basin, steps and lights.
-  const pw = 0.2;
-  const pb = POOL.floor - 0.2;
-  b.boxMinMax('pool-floor', [POOL.x0, pb, POOL.z0], [POOL.x1, POOL.floor, POOL.z1], 'poolTile', { surface: 'tile' });
-  b.boxMinMax('pool-wall', [POOL.x0 - pw, pb, POOL.z0 - pw], [POOL.x1 + pw, TERRACE.top - 0.02, POOL.z0], 'poolTile');
-  b.boxMinMax('pool-wall', [POOL.x0 - pw, pb, POOL.z1], [POOL.x1 + pw, TERRACE.top - 0.02, POOL.z1 + pw], 'poolTile');
-  b.boxMinMax('pool-wall', [POOL.x0 - pw, pb, POOL.z0], [POOL.x0, TERRACE.top - 0.02, POOL.z1], 'poolTile');
-  b.boxMinMax('pool-wall', [POOL.x1, pb, POOL.z0], [POOL.x1 + pw, TERRACE.top - 0.02, POOL.z1], 'poolTile');
-  // Wide steps out of the east end (0.24 rise, 0.42 tread); the collider is a ramp up to terrace level.
-  const stepRun = 2.5;
-  const steps = 6;
-  const rise = TERRACE.top - POOL.floor;
-  for (let k = 0; k < steps; k++) {
-    const x0 = POOL.x1 - stepRun + (stepRun / steps) * k;
-    b.boxMinMax('pool-step', [x0, POOL.floor, POOL.z0], [POOL.x1, POOL.floor + (rise * (k + 1)) / steps - 0.02, POOL.z1], 'poolTile', {
-      collide: false,
-    });
-  }
-  const zc = (POOL.z0 + POOL.z1) / 2;
-  b.ramp('pool-ramp', [POOL.x1 - stepRun, POOL.floor, zc], [POOL.x1, TERRACE.top, zc], POOL.z1 - POOL.z0, 'tile');
-  b.light('poolLight', [POOL.x0 + 2.5, POOL.floor + 0.6, POOL.z1 - 0.3], 0x9fe8ff, 18, 6);
-  b.light('poolLight', [POOL.x0 + 6.5, POOL.floor + 0.6, POOL.z1 - 0.3], 0x9fe8ff, 18, 6);
-
   // Corten planters with grass beds.
   const planters: Rect[] = [
-    { x0: POOL.x0 - 0.5, x1: POOL.x1 + 0.5, z0: -13.8, z1: -12.8 },
+    { x0: 9.5, x1: 20.5, z0: -13.8, z1: -12.8 },
     { x0: -27.6, x1: -26.6, z0: -11, z1: 1 },
     { x0: -17, x1: -15, z0: 8, z1: 10 },
     { x0: -3, x1: -1, z0: 10.5, z1: 12.5 },
@@ -170,9 +146,8 @@ export function buildHome(b: LayoutBuilder) {
     [24, 15],
     [-27, 4],
     [-27, -13.8],
-    [9, -11.5],
-    [21, -11.5],
-    [21, -4.5],
+    [9, -13.3],
+    [21, -13.3],
     [9, 4],
     [26, -2.5],
     [26, 2.5],
@@ -186,5 +161,4 @@ export function buildHome(b: LayoutBuilder) {
 
   // Zones.
   b.zone('pavilion', 'indoor', [P.x0, P.floor - 0.2, P.z0], [P.x1, ceiling, P.z1]);
-  b.zone('pool', 'pool', [POOL.x0, POOL.floor - 0.1, POOL.z0], [POOL.x1, POOL.water, POOL.z1]);
 }

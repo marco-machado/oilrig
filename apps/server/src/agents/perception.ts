@@ -1,14 +1,19 @@
 import {
   type ColliderInfo,
   DIMS,
+  type ElevatorState,
   type Layout,
   PLAYER,
   type Vec3,
+  carPanel,
   celestialAt,
+  elevatorPanels,
+  elevatorPose,
   gameTime,
-} from '@ocean-home/shared';
+  inCar,
+} from '@oilrig/shared';
 import type { World } from '../world/world.ts';
-import { headingOf } from './agent.ts';
+import { type Body, headingOf } from './agent.ts';
 
 // Structured perception for AI agents. Nothing is rendered: what an agent "sees" is
 // worked out from the layout's semantic objects, a field of view and Rapier ray casts
@@ -17,6 +22,19 @@ import { headingOf } from './agent.ts';
 const VIEW_RANGE = 45;
 const HALF_FOV = (60 * Math.PI) / 180;
 const MAX_OBJECTS = 40;
+
+export const DRONE_NAME = 'Passenger drone';
+export const LIFT_CAR_NAME = 'Elevator car';
+/** The call button at a stop (0: the boat landing, 1: the main deck). */
+export const liftCallName = (stop: number) => `Elevator call button (${DIMS.ELEVATOR.stopNames[stop].toLowerCase()})`;
+
+/** Where the elevator is, in words: "at the main deck, doors open", "moving to the boat landing". */
+export function liftState(s: ElevatorState, now: number): string {
+  const p = elevatorPose(s, now);
+  const name = (stop: number) => DIMS.ELEVATOR.stopNames[stop].toLowerCase();
+  if (p.stop === null) return `moving to the ${name(s.to)}`;
+  return `at the ${name(p.stop)}, doors ${p.phase === 'open' ? 'open' : p.phase}`;
+}
 
 export interface Perceivable {
   id: string;
@@ -33,6 +51,8 @@ export interface Viewer {
   id: string;
   position: Vec3;
   yaw: number;
+  /** Sitting in the drone: it is all around, so it is always seen, and its canopy blocks no view. */
+  inDrone?: boolean;
 }
 
 export interface SeenObject {
@@ -46,6 +66,8 @@ export interface SeenObject {
   /** Height of the object's reference point relative to the viewer's feet, metres. */
   heightDelta: number;
   state?: string;
+  /** What `interact` accepts on it now, the default first; only on things it operates. */
+  actions?: readonly string[];
 }
 
 export interface SeenAvatar {
@@ -70,6 +92,7 @@ export interface Perception {
     area: { id: string; name: string; distance: number } | null;
     surface: string | null;
     task: string | null;
+    body: Body;
   };
   time: { local: string; hour: number; daylight: 'day' | 'twilight' | 'night'; sunElevation: number };
   weather: {
@@ -137,6 +160,11 @@ export function perceivables(layout: Layout): Perceivable[] {
   for (const d of layout.doors) {
     out.push({ id: d.id, kind: 'door', name: d.name, points: [d.center, [d.center[0], d.center[1] - 0.6, d.center[2]]], owns: byObject(d.id) });
   }
+  for (const b of elevatorPanels()) {
+    // The button is on the pilaster, at the very edge of the bridge's guard: look at it a little to its side too.
+    const [x, y, z] = b.position;
+    out.push({ id: `lift-call-${b.stop}`, kind: 'elevator-button', name: liftCallName(b.stop), points: [b.position, [x - 0.3, y, z - 0.1]], owns: byObject('elevator') });
+  }
   const els = (kind: string) => layout.elements.filter((e) => e.kind === kind);
   const center = (min: Vec3, max: Vec3): Vec3 => [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
 
@@ -149,16 +177,7 @@ export function perceivables(layout: Layout): Perceivable[] {
   };
   stair('north-stair', 'Stair between the deck and the lower walkway', 'stair');
   stair('stair-tower', 'Stair tower down to the boat landing', 'tower-stair');
-  stair('swim-stair', 'Stair down to the swim platform', 'swim-stair');
 
-  const P = DIMS.POOL;
-  out.push({
-    id: 'pool',
-    kind: 'pool',
-    name: 'Plunge pool',
-    points: [center([P.x0, P.water, P.z0], [P.x1, P.water, P.z1]), [P.x0 + 1, P.water, P.z0 + 1], [P.x1 - 1, P.water, P.z1 - 1]],
-    owns: byElement(new Set([...els('pool-wall'), ...els('pool-floor')].map((e) => e.id))),
-  });
   const H = DIMS.HELIPAD;
   out.push({
     id: 'helideck',
@@ -188,8 +207,6 @@ export function perceivables(layout: Layout): Perceivable[] {
   });
   const L = DIMS.LANDING;
   out.push({ id: 'boat-landing', kind: 'deck', name: 'Boat landing', points: [[(L.x0 + L.x1) / 2, L.top + 0.1, (L.z0 + L.z1) / 2]], owns: byElement(new Set(els('boat-landing').map((e) => e.id))), range: 60 });
-  const S = DIMS.SWIM;
-  out.push({ id: 'swim-platform', kind: 'deck', name: 'Swim platform', points: [[(S.x0 + S.x1) / 2, S.top + 0.1, (S.z0 + S.z1) / 2]], owns: byElement(new Set(els('swim-platform').map((e) => e.id))), range: 60 });
   for (const v of layout.vessels) {
     out.push({ id: v.id, kind: v.kind, name: v.name, points: [[v.position[0], 0.9, v.position[2]], [v.position[0] - 2, 0.9, v.position[2]], [v.position[0] + 2, 0.9, v.position[2]]], owns: () => false, range: 80 });
   }
@@ -204,8 +221,11 @@ export class Sight {
     this.world = world;
   }
 
-  /** True if nothing opaque lies between `eye` and `p`, or what the ray hits first belongs to the target. */
-  clear(eye: Vec3, p: Vec3, owns: (info: ColliderInfo) => boolean = () => false): boolean {
+  /**
+   * True if nothing opaque lies between `eye` and `p`, or what the ray hits first belongs to the
+   * target. `through`: colliders the eye sees past (the drone around someone sitting in it).
+   */
+  clear(eye: Vec3, p: Vec3, owns: (info: ColliderInfo) => boolean = () => false, through: (info: ColliderInfo) => boolean = () => false): boolean {
     const { R, world, info } = this.world.sw;
     const dx = p[0] - eye[0];
     const dy = p[1] - eye[1];
@@ -215,7 +235,7 @@ export class Sight {
     const ray = new R.Ray({ x: eye[0], y: eye[1], z: eye[2] }, { x: dx / dist, y: dy / dist, z: dz / dist });
     const hit = world.castRay(ray, dist, true, undefined, undefined, undefined, undefined, (c) => {
       const i = info.get(c.handle);
-      return !!i && !i.transparent;
+      return !!i && !i.transparent && !through(i);
     });
     if (!hit || hit.timeOfImpact >= dist - 0.08) return true;
     const i = info.get(hit.collider.handle);
@@ -275,11 +295,22 @@ export function areaAt(world: World, pos: Vec3): Perception['self']['area'] {
   return area;
 }
 
-/** Builds the perception report for an avatar standing at `viewer`. */
-export function perceive(ctx: PerceptionContext, viewer: Viewer, extra: { name: string; task: string | null; surface: string | null }, now = Date.now()): Perception {
+/** What the avatar is besides where it stands, and what `interact` accepts on a thing (undefined: not something it operates). */
+export interface ViewerSelf {
+  name: string;
+  task: string | null;
+  surface: string | null;
+  body: Body;
+  actions?: (id: string) => readonly string[] | undefined;
+}
+
+/** Builds the perception report for an avatar standing (or sitting) at `viewer`. */
+export function perceive(ctx: PerceptionContext, viewer: Viewer, extra: ViewerSelf, now = Date.now()): Perception {
   const { world, sight } = ctx;
   const pos = viewer.position;
   const eye: Vec3 = [pos[0], pos[1] + PLAYER.eyeHeight, pos[2]];
+  const ownDrone = (i: ColliderInfo) => i.object === 'drone';
+  const clear = (p: Vec3, owns?: (info: ColliderInfo) => boolean) => sight.clear(eye, p, owns, viewer.inDrone ? ownDrone : undefined);
   const report = (id: string, kind: string, name: string, p: Vec3, state?: string): SeenObject => {
     const bearing = relativeBearing(pos, viewer.yaw, p);
     const o: SeenObject = {
@@ -292,16 +323,27 @@ export function perceive(ctx: PerceptionContext, viewer: Viewer, extra: { name: 
       heightDelta: round(p[1] - pos[1]),
     };
     if (state) o.state = state;
+    const actions = extra.actions?.(id);
+    if (actions) o.actions = actions;
     return o;
   };
 
   const visible: SeenObject[] = [];
   for (const o of ctx.objects) {
     const range = o.range ?? VIEW_RANGE;
-    const seenAt = o.points.find((p) => inView(viewer, p, range) && sight.clear(eye, p, o.owns));
+    const seenAt = o.points.find((p) => inView(viewer, p, range) && clear(p, o.owns));
     if (!seenAt) continue;
-    const state = o.kind === 'door' ? (world.sw.isDoorOpen(o.id) ? 'open' : 'closed') : undefined;
+    const state = o.kind === 'door' ? (world.sw.isDoorOpen(o.id) ? 'open' : 'closed') : o.kind === 'elevator-button' ? liftState(world.elevator.state, now) : undefined;
     visible.push(report(o.id, o.kind, o.name, o.points[0], state));
+  }
+
+  // The elevator car, wherever it is in its shaft; from inside it, all around.
+  const lift = elevatorPose(world.elevator.state, now);
+  const { x0, x1, z0, z1 } = DIMS.ELEVATOR;
+  const liftAt: Vec3[] = [carPanel(lift.y), [(x0 + x1) / 2, lift.y + 1.2, (z0 + z1) / 2]];
+  const ownLift = (i: ColliderInfo) => i.object === 'elevator';
+  if (inCar(lift.y, pos) || liftAt.some((p) => inView(viewer, p, VIEW_RANGE) && clear(p, ownLift))) {
+    visible.push(report('lift-car', 'elevator', LIFT_CAR_NAME, liftAt[0], liftState(world.elevator.state, now)));
   }
 
   // The drone, wherever it is in the sky or parked.
@@ -310,7 +352,7 @@ export function perceive(ctx: PerceptionContext, viewer: Viewer, extra: { name: 
   if (ds.phase !== 'away') {
     const dp = world.dronePose(now);
     const c: Vec3 = [dp.position[0], dp.position[1] + 1.3, dp.position[2]];
-    const seen = inView(viewer, c, 4000) && sight.clear(eye, c, (i) => i.object === 'drone');
+    const seen = viewer.inDrone || (inView(viewer, c, 4000) && clear(c, ownDrone));
     const bearing = relativeBearing(pos, viewer.yaw, c);
     const pilotId = world.crew.pilot;
     drone = {
@@ -322,7 +364,7 @@ export function perceive(ctx: PerceptionContext, viewer: Viewer, extra: { name: 
       pilot: pilotId ? (world.player(pilotId)?.info.name ?? null) : null,
       passengers: world.crew.seats.slice(1).filter(Boolean).length,
     };
-    if (seen) visible.push(report('drone', 'drone', 'Passenger drone', c, ds.phase));
+    if (seen) visible.push(report('drone', 'drone', DRONE_NAME, c, ds.phase));
   }
   visible.sort((a, b) => a.distance - b.distance);
   visible.splice(MAX_OBJECTS);
@@ -343,7 +385,7 @@ export function perceive(ctx: PerceptionContext, viewer: Viewer, extra: { name: 
       distance: round(d),
       bearing: Math.round(bearing),
       direction: directionWord(bearing),
-      visible: (inView(viewer, head, 60) && sight.clear(eye, head)) || (inView(viewer, chest, 60) && sight.clear(eye, chest)),
+      visible: (inView(viewer, head, 60) && clear(head)) || (inView(viewer, chest, 60) && clear(chest)),
       moving: p.pose.speed > 0.3,
     });
   }
@@ -364,6 +406,7 @@ export function perceive(ctx: PerceptionContext, viewer: Viewer, extra: { name: 
       area,
       surface: extra.surface,
       task: extra.task,
+      body: extra.body,
     },
     time: timeReport(world, now),
     weather: weatherReport(world, now),

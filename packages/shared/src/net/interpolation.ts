@@ -7,6 +7,7 @@ export interface PoseSample {
   yaw: number;
   pitch: number;
   speed: number;
+  grounded?: boolean;
 }
 
 const MAX_SAMPLES = 32;
@@ -28,8 +29,11 @@ function lerpAngle(a: number, b: number, u: number) {
 export class InterpolationBuffer {
   private readonly samples: PoseSample[] = [];
   private lastRenderT = -Infinity;
+  private lastReceived?: PoseSample;
 
   push(s: PoseSample) {
+    // Even a late change is the authoritative pose for the next unchanged tick.
+    if (!this.lastReceived || s.t > this.lastReceived.t) this.lastReceived = s;
     if (s.t <= this.lastRenderT) return;
     let i = this.samples.length;
     while (i > 0 && this.samples[i - 1].t > s.t) i--;
@@ -40,6 +44,12 @@ export class InterpolationBuffer {
 
   get size() {
     return this.samples.length;
+  }
+
+  /** An ordered snapshot omitted this avatar, confirming the last pose at its timestamp. */
+  hold(t: number) {
+    const last = this.lastReceived;
+    if (last && t > last.t) this.push({ ...last, t });
   }
 
   sample(renderT: number): PoseSample | null {
@@ -59,6 +69,7 @@ export class InterpolationBuffer {
         yaw: lerpAngle(a.yaw, b.yaw, u),
         pitch: a.pitch + (b.pitch - a.pitch) * u,
         speed: a.speed + (b.speed - a.speed) * u,
+        grounded: u < 0.5 ? a.grounded : b.grounded,
       };
     }
     // Past the newest sample: extrapolate briefly along the last segment, then hold.
@@ -71,6 +82,7 @@ export class InterpolationBuffer {
       yaw: b.yaw,
       pitch: b.pitch,
       speed: b.speed,
+      grounded: b.grounded,
     };
   }
 }

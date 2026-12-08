@@ -1,5 +1,5 @@
 import { LayoutBuilder } from './builder.ts';
-import { ELEVATOR, HELIPAD, LANDING, LOWER, NORTH_STAIR, PAVILION, POOL, SWIM, TERRACE, TOWER } from './dims.ts';
+import { ELEVATOR, HELIPAD, LANDING, LOWER, NORTH_STAIR, PAVILION, TERRACE, TOWER } from './dims.ts';
 import { buildFurniture } from './furniture.ts';
 import { buildHome } from './home.ts';
 import { buildRig } from './rig.ts';
@@ -24,8 +24,7 @@ export function getLayout(): Layout {
   b.place('living-room', 'Living room', [-6, floor, -5]);
   b.place('kitchen', 'Kitchen', [3, floor, -6]);
   b.place('bedroom', 'Bedroom', [-15, floor, -9]);
-  b.place('pool-deck', 'Pool deck', [15, TERRACE.top, -3]);
-  b.place('pool', 'Plunge pool', [14, POOL.floor, -8]);
+  b.place('east-terrace', 'East terrace', [15, TERRACE.top, -3]);
   b.place('helipad', 'Helipad', [(HELIPAD.x0 + HELIPAD.x1) / 2, HELIPAD.top, 0]);
   b.place('north-stair-top', 'North stair (deck)', [NORTH_STAIR.xTop + 1.5, 20, (NORTH_STAIR.z0 + NORTH_STAIR.z1) / 2]);
   b.place('walkway-north', 'Lower walkway, north', [-6, LOWER.top, -16.3]);
@@ -34,9 +33,7 @@ export function getLayout(): Layout {
   b.place('walkway-west', 'Lower walkway, west', [-24.5, LOWER.top, 0]);
   b.place('tower-top', 'Stair tower, top', [TOWER.x0 + 0.6, LOWER.top, 17.2]);
   b.place('boat-landing', 'Boat landing', [-16, LANDING.top, 21.8]);
-  b.place('swim-platform', 'Swim platform', [-5, SWIM.top, 21]);
   b.place('firepit', 'Firepit lounge', [-9, TERRACE.top, 9.4]);
-  b.place('hammocks', 'Hammock nets', [-16.5, LOWER.top, -16.3]);
   const ex = (ELEVATOR.door.x0 + ELEVATOR.door.x1) / 2;
   b.place('elevator-deck', 'Elevator (main deck)', [ex, ELEVATOR.stops[1], 19.1]);
   b.place('elevator-landing', 'Elevator (boat landing)', [ex, ELEVATOR.stops[0], 19.3]);

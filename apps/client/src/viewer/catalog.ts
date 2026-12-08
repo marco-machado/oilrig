@@ -17,7 +17,7 @@ import {
   type PropKind,
   type Vec3,
   getLayout,
-} from '@ocean-home/shared';
+} from '@oilrig/shared';
 import { Avatars } from '../net/avatars.ts';
 import { QUALITY, type QualityName } from '../render/quality.ts';
 import { U } from '../state.ts';
@@ -65,7 +65,7 @@ export interface Entry {
   inWorld: string[] | string;
   /** Camera framing: a point to look at, a minimum radius, and the side to look from. */
   view?: { target?: Vec3; radius?: number; dir?: Vec3 };
-  build(materials: MaterialSet): Built;
+  build(materials: MaterialSet): Built | Promise<Built>;
 }
 
 const layout = getLayout();
@@ -118,7 +118,7 @@ const drone: Entry = {
   name: 'Passenger drone',
   category: 'Vehicles',
   about:
-    'Four-seat electric air taxi: a lofted pearl-white fuselage with a graphite belly, a wrap-around canopy from the nose over the front seats, four swept carbon arms with airfoil ducts and three-blade rotors, skids, bucket seats, a glass dashboard and side stick, navigation lights, a beacon, a strobe and a landing light.',
+    'The Manta: a two-seat electric multicopter. A petrol-blue pod under a panoramic canopy, with cognac leather seats side by side and a flight display ahead of the pilot. A wishbone on each side carries two four-blade fans in slim rings at chest height. It stands on two skids, with a band of headlamps across the nose and a red lamp round the tail.',
   source: 'apps/client/src/world/drone.ts',
   inWorld: 'One, based on the helipad. Anyone can fly it; now and then it flies off on its own.',
   view: { dir: [-1, 0.55, -1.25] },
@@ -184,13 +184,13 @@ const avatar: Entry = {
   name: 'Avatar',
   category: 'People',
   about:
-    'The figure everyone else sees you as: capsule body and limbs with a walk cycle, a name tag and a chat bubble. AI agents look the same, with an AI badge on the tag. Seated is the pose aboard the drone.',
+    'The same animated character appears in third person and for other players. Each player has a shirt color, a name tag and a chat bubble. AI agents have a badge on the tag. Choose Seated to see the drone pose.',
   source: 'apps/client/src/net/avatars.ts',
-  inWorld: 'One for each other person or AI agent aboard.',
+  inWorld: 'Your character in third person and every other person or AI agent aboard.',
   view: { dir: [-0.9, 0.35, -1.4], radius: 1.3 },
-  build() {
+  async build() {
     const root = new Group();
-    const avatars = new Avatars();
+    const avatars = await Avatars.create();
     root.add(avatars.group);
     let info: PlayerInfo = { id: 'viewer', name: 'Robin', color: '#3a8fb7', kind: 'human' };
     avatars.add(info);
@@ -211,8 +211,10 @@ const avatar: Entry = {
       root,
       update(dt) {
         const now = performance.now();
-        avatars.snapshot(now, [{ id: info.id, p: [0, 0, 0], yaw: 0, pitch: 0, speed: speeds[pose], grounded: true }]);
-        const seated = pose === 'seat' ? new Map([[info.id, { position: [0, seatH - DIMS.DRONE.seatedHips, 0] as Vec3, yaw: 0 }]]) : undefined;
+        // Walk the real path inside the group, keeping the preview centred.
+        avatars.group.position.z += speeds[pose] * dt;
+        avatars.snapshot(now, [{ id: info.id, p: [0, 0, -avatars.group.position.z], yaw: 0, pitch: 0, speed: speeds[pose], grounded: true }]);
+        const seated = pose === 'seat' ? new Map([[info.id, { position: [0, seatH - DIMS.DRONE.seatedHips, -avatars.group.position.z] as Vec3, yaw: 0 }]]) : undefined;
         avatars.update(now + NET.interpolationDelayMs, dt, seated);
         seat.visible = pose === 'seat';
       },
@@ -252,8 +254,6 @@ const avatar: Entry = {
 const FURNITURE: Record<FurnitureKind, { name: string; about: string }> = {
   'outdoor-sofa': { name: 'Outdoor sofa', about: 'Teak frame with slatted arms and a backboard, and loose seat and back cushions (one pair per 85 cm or so of width).' },
   firepit: { name: 'Firepit', about: 'Travertine drum with a steel rim, glowing embers and flames. It lights the lounge at night.' },
-  'sun-lounger': { name: 'Sun lounger', about: 'Teak slats on a low frame, with a thin cushion and a raised backrest at the head.' },
-  'hammock-net': { name: 'Hammock net', about: 'Knotted rope net slung between steel posts and spreader bars, sagging towards the middle.' },
 };
 
 function furnitureEntry(kind: FurnitureKind): Entry {
@@ -307,14 +307,14 @@ const doors: Entry = (() => {
     name: 'Sliding glass door',
     category: 'Fittings',
     about:
-      'Glass panel in a bronze frame with etched safety bands and long pull handles, a lit header, a steel sill and a mat outside. It slides open along the facade; the frame warms up when you look at it.',
+      'Glass panel in a bronze frame with etched safety bands and long pull handles, a lit header, a steel sill and a mat outside. It slides open along the facade by itself when someone comes near, and shuts behind them.',
     source: 'apps/client/src/world/doors.ts',
     inWorld: layout.doors.map((d) => d.id),
     build(m) {
       const root = new Group();
       let view: Doors | null = null;
       let def: DoorDef | null = null;
-      const state = { open: false, focus: false };
+      const state = { open: false };
       const show = swapper<DoorDef>(root, (d) => {
         // The floor inside the doorway sits 7 cm above the deck outside (where the mat lies).
         def = { ...d, center: [0, d.size[1] / 2 + 0.02 + 0.07, 0] };
@@ -326,7 +326,6 @@ const doors: Entry = (() => {
       return {
         root,
         update(dt) {
-          view?.setFocus(state.focus ? def!.id : null);
           view?.update(dt);
         },
         controls: [
@@ -339,7 +338,6 @@ const doors: Entry = (() => {
               view?.setOpen(def!.id, v);
             },
           },
-          { type: 'toggle', label: 'Looked at (frame glows)', value: false, set: (v) => void (state.focus = v) },
           ...(sizes.length > 1
             ? [
                 {
@@ -365,7 +363,7 @@ const elevator: Entry = {
   name: 'Elevator car',
   category: 'Fittings',
   about:
-    'The glass elevator’s moving parts: a car with a stone floor, bronze frame and handrails, a ceiling lamp and a button panel, plus the two-leaf landing doors and the call button at the stop. The shaft is part of the platform structure.',
+    'The glass elevator’s moving parts: a car with a stone floor, bronze frame and handrails, a ceiling lamp and a button panel, plus the four-leaf landing doors, which slide clear of the whole doorway, and the call button at the stop. The shaft is part of the platform structure.',
   source: 'apps/client/src/world/elevator.ts',
   inWorld: `One, from the boat landing (${DIMS.ELEVATOR.stops[0]} m) to the main deck (${DIMS.ELEVATOR.stops[1]} m).`,
   view: { dir: [0.8, 0.45, -1.3] },
@@ -425,7 +423,7 @@ const PROPS: Record<PropKind, PropInfo> = {
     light: 'obstruction',
     mount: 'windsock-pole',
   },
-  ladder: { name: 'Ladder', about: 'Steel ladders hanging into the sea: off the swim platform, and off the boat landing beside the tender.', y: (p) => p.size?.[1] ?? 3 },
+  ladder: { name: 'Ladder', about: 'Steel ladder hanging into the sea off the boat landing, beside the tender.', y: (p) => p.size?.[1] ?? 3 },
   fender: { name: 'Fender', about: 'Rubber fender along the edge of the boat landing.', y: () => 0.9 },
   bollard: { name: 'Bollard lamp', about: 'Low lamp posts along the terrace paths. The band under the cap glows at night and lights the deck around it.', y: () => 0, light: 'deckLamp' },
   helipadLight: { name: 'Helipad edge light', about: 'Green dome lights round the helipad: dim by day, bright at night. A few real lights spill green on the deck.', y: () => 0, light: 'helipadEdge' },
@@ -519,7 +517,6 @@ const FIXTURES: Partial<Record<LightKind, { name: string; about: string; y: numb
   downlight: { name: 'Downlight', about: 'Recessed warm downlights in the pavilion ceiling, shown 2.6 m up. Switch to night to see the pool of light on the floor.', y: 2.6, view: { target: [0, 1.3, 0], radius: 1.8, dir: [1, 0.15, 1.2] } },
   bulkhead: { name: 'Bulkhead lamp', about: 'Box lamps under the main deck, in the stair tower and at the elevator, shown 2.3 m up.', y: 2.3, view: { target: [0, 1.5, 0], radius: 1.3, dir: [1, 0.1, 1.2] } },
   obstruction: { name: 'Obstruction light', about: 'Blinking red aircraft-warning lights on the pavilion roof and the windsock pole.', y: 0.12, view: { radius: 0.7 } },
-  poolLight: { name: 'Pool light', about: 'Underwater lights set in the plunge pool wall, facing into the pool.', y: 0.6, view: { target: [0, 0.6, 0], radius: 0.9, dir: [0.4, 0.2, 1.2] } },
 };
 
 function fixtureEntry(kind: LightKind): Entry {
@@ -534,8 +531,7 @@ function fixtureEntry(kind: LightKind): Entry {
     inWorld: defs.map((l) => l.id),
     view: info.view,
     build(m) {
-      // The pool light's disc sits 0.29 m in front of its position (on the wall).
-      const def: LightDef = { ...defs[0], position: [0, info.y, kind === 'poolLight' ? -0.29 : 0] };
+      const def: LightDef = { ...defs[0], position: [0, info.y, 0] };
       const lights = buildLights(only({ lights: [def] }), m);
       const root = new Group();
       root.add(lights.group);

@@ -1,3 +1,4 @@
+import { isPhone } from '../render/quality.ts';
 import { el } from '../ui/components/dom.ts';
 import { type IconName, icon } from '../ui/components/icons.ts';
 import type { Controls } from './controls.ts';
@@ -9,15 +10,20 @@ const LOOK_SPEED = 0.0045;
 /** The stick starts where a thumb lands in this part of the screen; a drag anywhere else looks around. */
 const STICK_ZONE = { width: 0.42, top: 0.3 };
 
+/** What the on-screen controls feed: the game's Controls. */
+export type TouchInput = Pick<Controls, 'look' | 'setStick' | 'setClimb' | 'setLook' | 'press'>;
+
 export interface TouchHandlers {
   onMenu(): void;
   onChat(): void;
 }
 
+/** Where the player is, which decides the buttons shown: on foot, flying the drone, or riding in it. */
+export type TouchSeat = 'foot' | 'pilot' | 'passenger';
+
 /** True where the main way of pointing is a finger (phones and tablets), or with ?touch in the URL. */
 export function wantsTouchControls(): boolean {
-  if (new URLSearchParams(location.search).has('touch')) return true;
-  return navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches;
+  return new URLSearchParams(location.search).has('touch') || isPhone();
 }
 
 /**
@@ -26,13 +32,17 @@ export function wantsTouchControls(): boolean {
  * Controls, so the game reads touch like any other input.
  */
 export class TouchControls {
+  /** The controls' element, for the HUD to hold. */
   readonly root = el('div', { class: 'oh-touch' });
-  private readonly controls: Controls;
+  private readonly controls: TouchInput;
   private readonly surface: HTMLElement;
   private readonly ring = el('div', { class: 'oh-touch__ring' });
   private readonly knob = el('div', { class: 'oh-touch__knob' });
+  private readonly jump: HTMLButtonElement;
   private readonly descend: HTMLButtonElement;
-  private readonly home: HTMLButtonElement;
+  /** The pilot's own buttons: fly home, and look around. */
+  private readonly pilotRow = el('div', { class: 'oh-touch__row' });
+  private seat: TouchSeat | null = null;
   private stickPointer: number | null = null;
   private stickOrigin = { x: 0, y: 0 };
   private readonly looks = new Map<number, { x: number; y: number }>();
@@ -40,17 +50,16 @@ export class TouchControls {
   private descending = 0;
 
   /** `surface` is the game's canvas: touches on it move and look. */
-  constructor(controls: Controls, surface: HTMLElement, handlers: TouchHandlers) {
+  constructor(controls: TouchInput, surface: HTMLElement, handlers: TouchHandlers) {
     this.controls = controls;
     this.surface = surface;
-    document.documentElement.classList.add('is-touch');
 
     this.ring.append(this.knob);
     this.ring.hidden = true;
     this.ring.style.setProperty('--r', `${STICK_RADIUS}px`);
 
-    const jump = this.button('up', 'Jump, or climb in the drone', 'oh-touch__btn--jump');
-    this.hold(jump, (down) => {
+    this.jump = this.button('up', 'Jump, or climb in the drone', 'oh-touch__btn--jump');
+    this.hold(this.jump, (down) => {
       if (down) controls.press('jump');
       this.climbing = down ? 1 : 0;
       this.syncClimb();
@@ -63,23 +72,35 @@ export class TouchControls {
     const use = this.button(null, 'Use', 'oh-touch__btn--use');
     use.append('Use');
     this.hold(use, (down) => down && controls.press('interact'));
-    this.home = this.button('home', 'Fly home', 'oh-touch__btn--home');
-    this.hold(this.home, (down) => down && controls.press('home'));
-    const menu = this.button('menu', 'Menu', 'oh-touch__btn--menu');
-    menu.addEventListener('click', () => handlers.onMenu());
+    const home = this.button('home', 'Fly home', 'oh-touch__btn--home');
+    this.hold(home, (down) => down && controls.press('home'));
+    // Held like the right mouse button, and the same finger then drags the view: the drone
+    // keeps its heading meanwhile, and the view swings back when the finger lifts.
+    const look = this.button('eye', 'Look around without turning the drone (drag from here)', 'oh-touch__btn--look');
+    this.hold(
+      look,
+      (down) => controls.setLook(down),
+      (dx, dy) => controls.look(dx * LOOK_SPEED, dy * LOOK_SPEED),
+    );
+    const view = this.button('view', 'View from behind, and back', 'oh-touch__btn--view');
+    view.addEventListener('click', () => controls.press('view'));
     const chat = this.button('chat', 'Chat', 'oh-touch__btn--chat');
     chat.addEventListener('click', () => handlers.onChat());
+    const menu = this.button('menu', 'Menu', 'oh-touch__btn--menu');
+    menu.addEventListener('click', () => handlers.onMenu());
 
-    this.root.append(this.ring, el('div', { class: 'oh-touch__top' }, chat, menu), el('div', { class: 'oh-touch__pad' }, this.home, this.descend, use, jump));
+    this.pilotRow.append(home, look);
+    this.root.append(
+      this.ring,
+      el('div', { class: 'oh-touch__top' }, view, chat, menu),
+      el('div', { class: 'oh-touch__pad' }, this.pilotRow, el('div', { class: 'oh-touch__row' }, this.descend, use, this.jump)),
+    );
     this.root.hidden = true;
-    this.setFlying(false);
-    document.body.appendChild(this.root);
+    this.setSeat('foot');
 
     surface.addEventListener('pointerdown', (e) => this.down(e));
     surface.addEventListener('pointermove', (e) => this.move(e));
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) surface.addEventListener(type, (e) => this.up(e));
-    // A long press must not open the browser's menu over the game.
-    surface.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
   /** Shown while playing; hidden under the menu, the chat and the start screen. */
@@ -89,32 +110,54 @@ export class TouchControls {
     if (!on) this.release();
   }
 
-  /** In the drone the jump button climbs, and descend and fly-home appear. */
-  setFlying(on: boolean) {
-    if (this.descend.hidden === !on) return;
-    this.descend.hidden = !on;
-    this.home.hidden = !on;
-    if (!on) {
+  /**
+   * The buttons for where the player is. Flying the drone the jump button climbs, and descend,
+   * fly home and look around appear; a passenger has nothing to jump or climb with.
+   */
+  setSeat(seat: TouchSeat) {
+    if (seat === this.seat) return;
+    this.seat = seat;
+    const pilot = seat === 'pilot';
+    this.jump.hidden = seat === 'passenger';
+    this.descend.hidden = !pilot;
+    this.pilotRow.hidden = !pilot;
+    this.root.classList.toggle('is-aboard', seat !== 'foot');
+    // A button that went away while a finger was on it is let go.
+    if (seat === 'passenger') this.climbing = 0;
+    if (!pilot) {
       this.descending = 0;
-      this.syncClimb();
+      this.controls.setLook(false);
     }
+    this.syncClimb();
   }
 
   private button(name: IconName | null, label: string, cls: string): HTMLButtonElement {
     return el('button', { type: 'button', class: `oh-touch__btn ${cls}`, 'aria-label': label }, name ? icon(name) : null);
   }
 
-  /** Calls `on(true)` when a finger lands on the button and `on(false)` when it leaves. */
-  private hold(b: HTMLButtonElement, on: (down: boolean) => void) {
+  /**
+   * Calls `on(true)` when a finger lands on the button and `on(false)` when it leaves, and
+   * `drag` with each move of that finger in between (CSS pixels).
+   */
+  private hold(b: HTMLButtonElement, on: (down: boolean) => void, drag?: (dx: number, dy: number) => void) {
     let pointer: number | null = null;
+    let last = { x: 0, y: 0 };
     b.addEventListener('pointerdown', (e) => {
       if (pointer !== null) return;
       pointer = e.pointerId;
+      last = { x: e.clientX, y: e.clientY };
       b.setPointerCapture(e.pointerId);
       b.classList.add('is-down');
       on(true);
       e.preventDefault();
     });
+    if (drag) {
+      b.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== pointer) return;
+        drag(e.clientX - last.x, e.clientY - last.y);
+        last = { x: e.clientX, y: e.clientY };
+      });
+    }
     const end = (e: PointerEvent) => {
       if (e.pointerId !== pointer) return;
       pointer = null;
@@ -142,8 +185,10 @@ export class TouchControls {
     if (inZone && this.stickPointer === null) {
       this.stickPointer = e.pointerId;
       this.stickOrigin = { x: e.clientX, y: e.clientY };
-      this.ring.style.left = `${e.clientX}px`;
-      this.ring.style.top = `${e.clientY}px`;
+      // The HUD that holds the controls keeps clear of the notch, so it may not start at the screen's corner.
+      const box = this.root.getBoundingClientRect();
+      this.ring.style.left = `${e.clientX - box.left}px`;
+      this.ring.style.top = `${e.clientY - box.top}px`;
       this.ring.hidden = false;
       this.setStick(0, 0);
     } else {
@@ -186,6 +231,7 @@ export class TouchControls {
     this.climbing = 0;
     this.descending = 0;
     this.controls.setStick(0, 0, false);
+    this.controls.setLook(false);
     this.syncClimb();
   }
 }

@@ -4,12 +4,20 @@ dist
 *.db-*
 .DS_Store
 test-results
+# Builds and results of `pnpm bench` (not under test-results: Playwright empties that on every run).
+bench-results
 playwright-report
 .playwright-cli
 .idea
-.wrangler
-.dev.vars*
-worker-configuration.d.ts
+# The dev server's database (DATA_DIR).
+apps/server/data*
+.env
 
 # Verification captures from `pnpm screenshots`; the README uses the committed .webp copies.
 docs/screenshots/*.png
+
+# Uncut footstep takes kept by `pnpm sfx` for `--recut` (8 MB; the packed masters beside them are committed).
+assets/sfx/takes
+
+# Generated pictures and archives from the image and Design Studio work (over 100 MB).
+output

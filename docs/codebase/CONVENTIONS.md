@@ -1,0 +1,64 @@
+# Coding Conventions
+
+Verified on 2026-12-06 at commit `81739b3`.
+
+## Core Sections (Required)
+
+### 1) Naming Rules
+
+| Item | Rule | Example | Evidence |
+|------|------|---------|----------|
+| Files | camelCase in the client, lower-case single words in server and shared; kebab-case appears twice | `stableClusteredLighting.ts`, `runtime.ts`; `world-store.ts`, `chat-command.test.ts` | `apps/client/src/render/`, `apps/server/src/db/` |
+| Functions/methods | camelCase; factories named `create*`/`make*`/`build*`; static async `create` on classes | `startServer`, `createApiKey`, `makeClock`, `buildStaticWorld`, `WorldRuntime.create` | `apps/server/src/server.ts`, `api/keys.ts` |
+| Types/interfaces | PascalCase, no `I` prefix; zod schema and its type share one name | `ServerConfig`, `WorldStore`, `ClientMessage` | `apps/server/src/config.ts`, `packages/shared/src/protocol/messages.ts` |
+| Classes and private members | PascalCase classes; `private` / `private readonly` keyword (528 uses), no `_` prefix (0) and no `#` fields (0) | `private readonly statements` | `apps/server/src/db/database.ts` |
+| Constants/env vars | SCREAMING_SNAKE module constants; `as const` objects for groups; env vars SCREAMING_SNAKE | `IDLE_CHECK_MS`, `NET`, `PLAYER`, `DIMS`, `ALLOW_SIGNUPS` | `apps/server/src/server.ts`, `packages/shared/src/config.ts` |
+| Wire codes | kebab-case error and result codes | `signed-out`, `name-taken`, `rate-limited` | `apps/server/src/db/accounts.ts`, `api/rest.ts` |
+
+### 2) Formatting and Linting
+
+- Formatter: none configured (no Prettier, Biome or EditorConfig file in the repo).
+- Linter: none. `pnpm typecheck` and `scripts/check.ts` are the static checks.
+- Most relevant enforced rules: `strict`, `verbatimModuleSyntax` (`import type` / inline `type`), `erasableSyntaxOnly` (no enums, no constructor parameter properties), `allowImportingTsExtensions`, `isolatedModules`. `noUncheckedIndexedAccess` is explicitly `false`. `scripts/check.ts` rule `name-case`: no `toLowerCase()` on a display name; use `sameName` / `displayKey`.
+- Observed style (not enforced): single quotes, semicolons, 2-space indent, trailing commas, long lines (over 150 columns occur in `server.ts`).
+- Exceptions to a check rule go on the line: `// check-allow <rule>: <reason> (until YYYY-MM-DD, approved by <person>)`. One exists, on `formerAgentId` in `apps/server/src/agents/manager.ts`. An approver that names nobody ("pending") is refused.
+- Run commands: `pnpm typecheck`, `node scripts/check.ts`, or `pnpm check` for everything CI runs.
+
+### 3) Import and Module Conventions
+
+- Import grouping/order: Node built-ins (`node:` prefix), then third-party, then `@oilrig/shared`, then relative. Seen consistently in `server.ts`, `runtime.ts`, `tests/server/helpers.ts`; nothing enforces it.
+- Alias vs relative import policy: `@oilrig/shared` for the shared package; relative paths with the `.ts` extension everywhere else. Three is imported from `three/webgpu`, `three/tsl` and `three/addons/...`, never bare `three` (CLAUDE.md).
+- Public exports/barrel policy: one barrel, `packages/shared/src/index.ts` (`export *` of each module). Apps have no barrels except `apps/client/src/ui/components/index.ts`. Named exports throughout: no `export default` in `apps/*/src`, `packages/shared/src`, `scripts` or `tests`; only the Vite, Vitest and Playwright config files have one.
+
+### 4) Error and Logging Conventions
+
+- Error strategy by layer:
+  - Account and key operations return result objects: `{ ok: true, ... } | { ok: false, code, message }` (`db/accounts.ts`, `server.ts` `keys.create`).
+  - Agent and API operations throw `AgentError(code, message, status)`; `app.onError` in `api/rest.ts` turns it into `{ error: { code, message } }` with that status, and anything else into a logged 500 `server-error`.
+  - Socket messages are validated with `safeParse`; a bad one counts a strike, answers `bad-message`, and more than 50 close the socket (`server.ts`).
+  - Configuration errors throw plain `Error` at startup (`config.ts` `publicOrigin`).
+  - Client: `AuthError(code, message, status)` from `net/auth.ts`.
+- Logging style and required context fields: `console.log` / `console.error` only, with a bracketed area prefix: `[oilrig]`, `[ws]`, `[world]`, `[api]`, `[auth]`, `[mcp]`. No logging library, no structured fields, no request ids. The server logs only startup and unexpected errors (8 call sites).
+- Sensitive-data redaction rules: no explicit redaction code. Clients receive generic messages (`Something went wrong.`); the raw error goes to the server console only.
+
+### 5) Testing Conventions
+
+- Test file naming/location rule: `tests/unit/*.test.ts`, `tests/server/*.test.ts`, `tests/e2e/*.spec.ts`; a `helpers.ts` in each Vitest project. No tests beside source.
+- Mocking strategy norm: no mocks. Tests drive the real motor, Rapier world and server; the only `vi.*` use is fake timers in three unit files.
+- A test sets up the state it needs and does not rely on the test before it (CLAUDE.md; review only).
+- Coverage expectation: [TODO] none configured; see `[ASK USER]` in `CONCERNS.md`.
+
+### 6) Evidence
+
+- `tsconfig.base.json`, `scripts/check.ts`, `CLAUDE.md` ("Conventions", rule table)
+- `apps/server/src/server.ts`, `apps/server/src/db/database.ts`, `apps/server/src/api/rest.ts`, `apps/server/src/agents/manager.ts`
+- `apps/client/src/net/auth.ts`, `packages/shared/src/index.ts`
+- Terminal: grep counts for `private`, `_`-prefixed and `#` members; `console.*` call sites; `vi.*` uses
+
+## Extended Sections (Optional)
+
+### Repo-specific commit conventions
+
+- Commit subjects are full imperative sentences describing behaviour (`git log`: "Mark lines read in the store before the inbox").
+- No AI attribution in commits, PRs, issues or code (`.claude/settings.json` `attribution`; CLAUDE.md).
+- Comments explain why, often citing the failure that motivated the code (`server.ts` socket comments).

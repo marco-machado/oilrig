@@ -1,22 +1,65 @@
-import type { DronePose, Surface, Vec3 } from '@ocean-home/shared';
+import type { Surface, Vec3 } from '@oilrig/shared';
 
 /** Where a looping sample plays from: its source, level, filter and 3D panner. */
-interface LoopVoice {
+export interface LoopVoice {
   src: AudioBufferSourceNode;
   gain: GainNode;
   filter: BiquadFilterNode;
   panner: PannerNode;
 }
 
-const SPEED_OF_SOUND = 343;
+// AudioParam.value is the current point on the ramp. Compare its scheduled destination.
+const targets = new WeakMap<AudioParam, number>();
+export function setTarget(param: AudioParam, value: number, time: number, smoothing: number) {
+  if (targets.get(param) === value) return;
+  param.setTargetAtTime(value, time, smoothing);
+  targets.set(param, value);
+}
+
+export const SPEED_OF_SOUND = 343;
 const SFX = '/sfx/';
 
-/** Footstep sets per surface; water is the pool. */
-type StepSurface = Surface | 'water';
+/**
+ * Where the door meets its stop in door-slide.mp3 (s): the rollers run up to it and the thud
+ * begins there, where the file's level jumps. A newly generated file has it elsewhere: the
+ * door test in tests/e2e/render.spec.ts finds the thud in the file itself and fails until this
+ * agrees.
+ */
+const DOOR_STOP = 1.22;
+
+/** Match the impact of each mono step to its own surface and pace. Measure the
+ * decoded attack once, since the tails vary in length and the files are lossy. */
+export function prepareSteps(samples: Float32Array, rate: number, cuts: Array<[number, number]>) {
+  const steps = cuts.map(([offset, duration]) => {
+    const start = Math.round(offset * rate);
+    const end = Math.min(samples.length, start + Math.round(Math.min(0.08, duration) * rate));
+    let energy = 0;
+    for (let i = start; i < end; i++) energy += samples[i] ** 2;
+    const rms = Math.sqrt(energy / Math.max(1, end - start));
+    // Remove up to 12 ms of quiet pre-roll, retaining 1 ms before the attack.
+    // Trigger on actual contact, independent of capture or device latency.
+    let attack = start;
+    while (attack < end && Math.abs(samples[attack]) < rms * 0.1) attack++;
+    const trim = Math.max(0, Math.min(0.012, (attack - start) / rate - 0.001));
+    return { offset: offset + trim, duration: duration - trim, rms };
+  });
+  const levels = steps.map(s => s.rms).sort((a, b) => a - b);
+  const median = levels[levels.length >> 1];
+  return steps.map(({ offset, duration, rms }) => ({
+    offset, duration, gain: rms && median ? Math.max(0.6, Math.min(1.6, median / rms)) : 1,
+  }));
+}
 
 /**
- * Ambience (sea, wind, rain, thunder) is synthesized with WebAudio. Footsteps, the drone,
- * the elevator and the doors are sound effects generated with ElevenLabs (scripts/sfx.ts):
+ * Under a roof: the sea, the wind and anything else outdoors come through at about a third of
+ * their level (-10 dB) with only their low end left, and the rain is a murmur on the roof.
+ */
+export const INDOORS = { level: 0.32, cutoff: 520, rain: 0.1 } as const;
+
+/**
+ * Ambience (sea, wind, rain, thunder) is synthesized with WebAudio. Footsteps, the drone
+ * (its voice is `DroneSound` in world/drone.ts), the elevator and the doors are sound effects
+ * generated with ElevenLabs (scripts/sfx.ts):
  * footsteps come as one sprite per surface and gait, cut into single steps that are played
  * in a shuffled order with small pitch and level changes so no two in a row sound alike.
  */
@@ -24,6 +67,10 @@ export class SoundEngine {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private ambience!: BiquadFilterNode;
+  /** The level of everything that comes from outdoors: down under a roof. */
+  private outdoors!: GainNode;
+  /** Whether the listener is under a roof (a room, the drone's cabin), as of the last `update`. */
+  indoors = false;
   private white!: AudioBuffer;
   private brown!: AudioBuffer;
   private surfGain!: GainNode;
@@ -36,16 +83,19 @@ export class SoundEngine {
   private volume = 0.8;
   private windWander = 0;
   private washPhase = 0;
-  private readonly listenerPos = [0, 0, 0];
+  /** Where the listener is (`setListener`). */
+  readonly listenerPos = [0, 0, 0];
   private readonly buffers = new Map<string, AudioBuffer>();
-  private steps: Record<string, Array<[number, number]>> = {};
+  private readonly steps = new Map<string, ReturnType<typeof prepareSteps>>();
   private readonly lastStep = new Map<string, number>();
-  private drone: LoopVoice | null = null;
   private lift: LoopVoice | null = null;
-  /** Speed through the air aboard the drone: wind rush in the cabin. */
-  private slipstream = 0;
-  /** Inside the drone cabin: its own hum is close and muffled, the outside is quieter. */
-  private seated = false;
+  /** Each sliding door's latest sound, and when its door stops (context time). */
+  private readonly sliding = new Map<string, { src: AudioBufferSourceNode; gain: GainNode; stops: number }>();
+  /**
+   * Riding in a vehicle's cabin (the drone sets it): `inside`, its own hum is close and muffled
+   * and the outside is quieter; `slipstream`, the speed through the air, is wind rush.
+   */
+  readonly cabin = { inside: false, slipstream: 0 };
   private loaded: Promise<void> | null = null;
 
   /** Must be called from a user gesture. */
@@ -54,7 +104,7 @@ export class SoundEngine {
       void this.ctx.resume();
       return;
     }
-    const ctx = new AudioContext();
+    const ctx = new AudioContext({ latencyHint: 'interactive' });
     this.ctx = ctx;
     this.master = ctx.createGain();
     this.master.gain.value = this.volume;
@@ -62,11 +112,12 @@ export class SoundEngine {
     comp.threshold.value = -14;
     comp.ratio.value = 3;
     this.master.connect(comp).connect(ctx.destination);
-    // Outdoor ambience bus, muffled when indoors.
+    // Outdoor ambience bus: indoors it is muffled and well down, as behind walls and glass.
     this.ambience = ctx.createBiquadFilter();
     this.ambience.type = 'lowpass';
     this.ambience.frequency.value = 18000;
-    this.ambience.connect(this.master);
+    this.outdoors = ctx.createGain();
+    this.ambience.connect(this.outdoors).connect(this.master);
 
     this.white = this.noise(ctx, 'white');
     this.brown = this.noise(ctx, 'brown');
@@ -115,15 +166,20 @@ export class SoundEngine {
   private async loadSamples() {
     try {
       const res = await fetch(`${SFX}footsteps.json`);
-      this.steps = await res.json();
+      const cuts: Record<string, Array<[number, number]>> = await res.json();
+      const load = async (name: string) => {
+        const buffer = await this.fetchBuffer(name);
+        const key = /^steps-(.+)\.ogg$/.exec(name)?.[1];
+        if (key && cuts[key]) this.steps.set(key, prepareSteps(buffer.getChannelData(0), buffer.sampleRate, cuts[key]));
+      };
       // The loops and the surfaces underfoot most often first; the rest follow.
-      const first = ['drone-loop.wav', 'elevator-loop.wav', 'steps-wood-walk.wav', 'steps-wood-run.wav', 'steps-grating-walk.wav', 'steps-grating-run.wav', 'steps-stone-walk.wav', 'steps-stone-run.wav'];
-      await Promise.all(first.map((n) => this.fetchBuffer(n)));
-      const rest = Object.keys(this.steps)
-        .map((k) => `steps-${k}.wav`)
+      const first = ['drone-loop.flac', 'elevator-loop.flac', 'steps-wood-walk.ogg', 'steps-wood-run.ogg', 'steps-grating-walk.ogg', 'steps-grating-run.ogg', 'steps-stone-walk.ogg', 'steps-stone-run.ogg'];
+      await Promise.all(first.map(load));
+      const rest = Object.keys(cuts)
+        .map((k) => `steps-${k}.ogg`)
         .filter((n) => !first.includes(n))
         .concat(['elevator-chime.mp3', 'elevator-doors.mp3', 'door-slide.mp3']);
-      await Promise.all(rest.map((n) => this.fetchBuffer(n)));
+      await Promise.all(rest.map(load));
     } catch (e) {
       console.warn('Sound effects did not load:', e);
     }
@@ -136,7 +192,7 @@ export class SoundEngine {
 
   setVolume(v: number) {
     this.volume = v;
-    if (this.ctx) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.1);
+    if (this.ctx) setTarget(this.master.gain, v, this.ctx.currentTime, 0.1);
   }
 
   private noise(ctx: AudioContext, kind: 'white' | 'brown') {
@@ -173,23 +229,28 @@ export class SoundEngine {
     this.washPhase += dt * (0.12 + o.waveHeight * 0.05);
     const swell = 0.6 + 0.4 * Math.sin(this.washPhase * Math.PI * 2) * Math.sin(this.washPhase * 1.7 + 1);
     const sea = Math.min(1, 0.25 + o.waveHeight * 0.35);
-    this.surfGain.gain.setTargetAtTime(sea * swell * (0.25 + 0.55 * near), t, 0.3);
-    this.surfFilter.frequency.setTargetAtTime(280 + 900 * near + 300 * sea, t, 0.5);
+    setTarget(this.surfGain.gain, sea * swell * (0.25 + 0.55 * near), t, 0.3);
+    setTarget(this.surfFilter.frequency, 280 + 900 * near + 300 * sea, t, 0.5);
     const slap = Math.max(0, Math.sin(this.washPhase * Math.PI * 2 * 1.3)) ** 6;
-    this.washGain.gain.setTargetAtTime(near * sea * slap * 0.35, t, 0.08);
+    setTarget(this.washGain.gain, near * sea * slap * 0.35, t, 0.08);
 
     this.windWander += (Math.random() - 0.5) * dt * 3;
     this.windWander *= 0.995;
     // Aboard the drone the slipstream adds to the wind, deeper and steadier than a gust.
-    const ws = o.windSpeed + this.slipstream * 0.7;
+    const ws = o.windSpeed + this.cabin.slipstream * 0.7;
     const exposure = 0.55 + 0.45 * (1 - near);
-    this.windGain.gain.setTargetAtTime(Math.min(0.5, (ws / 18) ** 2 * 0.6) * exposure, t, 0.4);
-    this.windFilter.frequency.setTargetAtTime(380 + ws * 25 + this.windWander * 120 - this.slipstream * 6, t, 0.6);
+    setTarget(this.windGain.gain, Math.min(0.5, (ws / 18) ** 2 * 0.6) * exposure, t, 0.4);
+    setTarget(this.windFilter.frequency, 380 + ws * 25 + this.windWander * 120 - this.cabin.slipstream * 6, t, 0.6);
 
-    this.rainGain.gain.setTargetAtTime(o.rain * (o.indoors ? 0.35 : 0.22), t, 0.5);
-    this.rainFilter.type = o.indoors ? 'lowpass' : 'highpass';
-    this.rainFilter.frequency.setTargetAtTime(o.indoors ? 900 : 2200, t, 0.3);
-    this.ambience.frequency.setTargetAtTime(o.indoors ? 700 : 18000, t, 0.25);
+    // Indoors the rain is a soft drumming on the roof, quieter than the hiss of it outside.
+    setTarget(this.rainGain.gain, o.rain * (o.indoors ? INDOORS.rain : 0.22), t, 0.5);
+    const rainType = o.indoors ? 'lowpass' : 'highpass';
+    if (this.rainFilter.type !== rainType) this.rainFilter.type = rainType;
+    setTarget(this.rainFilter.frequency, o.indoors ? 700 : 2200, t, 0.3);
+    setTarget(this.ambience.frequency, o.indoors ? INDOORS.cutoff : 18000, t, 0.25);
+    // (The drone's cabin lets more through than a room: the slipstream is part of flying it.)
+    setTarget(this.outdoors.gain, o.indoors ? (this.cabin.inside ? 0.6 : INDOORS.level) : 1, t, 0.25);
+    this.indoors = o.indoors;
   }
 
   /** Places the listener at the camera. */
@@ -202,15 +263,15 @@ export class SoundEngine {
     const l = ctx.listener;
     const t = ctx.currentTime;
     if (l.positionX) {
-      l.positionX.setTargetAtTime(p.x, t, 0.02);
-      l.positionY.setTargetAtTime(p.y, t, 0.02);
-      l.positionZ.setTargetAtTime(p.z, t, 0.02);
-      l.forwardX.setTargetAtTime(forward.x, t, 0.02);
-      l.forwardY.setTargetAtTime(forward.y, t, 0.02);
-      l.forwardZ.setTargetAtTime(forward.z, t, 0.02);
-      l.upX.setTargetAtTime(up.x, t, 0.02);
-      l.upY.setTargetAtTime(up.y, t, 0.02);
-      l.upZ.setTargetAtTime(up.z, t, 0.02);
+      setTarget(l.positionX, p.x, t, 0.02);
+      setTarget(l.positionY, p.y, t, 0.02);
+      setTarget(l.positionZ, p.z, t, 0.02);
+      setTarget(l.forwardX, forward.x, t, 0.02);
+      setTarget(l.forwardY, forward.y, t, 0.02);
+      setTarget(l.forwardZ, forward.z, t, 0.02);
+      setTarget(l.upX, up.x, t, 0.02);
+      setTarget(l.upY, up.y, t, 0.02);
+      setTarget(l.upZ, up.z, t, 0.02);
     } else {
       l.setPosition(p.x, p.y, p.z);
       l.setOrientation(forward.x, forward.y, forward.z, up.x, up.y, up.z);
@@ -227,18 +288,25 @@ export class SoundEngine {
     return p;
   }
 
-  private place(p: PannerNode, x: number, y: number, z: number, smooth = 0.03) {
+  /** The audio clock, or null before `start`. */
+  get now(): number | null {
+    return this.ctx ? this.ctx.currentTime : null;
+  }
+
+  /** Moves a voice's panner to a point in the world. */
+  place(p: PannerNode, x: number, y: number, z: number, smooth = 0.03) {
     const t = this.ctx!.currentTime;
     if (p.positionX) {
-      p.positionX.setTargetAtTime(x, t, smooth);
-      p.positionY.setTargetAtTime(y, t, smooth);
-      p.positionZ.setTargetAtTime(z, t, smooth);
+      setTarget(p.positionX, x, t, smooth);
+      setTarget(p.positionY, y, t, smooth);
+      setTarget(p.positionZ, z, t, smooth);
     } else {
       p.setPosition(x, y, z);
     }
   }
 
-  private loopVoice(name: string, refDistance: number, bus: AudioNode): LoopVoice | null {
+  /** A looping sample at a point in the world, silent until its gain is raised; null until the sample has loaded. */
+  loopVoice(name: string, refDistance: number, bus: AudioNode = this.master): LoopVoice | null {
     const buf = this.buffers.get(name);
     if (!buf) return null;
     const ctx = this.ctx!;
@@ -256,68 +324,56 @@ export class SoundEngine {
     return { src, gain, filter, panner };
   }
 
-  /** The listener sits in the drone (changes how loud and muffled things sound). */
-  setSeated(seated: boolean) {
-    this.seated = seated;
-  }
-
-  /**
-   * The drone: four ducted rotors, pitched by rotor speed, placed in 3D with Doppler.
-   * `airspeed` is the listener's own speed aboard it (0 when not aboard): the slipstream.
-   */
-  setDrone(pose: DronePose | null, airspeed = 0) {
-    const ctx = this.ctx;
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    this.slipstream = airspeed;
-    if (!pose || !pose.visible || pose.rotor < 0.01) {
-      this.drone?.gain.gain.setTargetAtTime(0, t, 0.4);
-      return;
-    }
-    this.drone ??= this.loopVoice('drone-loop.wav', 14, this.master);
-    const v = this.drone;
-    if (!v) return;
-    const [x, y, z] = pose.position;
-    const lx = x - this.listenerPos[0];
-    const ly = y + 1.5 - this.listenerPos[1];
-    const lz = z - this.listenerPos[2];
-    const dist = Math.max(1, Math.hypot(lx, ly, lz));
-    // Doppler from the speed along the line of sight (positive = receding).
-    const vr = this.seated ? 0 : (pose.velocity[0] * lx + pose.velocity[1] * ly + pose.velocity[2] * lz) / dist;
-    const doppler = SPEED_OF_SOUND / (SPEED_OF_SOUND + Math.max(-150, Math.min(150, vr)));
-    const rpm = Math.max(0, pose.rotor);
-    v.src.playbackRate.setTargetAtTime(Math.max(0.3, (0.55 + 0.5 * rpm) * doppler), t, 0.08);
-    v.gain.gain.setTargetAtTime(Math.min(1.2, rpm * rpm * 1.1) * (this.seated ? 0.55 : 1), t, 0.15);
-    // Air absorbs the highs over distance; the cabin muffles them for whoever sits inside.
-    v.filter.frequency.setTargetAtTime(this.seated ? 1800 : Math.max(500, 15000 * Math.exp(-dist / 380)), t, 0.1);
-    this.place(v.panner, x, y + 1.5, z);
-  }
-
   /** The elevator car: motor hum while it travels. */
   setElevator(carCenter: Vec3, moving: boolean) {
     const ctx = this.ctx;
     if (!ctx) return;
-    this.lift ??= this.loopVoice('elevator-loop.wav', 3, this.master);
+    this.lift ??= this.loopVoice('elevator-loop.flac', 3, this.master);
     const v = this.lift;
     if (!v) return;
-    v.gain.gain.setTargetAtTime(moving ? 0.55 : 0, ctx.currentTime, moving ? 0.4 : 0.25);
+    setTarget(v.gain.gain, moving ? 0.55 : 0, ctx.currentTime, moving ? 0.4 : 0.25);
     this.place(v.panner, carCenter[0], carCenter[1], carCenter[2]);
   }
 
-  /** A one-shot sample at a point in the world. */
-  playAt(name: 'elevator-chime.mp3' | 'elevator-doors.mp3' | 'door-slide.mp3', at: Vec3, level = 1, refDistance = 4) {
+  /**
+   * A one-shot sample at a point in the world. With `lands`, the moment `lands.at` s into the
+   * file is heard `lands.in` s from now: the sample starts that far ahead of it, part-way in.
+   */
+  playAt(name: 'elevator-chime.mp3' | 'elevator-doors.mp3' | 'door-slide.mp3', at: Vec3, level = 1, refDistance = 4, lands?: { at: number; in: number }) {
     const ctx = this.ctx;
     const buf = this.buffers.get(name);
     if (!ctx || !buf) return;
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.playbackRate.value = 0.96 + Math.random() * 0.08;
+    const rate = 0.96 + Math.random() * 0.08;
+    src.playbackRate.value = rate;
+    const from = lands ? Math.max(0, lands.at - lands.in * rate) : 0;
     const g = ctx.createGain();
-    g.gain.value = level;
+    g.gain.value = from > 0 ? 0 : level;
+    if (from > 0) {
+      // A sample that starts part-way in fades in, or its first instant is a click.
+      g.gain.setValueAtTime(0, ctx.currentTime);
+      g.gain.linearRampToValueAtTime(level, ctx.currentTime + 0.08);
+    }
     const p = this.panner(refDistance, 1.2);
     this.place(p, at[0], at[1], at[2], 0.001);
     src.connect(g).connect(p).connect(this.master);
-    src.start();
+    src.start(0, from);
+    return { src, gain: g };
+  }
+
+  /** A sliding door that will be `seconds` on the move: its rollers, then the thud as it stops. */
+  doorSlide(id: string, at: Vec3, seconds: number) {
+    const now = this.ctx?.currentTime ?? 0;
+    // A door that turns back part-way never reaches the stop its sound was going to thud for.
+    const was = this.sliding.get(id);
+    if (was && now < was.stops) {
+      was.gain.gain.cancelScheduledValues(now);
+      was.gain.gain.setTargetAtTime(0, now, 0.02);
+      was.src.stop(now + 0.15);
+    }
+    const voice = this.playAt('door-slide.mp3', at, 0.7, 3, { at: DOOR_STOP, in: seconds });
+    if (voice) this.sliding.set(id, { ...voice, stops: now + seconds });
   }
 
   thunder(delaySeconds: number) {
@@ -336,30 +392,35 @@ export class SoundEngine {
     g.gain.exponentialRampToValueAtTime(peak, t0 + 0.08 + delaySeconds * 0.05);
     g.gain.exponentialRampToValueAtTime(peak * 0.5, t0 + 1.2);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + 5);
-    src.connect(f).connect(g).connect(this.master);
+    // Through the outdoor bus: under a roof thunder is a duller, more distant roll.
+    src.connect(f).connect(g).connect(this.ambience);
     src.start(t0, Math.random() * 2);
     src.stop(t0 + 5.2);
   }
 
-  /** One footstep of the local player: a random step from the surface's set, never the same one twice running. */
-  footstep(surface: StepSurface | undefined, run: boolean, strength = 1) {
+  /** One footstep of the local player: a random step from the surface's set, never the same one
+   * twice running, a little to the left and to the right in turn. */
+  footstep(surface: Surface | undefined, run: boolean, strength = 1, left?: boolean) {
     const ctx = this.ctx;
     if (!ctx) return;
     const key = `${surface ?? 'stone'}-${run ? 'run' : 'walk'}`;
-    const slices = this.steps[key];
-    const buf = this.buffers.get(`steps-${key}.wav`);
+    const slices = this.steps.get(key);
+    const buf = this.buffers.get(`steps-${key}.ogg`);
     if (!slices?.length || !buf) return;
     let i = Math.floor(Math.random() * slices.length);
     if (slices.length > 1 && i === this.lastStep.get(key)) i = (i + 1 + Math.floor(Math.random() * (slices.length - 1))) % slices.length;
     this.lastStep.set(key, i);
-    const [offset, duration] = slices[i];
+    const { offset, duration, gain } = slices[i];
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.playbackRate.value = 0.94 + Math.random() * 0.12;
     const g = ctx.createGain();
-    const level = (run ? 0.62 : 0.5) * strength * (0.82 + Math.random() * 0.3);
+    // Leave room for wind and surf under the close, dry footstep recordings.
+    const level = (run ? 0.24 : 0.19) * strength * gain * (0.96 + Math.random() * 0.08);
     g.gain.value = Math.min(1.4, level);
-    src.connect(g).connect(this.master);
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = left === undefined ? 0 : left ? -0.14 : 0.14;
+    src.connect(g).connect(pan).connect(this.master);
     src.start(ctx.currentTime, offset, duration);
   }
 }

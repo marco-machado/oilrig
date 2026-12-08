@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { StaticWorld, Vec3 } from '@ocean-home/shared';
-import { findPlace } from '@ocean-home/shared';
+import type { StaticWorld, Vec3 } from '@oilrig/shared';
+import { DIMS, findPlace } from '@oilrig/shared';
 import { allDoorsOpen, motor, walk, world } from './helpers.ts';
 
 // Every route is walked by the real character controller against the real colliders,
@@ -39,7 +39,7 @@ describe('walkability', () => {
       { outside: [-6.8, 4], sill: [-6.8, 2] }, // south (living room)
       { outside: [3.2, 4], sill: [3.2, 2] }, // south (kitchen)
       { outside: [-6, -13.5], sill: [-6, -12] }, // north
-      { outside: [10, -4.8], sill: [8, -4.8] }, // east (pool)
+      { outside: [10, -4.8], sill: [8, -4.8] }, // east
       { outside: [-25.6, -4], sill: [-24, -4] }, // west
     ];
     for (const d of doors) {
@@ -53,19 +53,15 @@ describe('walkability', () => {
     expect(walk(motor(sw, [-25.6, 20.05, -4]), [[-24, -4], [-6, -4], [8, -4.8], [10, -4.8]]).reached).toBe(true);
   });
 
-  it('terrace → kitchen → pool deck through the east door', () => {
+  it('terrace → kitchen → east terrace through the east door', () => {
     expectArrive(place('terrace'), [[3.2, 4], [3.2, 0], [3, -6]], 'kitchen', { minY: 19.9 });
-    expectArrive(place('kitchen'), [[6.5, -4.8], [10, -4.8], [15, -3]], 'pool-deck', { minY: 19.9 });
+    expectArrive(place('kitchen'), [[6.5, -4.8], [10, -4.8], [15, -3]], 'east-terrace', { minY: 19.9 });
   });
 
-  it('pool deck → down the pool steps → pool floor → back out', () => {
-    // The steps are at the east end; the pool sides are too tall to climb.
-    const r = expectArrive(place('pool-deck'), [[20.8, -4.5], [20.8, -8], [19.6, -8], [14, -8]], 'pool');
-    expect(r.minY).toBeGreaterThan(18.4);
-    const m = motor(sw, place('pool'));
-    const back = walk(m, [[19.6, -8], [20.8, -8], [20.8, -4.5], [15, -3]]);
-    expect(back.reached, `stuck heading to ${back.stuckAt} from ${back.final.map((v) => v.toFixed(2))}`).toBe(true);
-    expect(back.final[1]).toBeGreaterThan(20);
+  it('the east terrace is one level, open floor from the house to the planters', () => {
+    const r = walk(motor(sw, place('east-terrace')), [[20.8, -4.5], [20.8, -11.5], [10, -11.5], [10, -6], [15, -8], [15, -3]]);
+    expect(r.reached, `stuck heading to ${r.stuckAt} from ${r.final.map((v) => v.toFixed(2))}`).toBe(true);
+    expect(r.minY).toBeGreaterThan(19.9);
   });
 
   it('terrace → bridge → helipad', () => {
@@ -86,7 +82,7 @@ describe('walkability', () => {
     );
   });
 
-  it('lower walkway → down the stair tower → boat landing → swim platform', () => {
+  it('lower walkway → down the stair tower → boat landing', () => {
     const tower: Array<[number, number]> = [
       [-19.4, 16.5],
       [-19.4, 18.7],
@@ -98,8 +94,15 @@ describe('walkability', () => {
     }
     tower.pop(); // the last flight ends on the landing deck, no lane change
     expectArrive(place('walkway-south'), [[-19.4, 16.5], ...tower, [-12.5, 19.3], [-16, 21.8]], 'boat-landing', { minY: 2.8 });
-    // Around the north side of the elevator shaft to the swim stair.
-    expectArrive(place('boat-landing'), [[-14, 19.4], [-10.5, 19.6], [-10.5, 21], [-7, 21], [-5, 21]], 'swim-platform', { minY: 1.1 });
+  });
+
+  it('the boat landing is railed all round: walking east off its end stops at the rail', () => {
+    // Around the north side of the elevator shaft to the landing's east end, then on east.
+    const r = walk(motor(sw, place('boat-landing')), [[-14, 19.4], [-10.5, 19.6], [-10.5, 21], [-7, 21]]);
+    expect(r.reached).toBe(false);
+    expect(r.stuckAt).toEqual([-7, 21]);
+    expect(r.final[0]).toBeLessThan(DIMS.LANDING.x1);
+    expect(r.minY).toBeGreaterThan(2.8);
   });
 
   it('furniture is solid: walking straight at a lounge sofa stops at its edge', () => {
@@ -117,16 +120,6 @@ describe('walkability', () => {
 
   it('terrace → between the outdoor sofas → firepit lounge', () => {
     expectArrive(place('terrace'), [[-7.5, 8.8], [-9, 9.4]], 'firepit', { minY: 19.9 });
-  });
-
-  it('lower walkway → hammock nets, and up onto one with a jump', () => {
-    expectArrive(place('walkway-west'), [[-24.5, -16.3], [-16.5, -16.3]], 'hammocks', { minY: 15.8 });
-    const m = motor(sw, place('hammocks'));
-    // Face the net (north) and jump on.
-    for (let i = 0; i < 40; i++) m.step({ forward: 1, right: 0, run: false, jump: i === 5, yaw: 0 }, 1 / 60);
-    for (let i = 0; i < 60; i++) m.step({ forward: 0.4, right: 0, run: false, jump: false, yaw: 0 }, 1 / 60);
-    expect(m.state.position[1]).toBeGreaterThan(16.3);
-    expect(m.state.position[2]).toBeLessThan(-17.3);
   });
 
   it('jumps just as high at the browser’s 120 Hz physics step as at 60 Hz', () => {

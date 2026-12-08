@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { WorldStore } from '../../apps/server/src/world/store.ts';
-import { CharacterMotor, type MoveInput, type StaticWorld, type Vec3, buildStaticWorld, getLayout } from '@ocean-home/shared';
+import { CharacterMotor, PLAYER, type MoveInput, type StaticWorld, type Vec3, buildStaticWorld, getLayout } from '@oilrig/shared';
 
 export const DT = 1 / 60;
 
@@ -37,7 +37,8 @@ export function walk(m: CharacterMotor, waypoints: Array<[number, number]>, opts
   for (const [tx, tz] of waypoints) {
     const start = m.state.position;
     const dist0 = Math.hypot(tx - start[0], tz - start[2]);
-    const maxSteps = Math.ceil(((dist0 / 2.5 + 6) * 1) / DT);
+    const speed = opts.run ? PLAYER.runSpeed : PLAYER.walkSpeed;
+    const maxSteps = Math.ceil((dist0 / speed + 6) / DT);
     let ok = false;
     for (let i = 0; i < maxSteps; i++) {
       const [x, y, z] = m.state.position;
@@ -74,7 +75,7 @@ export async function makeWorld(opts: { weatherSeed?: number; drone?: { startLan
   const [{ World }, { MemoryWorldStore }, { makeClock }] = await Promise.all([
     import('../../apps/server/src/world/world.ts'),
     import('../../apps/server/src/world/store.ts'),
-    import('@ocean-home/shared'),
+    import('@oilrig/shared'),
   ]);
   await RAPIER.init();
   return World.create({
@@ -86,5 +87,5 @@ export async function makeWorld(opts: { weatherSeed?: number; drone?: { startLan
   });
 }
 
-/** A signed-in person, as the Worker would vouch for them. */
+/** A signed-in person, as the server would vouch for them. */
 export const who = (name: string) => ({ userId: name.toLowerCase().replace(/[^a-z0-9]/g, '').padEnd(16, '0').slice(0, 16), name });

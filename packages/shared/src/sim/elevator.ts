@@ -71,11 +71,16 @@ const ease = (v: number) => {
   return u * u * (3 - 2 * u);
 };
 
+/** Server ms when the doors stand fully open at the end of this state: of the trip, or of a standing car's opening. */
+export function doorsOpenAt(s: ElevatorState) {
+  return s.from === s.to ? s.t0 + doorMs : s.t0 + 2 * doorMs + travelMs(s.from, s.to);
+}
+
 export function elevatorPose(s: ElevatorState, now: number): ElevatorPose {
   const e = now - s.t0;
   if (s.from === s.to) {
     const doors = ease(e / doorMs);
-    return { y: stops[s.to], vy: 0, doors, phase: e < doorMs ? 'opening' : 'open', stop: s.to, openSince: s.t0 + doorMs };
+    return { y: stops[s.to], vy: 0, doors, phase: e < doorMs ? 'opening' : 'open', stop: s.to, openSince: doorsOpenAt(s) };
   }
   if (e < doorMs) return { y: stops[s.from], vy: 0, doors: 1 - ease(e / doorMs), phase: 'closing', stop: s.from, openSince: 0 };
   const tt = travelMs(s.from, s.to);
@@ -85,7 +90,7 @@ export function elevatorPose(s: ElevatorState, now: number): ElevatorPose {
     return { y: stops[s.from] + dir * r.x, vy: dir * r.v, doors: 0, phase: 'travel', stop: null, openSince: 0 };
   }
   const o = e - doorMs - tt;
-  return { y: stops[s.to], vy: 0, doors: ease(o / doorMs), phase: o < doorMs ? 'opening' : 'open', stop: s.to, openSince: s.t0 + 2 * doorMs + tt };
+  return { y: stops[s.to], vy: 0, doors: ease(o / doorMs), phase: o < doorMs ? 'opening' : 'open', stop: s.to, openSince: doorsOpenAt(s) };
 }
 
 /** Whether the landing gate at `stop` lets people through: the car is there with its doors mostly open. */
@@ -113,15 +118,15 @@ export interface ElevatorPanel {
   position: Vec3;
 }
 
-/** Call buttons on the post beside each landing door. */
+/** Call buttons on the pilaster east of each landing door. */
 export function elevatorPanels(): ElevatorPanel[] {
-  const { door, z0 } = ELEVATOR;
-  return stops.map((y, stop) => ({ stop, position: [door.x1 + 0.24, y + 1.15, z0 - 0.1] as Vec3 }));
+  const { x1, z0, portal } = ELEVATOR;
+  return stops.map((y, stop) => ({ stop, position: [x1 + 0.02, y + 1.1, z0 - portal - 0.02] as Vec3 }));
 }
 
-/** The panel inside the car, on its east wall by the door. */
+/** The panel inside the car, on a post at its east side by the door. */
 export function carPanel(carY: number): Vec3 {
-  return [ELEVATOR.x1 - 0.08, carY + 1.15, ELEVATOR.z0 + 0.42];
+  return [ELEVATOR.x1 - 0.2, carY + 1.1, ELEVATOR.z0 + 0.45];
 }
 
 export interface ElevatorHooks {

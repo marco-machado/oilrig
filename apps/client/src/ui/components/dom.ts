@@ -8,10 +8,12 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<
   return e;
 }
 
-const tpl = document.createElement('template');
+let tpl: HTMLTemplateElement | undefined;
 
 /** Parses trusted, static SVG markup (the icon set) into an element. */
 export function svg(markup: string): SVGSVGElement {
+  // Made on first use: this module is also loaded where there is no document (the unit tests).
+  tpl ??= document.createElement('template');
   tpl.innerHTML = markup;
   return tpl.content.firstElementChild!.cloneNode(true) as SVGSVGElement;
 }

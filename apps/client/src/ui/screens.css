@@ -1,4 +1,4 @@
-/* Where the components sit: HUD, menu, section sheets, dialog, sign in, avatar labels. */
+/* Where the components sit: HUD, menu, section sheets, dialog, sign in. */
 
 .oh-hud,
 .oh-menu,
@@ -31,7 +31,9 @@
   animation: oh-drop-in var(--dur-4) var(--ease-out) both;
 }
 
-.oh-status.is-leaving {
+.oh-status.is-leaving,
+.oh-compass.is-leaving,
+.oh-compass-deg.is-leaving {
   animation: oh-fade-out var(--dur-2) var(--ease-in) forwards;
 }
 
@@ -68,6 +70,106 @@
 
 .oh-wind {
   transition: transform 1s var(--ease-std);
+}
+
+/* Compass: a tape of bearings that slides under a fixed mark. */
+
+.oh-compass {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  width: 260px;
+  height: 38px;
+  margin-left: -130px;
+  border-radius: 999px;
+  overflow: hidden;
+  animation: oh-drop-in var(--dur-4) var(--ease-out) 30ms both;
+}
+
+.oh-compass__tape {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent 4%, #000 30%, #000 70%, transparent 96%);
+  mask-image: linear-gradient(90deg, transparent 4%, #000 30%, #000 70%, transparent 96%);
+}
+
+.oh-compass__strip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  will-change: transform;
+}
+
+.oh-compass__pt {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40px;
+  margin-left: -20px;
+  padding-top: 17px;
+  text-align: center;
+  font: 500 10px/1 var(--font-mono);
+  letter-spacing: 0.04em;
+  color: var(--oh-ink-3);
+}
+
+.oh-compass__pt::before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  width: 1px;
+  height: 5px;
+  margin-left: -0.5px;
+  background: var(--oh-ink-3);
+}
+
+.oh-compass__pt.is-inter {
+  color: var(--oh-ink-2);
+}
+
+.oh-compass__pt.is-cardinal {
+  padding-top: 16px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--oh-ink);
+}
+
+.oh-compass__pt.is-cardinal::before {
+  height: 7px;
+  top: 5px;
+  background: var(--oh-ink-2);
+}
+
+.oh-compass__pt.is-north {
+  color: var(--oh-rig);
+}
+
+.oh-compass__mark {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  margin-left: -4px;
+  border: 4px solid transparent;
+  border-top: 5px solid var(--oh-rig);
+  border-bottom: 0;
+}
+
+.oh-compass-deg {
+  position: absolute;
+  top: 60px;
+  left: 50%;
+  width: 52px;
+  height: 22px;
+  margin-left: -26px;
+  border-radius: 999px;
+  text-align: center;
+  font: 500 11.5px/20px var(--font-mono);
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--oh-ink);
+  animation: oh-drop-in var(--dur-4) var(--ease-out) 60ms both;
 }
 
 .oh-presence {
@@ -150,6 +252,10 @@
   gap: 8px;
 }
 
+.oh-chat:has(~ .oh-flight:not([hidden])) {
+  bottom: calc(var(--flight-height, 0px) + 30px);
+}
+
 .oh-chat__log {
   display: flex;
   flex-direction: column;
@@ -191,6 +297,23 @@
   background: rgba(5, 12, 18, 0.42);
   color: var(--oh-ink-2);
   font-size: 12.5px;
+}
+
+/* A private line: only its sender and the one it is for see it. */
+.oh-chat__line--private {
+  background: rgba(6, 30, 37, 0.66);
+  color: var(--oh-sea);
+  box-shadow: inset 2px 0 0 var(--oh-sea);
+}
+
+.oh-chat__private {
+  margin-right: 7px;
+  font: 600 9.5px/1 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  vertical-align: 1px;
+  color: var(--oh-sea);
+  opacity: 0.75;
 }
 
 .oh-chat__line.is-faded {
@@ -241,6 +364,21 @@
 .oh-chatbox__hint .oh-kbd {
   height: 19px;
   font-size: 10px;
+}
+
+/* How to whisper, while the box is empty: there it does not crowd what is typed. */
+.oh-chatbox__hint .oh-chatbox__whisper {
+  display: none;
+}
+
+.oh-chatbox .oh-input:placeholder-shown + .oh-chatbox__hint .oh-chatbox__whisper {
+  display: inline-flex;
+}
+
+@media (max-width: 520px) {
+  .oh-chatbox .oh-input:placeholder-shown + .oh-chatbox__hint .oh-chatbox__whisper {
+    display: none;
+  }
 }
 
 /* Right column under the presence pill: who's aboard (Tab) and the performance readout (F3). */
@@ -314,9 +452,9 @@
   font-size: 26px;
 }
 
-.oh-perfhud .oh-caption {
-  font: 500 11px/1.2 var(--font-mono);
-  letter-spacing: 0.02em;
+.oh-perfhud .oh-caption--mono {
+  font-size: 11px;
+  line-height: 1.2;
 }
 
 .oh-perf-top {
@@ -369,6 +507,8 @@
   left: 50%;
   bottom: 20px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: max-content;
   justify-items: center;
   gap: 10px;
   max-width: calc(100vw - 32px);
@@ -571,6 +711,7 @@
   align-items: center;
   gap: 6px 16px;
   min-height: 36px;
+  max-width: 100%;
   padding: 7px 16px;
   border-radius: 999px;
   font-size: 12.5px;
@@ -592,6 +733,153 @@
 .oh-flight__seat {
   color: var(--oh-ink);
   font-weight: 600;
+}
+
+/* In the cabin, supplement the physical panel without repeating the controls. */
+.oh-flight--summary :is(.oh-gauge--horizon, .oh-flight__hint) {
+  display: none;
+}
+
+.oh-flight--summary .oh-gauges {
+  background: var(--oh-glass-strong);
+  padding: 9px 4px;
+}
+
+.oh-flight--summary .oh-gauge {
+  padding: 0 9px;
+  min-width: 80px;
+  gap: 4px;
+}
+
+.oh-flight--summary .oh-gauge__value {
+  font-size: 16px;
+}
+
+.oh-flight--summary .oh-gauge:nth-child(2) {
+  border: 0;
+}
+
+@media (min-width: 761px) {
+  /* Keep the centre of the physical panel clear at narrow fields of view. */
+  .oh-flight--summary {
+    left: 16px;
+    transform: none;
+    animation-name: oh-rise;
+  }
+
+  .oh-flight--summary .oh-gauge {
+    min-width: 60px;
+    padding: 0 5px;
+  }
+
+  .oh-flight--summary .oh-gauge__value {
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 760px), (max-height: 540px) {
+  .oh-flight {
+    bottom: 10px;
+    gap: 6px;
+    max-width: calc(100vw - 20px);
+  }
+
+  .oh-gauges {
+    padding: 8px 4px;
+    background: var(--oh-glass-strong);
+  }
+
+  .oh-gauge {
+    min-width: 76px;
+    padding: 0 8px;
+    gap: 5px;
+  }
+
+  .oh-gauge__value {
+    font-size: 16px;
+  }
+
+  .oh-horizon {
+    width: 38px;
+    height: 38px;
+  }
+
+  .oh-flight__hint {
+    border-radius: 14px;
+    gap: 4px 12px;
+    font-size: 12px;
+    padding: 6px 8px;
+  }
+}
+
+@media (max-width: 600px) {
+  .oh-flight {
+    width: calc(100vw - 20px);
+  }
+
+  .oh-gauges {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    align-items: center;
+    row-gap: 12px;
+  }
+
+  .oh-gauge:nth-child(4) {
+    border: 0;
+  }
+
+  .oh-horizon__side {
+    min-width: 0;
+  }
+
+  .oh-rotor__track {
+    width: 25px;
+  }
+
+  .oh-flight--summary .oh-gauges {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .oh-flight--summary .oh-gauge {
+    padding: 0 2px;
+    min-width: 0;
+  }
+
+  .oh-flight--summary .oh-gauge__value {
+    font-size: clamp(12px, 3.6vw, 16px);
+  }
+
+  .oh-flight--summary .oh-gauge__unit {
+    font-size: 9px;
+    margin-left: 2px;
+  }
+}
+
+@media (max-width: 360px) {
+  .oh-gauge--horizon {
+    padding: 0;
+    gap: 3px;
+  }
+
+  .oh-rotor__label {
+    display: none;
+  }
+}
+
+@media (max-height: 640px) {
+  .oh-flight__hint > span:not(.oh-flight__seat) {
+    display: none;
+  }
+
+  .oh-flight__hint {
+    min-height: 0;
+    padding: 3px 10px;
+  }
+
+  .oh-flight:has(.oh-autopilot:not([hidden])) .oh-flight__hint {
+    display: none;
+  }
 }
 
 /* Autopilot: a status pill above the instruments while the drone flies itself home. */
@@ -640,6 +928,37 @@
 .oh-menu {
   z-index: 12;
   pointer-events: none;
+}
+
+.oh-map {
+  pointer-events: auto;
+  width: min(94vw, 1800px);
+  height: 92dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--oh-line-strong);
+  border-radius: var(--r-xl);
+  background: var(--oh-deep);
+  box-shadow: var(--shadow-2);
+}
+
+.oh-map[open] {
+  animation: oh-rise var(--dur-3) var(--ease-out) both;
+}
+
+.oh-map::backdrop {
+  background: rgba(3, 8, 12, .56);
+  backdrop-filter: blur(6px);
+  animation: oh-fade-in var(--dur-2) var(--ease-std) both;
+}
+
+.oh-map iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
 }
 
 .oh-scrim {
@@ -1039,6 +1358,23 @@
   margin-top: 8px;
 }
 
+/* ---------- the game cannot run here (no WebGPU, a failed start) ---------- */
+
+.oh-fatal {
+  display: flex;
+  align-items: center;
+  padding: 32px var(--intro-left);
+  overflow: auto;
+  background: var(--still-sea);
+  font: inherit;
+  text-align: left;
+  text-wrap: pretty;
+}
+
+.oh-fatal .oh-intro {
+  animation: oh-rise var(--dur-4) var(--ease-out) both;
+}
+
 /* ---------- sign in ---------- */
 
 .oh-join {
@@ -1071,27 +1407,25 @@
   animation-delay: calc(140ms + var(--i, 0) * 70ms);
 }
 
-.oh-join__col {
-  position: absolute;
-  left: clamp(16px, 7vw, 96px);
-  top: 50%;
-  width: min(424px, calc(100vw - 32px));
+/* The brand column: mark and coordinates, wordmark, tagline and a card. The start screen,
+   the sign-up page and the error screen all open with it; the loader lines up with it. */
+.oh-intro {
   display: grid;
   gap: 16px;
-  transform: translateY(-56%);
+  width: min(424px, calc(100vw - 32px));
 }
 
-.oh-join__brand {
+.oh-intro__brand {
   display: flex;
   align-items: center;
   gap: 14px;
 }
 
-.oh-join .oh-wordmark {
+.oh-intro .oh-wordmark {
   font-size: clamp(56px, 7vw, 84px);
 }
 
-.oh-join__tagline {
+.oh-intro__tagline {
   max-width: 34ch;
   margin: -2px 0 10px;
   font-size: 16px;
@@ -1099,11 +1433,18 @@
   color: var(--oh-ink-2);
 }
 
-.oh-join__card {
+.oh-intro__card {
   display: grid;
   gap: 16px;
   padding: 22px;
   border-radius: var(--r-xl);
+}
+
+.oh-join__col {
+  position: absolute;
+  left: var(--intro-left);
+  top: 50%;
+  transform: translateY(-56%);
 }
 
 .oh-join__status {
@@ -1220,7 +1561,7 @@
 
 .oh-join__foot {
   position: absolute;
-  left: clamp(16px, 7vw, 96px);
+  left: var(--intro-left);
   right: 40px;
   bottom: 30px;
   display: flex;
@@ -1282,7 +1623,7 @@
 
 .oh-toast {
   position: absolute;
-  top: 16px;
+  top: 92px;
   left: 50%;
   display: inline-flex;
   align-items: center;
@@ -1325,87 +1666,6 @@
   }
 }
 
-/* ---------- name tags and speech bubbles over avatars ---------- */
-
-.label {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  pointer-events: none;
-}
-
-.tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 10px;
-  border-radius: 999px;
-  background: rgba(6, 13, 19, 0.62);
-  border: 1px solid var(--oh-line);
-  font: 600 12.5px/1 var(--font-ui);
-  color: var(--oh-ink);
-  white-space: nowrap;
-}
-
-.tag .badge {
-  display: inline-grid;
-  place-items: center;
-  height: 15px;
-  padding: 0 4px;
-  border-radius: 4px;
-  font: 600 9px/1 var(--font-mono);
-  letter-spacing: 0.08em;
-  color: #05242b;
-  background: var(--oh-sea);
-}
-
-.bubble {
-  max-width: 220px;
-  margin-bottom: 6px;
-  padding: 7px 11px;
-  border-radius: 12px 12px 12px 4px;
-  background: rgba(244, 248, 250, 0.94);
-  color: #0b1720;
-  font: 500 13px/1.35 var(--font-ui);
-  overflow-wrap: anywhere;
-  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.45);
-}
-
-.bubble[hidden] {
-  display: none;
-}
-
-.bubble {
-  transform-origin: 14px 100%;
-  animation: oh-bubble-in 420ms var(--ease-spring) both;
-}
-
-.bubble.is-leaving {
-  animation: oh-bubble-out 240ms var(--ease-in) forwards;
-}
-
-@keyframes oh-bubble-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.7);
-  }
-}
-
-@keyframes oh-bubble-out {
-  to {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.92);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bubble,
-  .bubble.is-leaving {
-    animation: none;
-  }
-}
-
 /* ---------- narrow windows ---------- */
 
 @media (max-width: 760px) {
@@ -1422,6 +1682,18 @@
 
   .oh-status__seg:nth-child(n + 3) {
     display: none;
+  }
+
+  .oh-compass {
+    top: 62px;
+  }
+
+  .oh-compass-deg {
+    top: 106px;
+  }
+
+  .oh-toast {
+    top: 138px;
   }
 
   .oh-gauge {

@@ -34,8 +34,8 @@ import {
   vec2,
   vec3,
 } from 'three/tsl';
-import type { MaterialId } from '@ocean-home/shared';
-import { DIMS } from '@ocean-home/shared';
+import type { MaterialId } from '@oilrig/shared';
+import { DIMS } from '@oilrig/shared';
 import { U } from '../../state.ts';
 
 // TSL graph builders: node types are kept loose on purpose.
@@ -198,6 +198,7 @@ function glass(opacity: number) {
     opacity,
     depthWrite: false,
     side: DoubleSide,
+    forceSinglePass: true,
   });
 }
 
@@ -232,32 +233,6 @@ function helideck() {
   m.colorNode = painted.mul(float(1).sub(wet.mul(0.3)));
   m.roughnessNode = float(0.72).sub(max(ring, max(perimeter, hMark)).mul(0.12)).mul(float(1).sub(wet.mul(0.55)));
   m.metalnessNode = float(0.1);
-  return m;
-}
-
-function poolTile() {
-  const m = new MeshStandardNodeMaterial();
-  const p = positionWorld;
-  const tile = 0.05;
-  const uvw = vec3(p.x, p.y, p.z).div(tile);
-  const cell = floor(uvw);
-  const h = hash(cell.x.add(cell.y.mul(57)).add(cell.z.mul(113)).add(100000));
-  const f = fract(uvw);
-  const n = abs(normalWorld);
-  // grout lines on the two axes in the face plane
-  const g = (a: Node) => smoothstep(0.06, 0.0, min(a, float(1).sub(a)));
-  const grout = select(n.y.greaterThan(0.5), max(g(f.x), g(f.z)), select(n.x.greaterThan(0.5), max(g(f.y), g(f.z)), max(g(f.x), g(f.y))));
-  const tileCol = mix(mix(color(0x2c7fa8), color(0x5fb3cf), h), color(0xd8eef2), step(0.9, h));
-  const base = mix(tileCol, color(0xc9d4d2), grout.mul(0.8));
-  // Animated caustics on submerged surfaces.
-  const under = smoothstep(DIMS.POOL.water, DIMS.POOL.water - 0.2, p.y);
-  const cz = mx_worley_noise_float(vec3(p.x.mul(2.2), p.z.mul(2.2), U.time.mul(0.55)));
-  const cz2 = mx_worley_noise_float(vec3(p.x.mul(3.1).add(4.0), p.z.mul(3.1), U.time.mul(0.7)));
-  const caustic = pow(saturate(float(1).sub(min(cz, cz2).mul(2.2))), 4).mul(under);
-  m.colorNode = base;
-  m.emissiveNode = color(0xdffaff).mul(caustic).mul(U.sunIntensity.mul(saturate(U.sunDir.y)).mul(0.012));
-  m.roughnessNode = mix(float(0.12), float(0.7), grout);
-  m.metalnessNode = float(0);
   return m;
 }
 
@@ -337,7 +312,6 @@ export function createMaterials(): MaterialSet {
     glassThin: glass(0.2),
     helideck: helideck(),
     rubber: simple(0x0f0f0f, 0.88),
-    poolTile: poolTile(),
     corten: corten(),
     soil: simple(0x2a1c12, 1),
     lamp: lamp(),

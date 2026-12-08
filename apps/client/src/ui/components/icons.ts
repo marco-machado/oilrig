@@ -29,21 +29,26 @@ const PATHS = {
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   chev: '<path d="m9.5 6 6 6-6 6"/>',
   alert: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.8v5M12 16.2h.01"/>',
+  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.2M12 7.8h.01"/>',
   camera: '<path d="M4.4 8.2h3.1l1.6-2.4h5.8l1.6 2.4h3.1a1.4 1.4 0 0 1 1.4 1.4v8.2a1.4 1.4 0 0 1-1.4 1.4H4.4A1.4 1.4 0 0 1 3 17.8V9.6a1.4 1.4 0 0 1 1.4-1.4z"/><circle cx="12" cy="13.2" r="3.3"/>',
   menu: '<path d="M4.5 7h15M4.5 12h15M4.5 17h15"/>',
   chat: '<path d="M5.4 5h13.2A1.4 1.4 0 0 1 20 6.4v8.2a1.4 1.4 0 0 1-1.4 1.4H11l-4.5 3.5V16H5.4A1.4 1.4 0 0 1 4 14.6V6.4A1.4 1.4 0 0 1 5.4 5z"/>',
   up: '<path d="m6 14.5 6-6 6 6"/>',
   down: '<path d="m6 9.5 6 6 6-6"/>',
   home: '<path d="M4.5 11.2 12 4.6l7.5 6.6M6.6 9.6v9.6h10.8V9.6"/>',
+  eye: '<path d="M2.8 12c2.3-3.9 5.4-5.9 9.2-5.9s6.9 2 9.2 5.9c-2.3 3.9-5.4 5.9-9.2 5.9S5.1 15.9 2.8 12z"/><circle cx="12" cy="12" r="2.9"/>',
+  view: '<rect x="3" y="7.2" width="12.2" height="9.6" rx="1.8"/><path d="m15.2 10.6 5.3-2.9v8.6l-5.3-2.9"/>',
 } as const;
 
 export type IconName = keyof typeof PATHS;
+/** Every icon's name, for pages that show them all. */
+export const ICON_NAMES = Object.keys(PATHS) as IconName[];
 
 export function icon(name: IconName, cls = ''): SVGSVGElement {
   return svg(`<svg class="oh-i${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name]}</svg>`);
 }
 
-/** The Ocean Home mark: the glass pavilion on the rig's deck, above the swell. Same as index.html. */
+/** The Oilrig mark: the glass pavilion on the rig's deck, above the swell. Same as index.html. */
 export function brandMark(size = 36): SVGSVGElement {
   return svg(
     `<svg class="oh-mark" width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0a1822"/><rect x=".5" y=".5" width="31" height="31" rx="7.5" fill="none" stroke="rgba(190,222,238,.16)"/><rect x="11" y="6.4" width="10" height="5" rx=".8" fill="rgba(127,216,227,.2)" stroke="#7fd8e3" stroke-width="1.3"/><path d="M6 12h20" stroke="#f2b40c" stroke-width="2.2" stroke-linecap="round"/><path d="M9.5 12v12.5M22.5 12v12.5M9.5 15.8l13 5.2M22.5 15.8l-13 5.2" stroke="#f2b40c" stroke-width="1.7" fill="none" stroke-linecap="round"/><path d="M4.5 24c1.9 0 1.9-1.2 3.8-1.2s1.9 1.2 3.8 1.2 1.9-1.2 3.8-1.2 1.9 1.2 3.8 1.2 1.9-1.2 3.8-1.2 1.9 1.2 3.8 1.2" stroke="#3f9cc4" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>`,

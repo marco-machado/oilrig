@@ -1,5 +1,5 @@
 import { isPhone } from '../render/quality.ts';
-import { el } from '../ui/components/dom.ts';
+import { el, onTap } from '../ui/components/dom.ts';
 import { type IconName, icon } from '../ui/components/icons.ts';
 import type { Controls } from './controls.ts';
 import { STICK_RADIUS, stickVector } from './stick.ts';
@@ -46,6 +46,9 @@ export class TouchControls {
   private stickPointer: number | null = null;
   private stickOrigin = { x: 0, y: 0 };
   private readonly looks = new Map<number, { x: number; y: number }>();
+  /** The fingers on the world that landed while playing, also once the menu or the chat has opened over them. */
+  private readonly playing = new Set<number>();
+  private liftedPlaying = false;
   private climbing = 0;
   private descending = 0;
 
@@ -83,11 +86,11 @@ export class TouchControls {
       (dx, dy) => controls.look(dx * LOOK_SPEED, dy * LOOK_SPEED),
     );
     const view = this.button('view', 'View from behind, and back', 'oh-touch__btn--view');
-    view.addEventListener('click', () => controls.press('view'));
+    onTap(view, () => controls.press('view'));
     const chat = this.button('chat', 'Chat', 'oh-touch__btn--chat');
-    chat.addEventListener('click', () => handlers.onChat());
+    onTap(chat, () => handlers.onChat());
     const menu = this.button('menu', 'Menu', 'oh-touch__btn--menu');
-    menu.addEventListener('click', () => handlers.onMenu());
+    onTap(menu, () => handlers.onMenu());
 
     this.pilotRow.append(home, look);
     this.root.append(
@@ -129,6 +132,15 @@ export class TouchControls {
       this.controls.setLook(false);
     }
     this.syncClimb();
+  }
+
+  /**
+   * True when the finger that last left the world had landed there while playing: on the stick,
+   * or to look around. A click the browser makes of it is no tap on the world, so a thumb that
+   * lifts from the stick after another finger opened the menu does not close it again.
+   */
+  get endedPlay(): boolean {
+    return this.liftedPlaying;
   }
 
   private button(name: IconName | null, label: string, cls: string): HTMLButtonElement {
@@ -176,6 +188,7 @@ export class TouchControls {
 
   private down(e: PointerEvent) {
     if (this.root.hidden) return;
+    this.playing.add(e.pointerId);
     try {
       this.surface.setPointerCapture(e.pointerId);
     } catch {
@@ -210,6 +223,8 @@ export class TouchControls {
   }
 
   private up(e: PointerEvent) {
+    if (e.type === 'pointerup') this.liftedPlaying = this.playing.has(e.pointerId);
+    this.playing.delete(e.pointerId);
     this.looks.delete(e.pointerId);
     if (e.pointerId !== this.stickPointer) return;
     this.stickPointer = null;

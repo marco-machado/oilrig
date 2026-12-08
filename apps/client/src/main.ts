@@ -75,6 +75,8 @@ async function boot() {
   };
   renderer.domElement.addEventListener('click', () => {
     if (!g.joined || ui.overlayVisible) return;
+    // A thumb lifting from the stick under the menu or the chat is not a tap on the world.
+    if (g.touch?.endedPlay) return;
     // No Esc on a touch screen: a tap back into the world closes the chat (which resumes).
     if (g.touch && ui.chatOpen) ui.closeChat();
     else controls.lock();

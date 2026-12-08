@@ -18,6 +18,24 @@ export function svg(markup: string): SVGSVGElement {
   return tpl.content.firstElementChild!.cloneNode(true) as SVGSVGElement;
 }
 
+/**
+ * Calls `action` for a tap or a click on an element. A finger acts as it lifts, because a
+ * browser makes no click of a tap while another finger is down (in the game, a thumb on the
+ * stick). A mouse and a keyboard click.
+ */
+export function onTap(target: HTMLElement, action: () => void) {
+  target.addEventListener('touchend', (e) => {
+    // One the browser took for itself (a scroll) is not a tap, and no click follows it either.
+    if (!e.cancelable) return;
+    // The finger has acted: no click, which would land on whatever the action uncovered.
+    e.preventDefault();
+    const box = target.getBoundingClientRect();
+    const lifted = [...e.changedTouches].some((t) => t.target instanceof Node && target.contains(t.target) && t.clientX >= box.left && t.clientX <= box.right && t.clientY >= box.top && t.clientY <= box.bottom);
+    if (lifted) action();
+  });
+  target.addEventListener('click', () => action());
+}
+
 /** Sets text only when it changed: most HUD setters run every frame. */
 export function setText(e: Element, text: string) {
   if (e.textContent !== text) e.textContent = text;

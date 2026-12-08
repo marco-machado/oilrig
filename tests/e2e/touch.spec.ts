@@ -10,15 +10,17 @@ test.use({ viewport: { width: 844, height: 390 }, hasTouch: true });
 
 type Point = [id: number, x: number, y: number];
 
-/** The fingers on the screen: each call says which are down now, and waits for the frame that sees them. */
+/** The fingers on the screen: each call says which are down now and where, and waits for the frame that sees them. */
 async function fingers(page: Page) {
   const cdp = await page.context().newCDPSession(page);
-  let down = new Set<number>();
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: Point[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })) });
+  let down = new Map<number, Point>();
   return async (...points: Point[]) => {
-    const ids = new Set(points.map(([id]) => id));
-    const type = [...ids].some((id) => !down.has(id)) ? 'touchStart' : ids.size < down.size ? 'touchEnd' : 'touchMove';
-    down = ids;
-    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })) });
+    const lifted = [...down.values()].filter(([id]) => !points.some((p) => p[0] === id));
+    // A touchEnd names the fingers that lift: none of them means all.
+    if (lifted.length) await send('touchEnd', points.length ? lifted : []);
+    if (points.length) await send(points.some(([id]) => !down.has(id)) ? 'touchStart' : 'touchMove', points);
+    down = new Map(points.map((p) => [p[0], p]));
     // Touch moves reach the page with its next frame.
     await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   };
@@ -88,17 +90,21 @@ test('a touch screen plays the game: stick, look and buttons, on foot and in the
   await touch([1, 150, 262], [2, 640, 150]);
   expect((await yaw()) - yaw0).toBeCloseTo(-120 * 0.0045, 2);
   await page.screenshot({ path: testInfo.outputPath('on-foot.png') });
+  // With the thumb still on the stick another finger's tap reaches a button (the browser makes
+  // no click of such a tap): the view goes behind.
+  await touch([1, 150, 262]);
+  await touch([1, 150, 262], [3, ...(await centre(page, '.oh-touch__btn--view'))]);
+  await touch([1, 150, 262]);
+  await page.waitForFunction(() => (window as any).__oilrig.avatars.self?.root.visible);
+  await expect(page.locator('.oh-touch__ring')).toBeVisible();
   await touch();
   await expect(page.locator('.oh-touch__ring')).toBeHidden();
+  // And back to the eyes, with a tap of its own.
+  await page.touchscreen.tap(...(await centre(page, '.oh-touch__btn--view')));
+  await page.waitForFunction(() => !(window as any).__oilrig.avatars.self?.root.visible);
   await page.waitForFunction(() => (window as any).__oilrig.player.motor.state.grounded);
   await page.touchscreen.tap(...(await centre(page, '.oh-touch__btn--jump')));
   await page.waitForFunction(() => !(window as any).__oilrig.player.motor.state.grounded, undefined, { timeout: 2000 });
-
-  // ---- the view from behind, and back
-  await page.touchscreen.tap(...(await centre(page, '.oh-touch__btn--view')));
-  await page.waitForFunction(() => (window as any).__oilrig.avatars.self?.root.visible);
-  await page.touchscreen.tap(...(await centre(page, '.oh-touch__btn--view')));
-  await page.waitForFunction(() => !(window as any).__oilrig.avatars.self?.root.visible);
 
   // ---- the prompt is a button: a tap on it boards the drone
   await page.evaluate(([x, y, z]) => {
@@ -193,14 +199,23 @@ test('a touch screen plays the game: stick, look and buttons, on foot and in the
   // Still behind: back to the eyes for the rest.
   await page.touchscreen.tap(...(await centre(page, '.oh-touch__btn--view')));
 
-  // ---- the menu, and the way back
-  await page.touchscreen.tap(...(await centre(page, '.oh-touch__btn--menu')));
+  // ---- the menu, and the way back. A thumb that was on the stick when another finger opened
+  // it does not close it again by lifting, also where the browser makes a click of that.
+  const playing = () => page.evaluate(() => (window as any).__oilrig.controls.locked as boolean);
+  await touch([1, 150, 280]);
+  await touch([1, 150, 280], [2, ...(await centre(page, '.oh-touch__btn--menu'))]);
+  await touch([1, 150, 280]);
   await expect(page.locator('.oh-menu')).toBeVisible();
   await expect(controls).toBeHidden();
+  await touch();
+  await page.evaluate(() => (window as any).__oilrig.renderer.domElement.click());
+  expect(await playing()).toBe(false);
+  await expect(page.locator('.oh-menu')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('menu.png') });
   await page.getByRole('button', { name: 'Back to the world' }).tap();
   await expect(controls).toBeVisible();
   await expect(page.locator('.oh-menu')).toBeHidden();
+  expect(await playing()).toBe(true);
 
   // ---- the chat: its button opens it, Enter sends, and the controls come back
   await page.touchscreen.tap(...(await centre(page, '.oh-touch__btn--chat')));

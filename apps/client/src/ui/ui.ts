@@ -19,6 +19,7 @@ import {
   input,
   kbd,
   keys,
+  onTap,
   pill,
   reveal,
   row,
@@ -578,7 +579,7 @@ export class UI {
     this.aboard.hidden = true;
     this.perfHud.append(el('div', { class: 'oh-perf-top' }, el('div', { class: 'oh-fps' }, this.hudFps, el('span', { class: 'oh-fps__u' }, 'FPS')), this.hudHealth.el), this.hudGraph, this.hudCaption);
     this.perfHud.hidden = true;
-    this.prompt.addEventListener('click', () => this.touchUse?.());
+    onTap(this.prompt, () => this.touchUse?.());
     // No Esc on a touch screen: tapping back into the world closes the chat.
     this.chatInput.addEventListener('blur', () => {
       if (this.touchUse && this.chatOpen) this.closeChat();

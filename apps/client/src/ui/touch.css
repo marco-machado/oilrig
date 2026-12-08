@@ -171,10 +171,11 @@
   flex-direction: column-reverse;
 }
 
-/* On a narrow screen the compass is on a row of its own, and the chat starts under it. */
+/* On a narrow screen the compass is on a row of its own, and the chat starts under it (aboard the drone too). */
 @media (max-width: 760px) {
-  .is-touch .oh-chat {
-    top: 126px;
+  .is-touch .oh-chat,
+  .is-touch .oh-chat:has(~ .oh-flight:not([hidden])) {
+    top: 136px;
     width: min(440px, calc(100vw - 32px));
   }
 }

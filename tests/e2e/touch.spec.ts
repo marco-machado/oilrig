@@ -119,6 +119,8 @@ test('a touch screen plays the game: stick, look and buttons, on foot and in the
   await prompt.tap();
   await page.waitForFunction(() => (window as any).__oilrig.player.seated);
   await expect.poll(() => buttons(page)).toEqual(['jump', 'use', 'descend', 'home', 'look', 'view', 'chat', 'menu']);
+  // What it says of lifting off names the button, not a key.
+  await expect(page.locator('.oh-chat__line').last()).toContainText('Hold the up arrow to lift off');
   await page.screenshot({ path: testInfo.outputPath('cabin.png') });
 
   // ---- the chase view: the instruments come up, and the buttons stand clear above them
@@ -211,6 +213,8 @@ test('a touch screen plays the game: stick, look and buttons, on foot and in the
   await page.evaluate(() => (window as any).__oilrig.renderer.domElement.click());
   expect(await playing()).toBe(false);
   await expect(page.locator('.oh-menu')).toBeVisible();
+  // The picture is of the menu once it has come in.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => (a.effect?.getComputedTiming().endTime === Infinity ? null : a.finished.catch(() => null)))));
   await page.screenshot({ path: testInfo.outputPath('menu.png') });
   await page.getByRole('button', { name: 'Back to the world' }).tap();
   await expect(controls).toBeVisible();
@@ -250,9 +254,16 @@ test('held upright, the buttons and the instruments still fit', async ({ page })
     const pad = rect('.oh-touch__pad');
     const top = rect('.oh-touch__top');
     const flight = rect('.oh-flight');
-    return { aboveInstruments: flight.top - pad.bottom, belowTopRow: pad.top - top.bottom, onScreen: pad.left >= 0 && pad.right <= innerWidth && flight.left >= 0 && flight.right <= innerWidth && flight.bottom <= innerHeight };
+    return {
+      aboveInstruments: flight.top - pad.bottom,
+      belowTopRow: pad.top - top.bottom,
+      onScreen: pad.left >= 0 && pad.right <= innerWidth && flight.left >= 0 && flight.right <= innerWidth && flight.bottom <= innerHeight,
+      // The compass has a row of its own here, and the chat starts under its heading.
+      chatUnderCompass: rect('.oh-chat').top - rect('.oh-compass-deg').bottom,
+    };
   });
   expect(fit.aboveInstruments).toBeGreaterThan(8);
   expect(fit.belowTopRow).toBeGreaterThan(8);
   expect(fit.onScreen).toBe(true);
+  expect(fit.chatUnderCompass).toBeGreaterThan(4);
 });

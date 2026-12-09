@@ -185,7 +185,7 @@ function plaster() {
 
 /**
  * Clear glass as a plain transparent surface: cheaper than transmission, which also left a
- * milky veil over everything seen through the pavilion facades.
+ * milky veil over everything seen through the Bridge's facades.
  */
 function glass(opacity: number) {
   return new MeshPhysicalNodeMaterial({
@@ -218,7 +218,7 @@ function helideck() {
   // TD/PM circle
   const r = length(q);
   const ring = inside(abs(r.sub(3.6)).sub(0.5));
-  // "H", readable from the bridge (west)
+  // "H", readable from the gangway (west)
   const bar = (a: Node, b: Node, ha: number, hb: number) => inside(max(abs(a).sub(ha), abs(b).sub(hb)));
   const hMark = max(max(bar(q.x, q.y.sub(1.4), 2.0, 0.35), bar(q.x, q.y.add(1.4), 2.0, 0.35)), bar(q.x, q.y, 0.35, 1.4));
   const wear = smoothstep(0.25, 0.75, n01(mx_fractal_noise_float(p.mul(1.3), 3, 2, 0.5)));

@@ -19,7 +19,7 @@ import viewerCss from '../viewer/viewer.css?inline';
 import studioCss from '../design-studio/viewer.css?inline';
 import studioCatalog from '../design-studio/catalog.ts?raw';
 import studioScript from '../design-studio/viewer.ts?raw';
-import livingPicture from '../../../../docs/screenshots/living-room.webp';
+import bridgePicture from '../../../../docs/screenshots/bridge.webp';
 import firepitPicture from '../../../../docs/screenshots/firepit-lounge.webp';
 import dronePicture from '../../../../docs/screenshots/drone-landing.webp';
 import { drawSea, paintLoading } from '../loading.ts';
@@ -89,7 +89,7 @@ const blobURL = (url: string) => {
   const m = /^data:([^;,]+);base64,(.*)$/.exec(url);
   return m ? URL.createObjectURL(new Blob([Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0))], { type: m[1] })) : url;
 };
-const backdrop = { living: blobURL(livingPicture), firepit: blobURL(firepitPicture), drone: blobURL(dronePicture) };
+const backdrop = { bridge: blobURL(bridgePicture), firepit: blobURL(firepitPicture), drone: blobURL(dronePicture) };
 
 // ---------------------------------------------------------------- the page stands in for the server and keeps still
 
@@ -350,7 +350,7 @@ page.append(
     el('div', { class: 'g-grid' },
       card('Type', stack(
         el('div', { class: 'g-type' }, el('span', { style: 'font: 400 56px/1 var(--font-display); letter-spacing: -0.02em' }, 'Oilrig'), el('code', {}, 'Instrument Serif · wordmark, titles, the clock')),
-        el('div', { class: 'g-type' }, el('span', { style: 'font: 400 16px/1.45 var(--font-ui)' }, 'A glass pavilion on a converted platform.'), el('code', {}, 'Instrument Sans · interface text, 400 to 600')),
+        el('div', { class: 'g-type' }, el('span', { style: 'font: 400 16px/1.45 var(--font-ui)' }, 'The Bridge: a glass room on a converted platform.'), el('code', {}, 'Instrument Sans · interface text, 400 to 600')),
         el('div', { class: 'g-type' }, el('span', { style: 'font: 500 14px/1.3 var(--font-mono)' }, '17:15 · SW 12 kn · 1.4 m'), el('code', {}, 'JetBrains Mono · numbers, keycaps, eyebrows')),
         el('div', { class: 'g-type' }, el('span', { class: 'oh-eyebrow' }, 'Shared with everyone aboard'), el('code', {}, '.oh-eyebrow')),
         el('div', { class: 'g-type' }, el('span', { class: 'oh-caption' }, 'A full day lasts 24 minutes.'), el('code', {}, '.oh-caption')),
@@ -579,7 +579,7 @@ page.append(
 
 {
   const e = part('hud', 'Screens', 'In the world', 'The HUD passes the pointer through to the world: conditions, compass, who is aboard, the prompt, chat, name tags, the drone’s instruments, and the on-screen controls of a touch screen.');
-  board(e, 'On foot', 'Status, compass and heading, presence, crosshair, prompt, chat (public, system and private lines), name tags and speech bubbles.', { bg: backdrop.living }, (_, body) => {
+  board(e, 'On foot', 'Status, compass and heading, presence, crosshair, prompt, chat (public, system and private lines), name tags and speech bubbles.', { bg: backdrop.bridge }, (_, body) => {
     const ui = aboard();
     ui.setPrompt('E · Call the elevator');
     for (const c of chat) ui.addChat(c);
@@ -618,7 +618,7 @@ page.append(
     ui.mount(instruments({ mode: 'PARKED', altitude: 20, ground: 0, heading: 90, grounded: true, atPad: true }));
   });
   const phone = { w: 844, h: 390, htmlClass: 'is-touch' };
-  board(e, 'On foot, touch screen', 'A phone held sideways: the stick appears under the left thumb, a drag anywhere else looks around, and the prompt can be tapped.', { ...phone, bg: backdrop.living }, (_, body) => {
+  board(e, 'On foot, touch screen', 'A phone held sideways: the stick appears under the left thumb, a drag anywhere else looks around, and the prompt can be tapped.', { ...phone, bg: backdrop.bridge }, (_, body) => {
     const ui = aboard();
     touchControls(ui, 'foot', [150, 280]);
     ui.setPrompt('E · Call the elevator');

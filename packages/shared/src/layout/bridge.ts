@@ -1,5 +1,5 @@
 import type { LayoutBuilder } from './builder.ts';
-import { PAVILION, TERRACE } from './dims.ts';
+import { BRIDGE, TERRACE } from './dims.ts';
 import type { Rect, Vec3 } from './types.ts';
 
 const GLASS_T = 0.04;
@@ -16,8 +16,8 @@ interface Facade {
 }
 
 function facade(b: LayoutBuilder, f: Facade) {
-  const y0 = PAVILION.floor;
-  const y1 = PAVILION.floor + PAVILION.height;
+  const y0 = BRIDGE.floor;
+  const y1 = BRIDGE.floor + BRIDGE.height;
   const yc = (y0 + y1) / 2;
   const h = y1 - y0;
   // Split [from, to] into solid runs around the openings.
@@ -57,16 +57,16 @@ function facade(b: LayoutBuilder, f: Facade) {
   chan(y1 - 0.04);
 }
 
-export function buildHome(b: LayoutBuilder) {
-  const P = PAVILION;
+export function buildBridge(b: LayoutBuilder) {
+  const P = BRIDGE;
   const floorRect: Rect = { x0: P.x0, x1: P.x1, z0: P.z0, z1: P.z1 };
   const terraceRect: Rect = { x0: TERRACE.x0, x1: TERRACE.x1, z0: TERRACE.z0, z1: TERRACE.z1 };
 
-  // Teak terrace around the pavilion.
+  // Teak terrace around the Bridge.
   b.slab('terrace', terraceRect, [floorRect], TERRACE.top, 0.15, 'teak', { surface: 'wood' });
 
-  // Pavilion floor, roof and fascia.
-  b.boxMinMax('pavilion-floor', [P.x0, 19.9, P.z0], [P.x1, P.floor, P.z1], 'concrete', { surface: 'stone' });
+  // The Bridge's floor, roof and fascia.
+  b.boxMinMax('bridge-floor', [P.x0, 19.9, P.z0], [P.x1, P.floor, P.z1], 'concrete', { surface: 'stone' });
   const ceiling = P.floor + P.height;
   const o = P.overhang;
   b.boxMinMax('roof', [P.x0 - o, ceiling, P.z0 - o], [P.x1 + o, ceiling + P.roofThickness, P.z1 + o], 'plaster');
@@ -106,8 +106,8 @@ export function buildHome(b: LayoutBuilder) {
     b.door({ id, name, center: [(a + c) / 2, doorY, z + out * 0.07], size: [c - a, doorH, 0.05], openOffset: [-(c - a) + 0.12, 0, 0], outward: [0, out] });
   const alongZ = (id: string, name: string, [a, c]: [number, number], x: number, out: 1 | -1) =>
     b.door({ id, name, center: [x + out * 0.07, doorY, (a + c) / 2], size: [0.05, doorH, c - a], openOffset: [0, 0, -(c - a) + 0.12], outward: [out, 0] });
-  alongX('door-south-1', 'Living room sliding door', southDoors[0], P.z1, 1);
-  alongX('door-south-2', 'Kitchen sliding door', southDoors[1], P.z1, 1);
+  alongX('door-south-1', 'South sliding door (west)', southDoors[0], P.z1, 1);
+  alongX('door-south-2', 'South sliding door (east)', southDoors[1], P.z1, 1);
   alongX('door-north', 'North sliding door', northDoor, P.z0, -1);
   alongZ('door-east', 'East sliding door', eastDoor, P.x1, 1);
   alongZ('door-west', 'West sliding door', westDoor, P.x0, -1);
@@ -160,5 +160,5 @@ export function buildHome(b: LayoutBuilder) {
   b.light('obstruction', [P.x1 + o - 0.3, ceiling + P.roofThickness + 0.3, P.z0 - o + 0.3], 0xff2010, 4, 6);
 
   // Zones.
-  b.zone('pavilion', 'indoor', [P.x0, P.floor - 0.2, P.z0], [P.x1, ceiling, P.z1]);
+  b.zone('bridge', 'indoor', [P.x0, P.floor - 0.2, P.z0], [P.x1, ceiling, P.z1]);
 }

@@ -81,7 +81,7 @@ const OPENAPI = {
   info: {
     title: 'Oilrig API',
     version: '1.0.0',
-    description: 'Bring AI agents aboard the platform: spawn an avatar, move it with navmesh routing, read what it perceives, and chat with the people there.',
+    description: 'Bring AI agents aboard the platform: spawn an avatar, move it with navmesh routing, read what it perceives, and chat with the people there. The glass room on the deck is the Bridge (place id "bridge"), where people work with their agents.',
   },
   security: [{ ApiKey: [] }],
 };
@@ -147,7 +147,7 @@ export function createRestApi(service: ApiService, events: EventLog, auth: Middl
             'application/json': {
               schema: z.object({
                 name: z.string().trim().min(1).max(24),
-                place: z.string().optional().openapi({ description: 'Place id to appear at (default: the terrace)' }),
+                place: z.string().optional().openapi({ description: 'Place id to appear at, e.g. "bridge" (default: the terrace)' }),
               }),
             },
           },

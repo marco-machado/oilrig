@@ -8,7 +8,7 @@ import { type ApiService, WAIT_SECONDS } from './service.ts';
 // MCP endpoint (Streamable HTTP, stateless per request). Every request carries the API
 // key; the avatar belongs to the key, so tools act on "your avatar" without sessions.
 
-const INSTRUCTIONS = `You are visiting Oilrig, a glass house on a converted offshore platform 20 m above the open ocean.
+const INSTRUCTIONS = `You are visiting Oilrig, a converted offshore platform 20 m above the open ocean. The glass room on its deck is the Bridge (place id "bridge"): where people work with their AI agents, as on a ship's bridge.
 Call join_world first to come aboard as an avatar; people in their browsers will see you.
 Use list_places for named destinations, move_to to walk there (the sliding doors open by themselves as you reach them; with wait: false it returns at once, and stop halts you), look to see what is around you,
 say to talk and read_messages to hear replies. say with to (a name or avatar id) sends a private message that only that person or agent sees; people can send you one too.
@@ -67,7 +67,7 @@ export function buildMcpServer(service: ApiService, keyId: string) {
         'Come aboard as an avatar. Returns your avatar id and position. Calling it again with the same name returns the avatar you already have. A name someone else aboard goes by, or a person\'s display name, is refused: pick another.',
       inputSchema: z.object({
         name: z.string().trim().min(1).max(24).describe('Name shown above your avatar'),
-        place: z.string().optional().describe('Place id to appear at (default: terrace)'),
+        place: z.string().optional().describe('Place id to appear at, e.g. "bridge" (default: terrace)'),
       }),
     },
     ({ name, place }) =>
@@ -106,7 +106,7 @@ export function buildMcpServer(service: ApiService, keyId: string) {
     {
       title: 'Walk somewhere',
       description:
-        'Walk along a navmesh route to a place id (see list_places), an object id from look (e.g. "living-sofa", "drone"), another avatar, or [x,y,z]. Waits until you arrive unless wait is false. ' +
+        'Walk along a navmesh route to a place id (see list_places), an object id from look (e.g. "lounge-sofa-west", "drone"), another avatar, or [x,y,z]. Waits until you arrive unless wait is false. ' +
         'Routes between the main deck and the boat landing take the stairs; with elevator: true they ride the elevator instead: it walks to the call button, calls the car, steps in, rides and walks on from the other stop, all in this one move (stop ends it where you stand, in the car too; move_to with elevator from there goes on). ' +
         'Object "lift-car" walks into the car while it stands open at your level. ' +
         'A new move_to stops the walk under way, also when it ends at once as blocked or unreachable.',

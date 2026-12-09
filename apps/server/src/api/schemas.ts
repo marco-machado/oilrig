@@ -158,7 +158,7 @@ export const Perception = z
 // ---------- actions ----------
 
 export const MoveToFields = {
-  place: z.string().optional().describe('A place id from /places (e.g. "helipad"), or an object id such as "lounge-sofa-west"'),
+  place: z.string().optional().describe('A place id from /places (e.g. "bridge", "helipad"), or an object id such as "lounge-sofa-west"'),
   object: z.string().optional().describe('Walk up to an object seen in perception (furniture, door, landmark, "drone"); "lift-car" walks into the elevator car while it stands open at your level'),
   avatar: z.string().optional().describe('Walk up to another avatar (id or name)'),
   position: Vec3.optional(),

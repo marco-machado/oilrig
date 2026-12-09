@@ -17,7 +17,7 @@ const palette: Record<MaterialId, number> = {
   oak: 0x46757c, stone: 0x264358,
 };
 
-// Use the same geometry as the world. Leave the roof off so the pavilion stays readable.
+// Use the same geometry as the world. Leave the roof off so the Bridge stays readable.
 function rig(focus: Vector3, sweep: { value: number }) {
   const layout = getLayout();
   const materials = Object.fromEntries(Object.entries(palette).map(([id, color]) => {

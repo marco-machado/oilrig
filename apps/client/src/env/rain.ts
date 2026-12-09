@@ -33,10 +33,10 @@ const HULL = DIMS.DRONE.body;
 const HULL_MID = new Vector3(0, (HULL.roof + HULL.belly) / 2, (HULL.nose + HULL.tail) / 2);
 const HULL_HALF = new Vector3(HULL.halfWidth, (HULL.roof - HULL.belly) / 2, (HULL.tail - HULL.nose) / 2);
 
-const P = DIMS.PAVILION;
+const P = DIMS.BRIDGE;
 const ROOF = { x0: P.x0 - P.overhang, x1: P.x1 + P.overhang, z0: P.z0 - P.overhang, z1: P.z1 + P.overhang, top: P.floor + P.height + P.roofThickness };
 /**
- * What keeps the rain off, each a rectangle and the height of its top face: the pavilion's roof,
+ * What keeps the rain off, each a rectangle and the height of its top face: the Bridge's roof,
  * the main deck, the helideck and the elevator's head. A streak that starts under one is not
  * there, and one that starts above it ends on it. (Tested at its top end only, a streak used
  * to hang down through the roof into the room below.)
@@ -196,7 +196,7 @@ export function createRain(count: number) {
     q = q.add(select(q.sub(cam).y.greaterThan(area.mul(0.5)), vec2(0, area.negate()), vec2(0)));
     q = q.add(select(q.sub(cam).y.lessThan(area.mul(-0.5)), vec2(0, area), vec2(0)));
     // The open decks, top down: the terrace's boards, the helideck, the rest of the main deck.
-    // Not under the pavilion's roof, nor over the stairwell.
+    // Not under the Bridge's roof, nor over the stairwell.
     const onTerrace = inRect(q.x, q.y, T.x0, T.x1, T.z0, T.z1);
     const onHelideck = inRect(q.x, q.y, H.x0, H.x1, H.z0, H.z1);
     const onDeck = inRect(q.x, q.y, D.x0, D.x1, D.z0, D.z1);

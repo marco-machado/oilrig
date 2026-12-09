@@ -399,7 +399,7 @@ describe('calling the drone home', () => {
 describe('drone colliders', () => {
   it('once parked it is solid: walking onto the pad stops at the nose, within reach to board; after it leaves the way is clear', async () => {
     const sw = await staticWorld({});
-    sw.setDrone({ position: [...PAD], yaw: PAD_YAW }); // nose west, towards the bridge
+    sw.setDrone({ position: [...PAD], yaw: PAD_YAW }); // nose west, towards the gangway
     const m = motor(sw, [31, 20, 0]);
     const blocked = walk(m, [[52, 0]]);
     expect(blocked.reached).toBe(false);
@@ -641,17 +641,17 @@ describe('flying the drone', () => {
     d.dispose();
   });
 
-  it('cannot fly through the pavilion: its nose stops at the roof, or under the eaves before the wall; over the roof the way is clear', async () => {
+  it('cannot fly through the Bridge: its nose stops at the roof, or under the eaves before the wall; over the roof the way is clear', async () => {
     const sw = await staticWorld({});
     const dt = 1 / 60;
     const north = (y: number) => {
-      const d = new DroneFlight(sw, [-8, y, 10], 0); // over the terrace, facing the pavilion (north)
+      const d = new DroneFlight(sw, [-8, y, 10], 0); // over the terrace, facing the Bridge (north)
       for (let t = 0; t < 6; t += dt) d.step({ forward: 1, right: 0, up: 0, yaw: 0 }, dt);
       const z = d.position.z;
       d.dispose();
       return z;
     };
-    const P = DIMS.PAVILION;
+    const P = DIMS.BRIDGE;
     const T = DIMS.TERRACE;
     const nose = -DIMS.DRONE.body.nose;
     const eaves = P.z1 + P.overhang;

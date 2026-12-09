@@ -1,6 +1,6 @@
 import { LayoutBuilder, rectsOverlap, subtractRects } from './builder.ts';
 import {
-  BRIDGE,
+  GANGWAY,
   DECK,
   ELEVATOR,
   GIRDER,
@@ -179,11 +179,11 @@ function mainDeck(b: LayoutBuilder) {
       b.beam('deck-beam', [x, ey, seg.z0], [x, ey, seg.z1], 0.6, 0.25);
     }
   }
-  // Perimeter rail with openings on the east edge for the helipad bridge and on the south
+  // Perimeter rail with openings on the east edge for the helipad gangway and on the south
   // edge for the elevator (as wide as its shaft).
   const y = DECK.top;
   b.rail('deck-rail', [
-    [DECK.x1, y, BRIDGE.z1],
+    [DECK.x1, y, GANGWAY.z1],
     [DECK.x1, y, DECK.z1],
     [ELEVATOR.x1, y, DECK.z1],
   ]);
@@ -192,7 +192,7 @@ function mainDeck(b: LayoutBuilder) {
     [DECK.x0, y, DECK.z1],
     [DECK.x0, y, DECK.z0],
     [DECK.x1, y, DECK.z0],
-    [DECK.x1, y, BRIDGE.z0],
+    [DECK.x1, y, GANGWAY.z0],
   ]);
 }
 
@@ -360,9 +360,9 @@ function elevator(b: LayoutBuilder) {
     b.boxMinMax('elevator-frame', [E.x0 - 0.09, sy + dh, pz], [E.x1 + 0.09, sy + dh + 0.24, E.z0 + 0.06], 'mullion', { collide: false });
     b.boxMinMax('elevator-sill', [E.x0 + 0.05, sy - 0.03, pz], [E.x1 - 0.05, sy + 0.006, E.z0 - 0.005], 'steelGrey', { collide: false });
   }
-  // Bridge from the deck edge to the top door, as wide as the shaft, with a cheek plate at each
+  // Gangway from the deck edge to the top door, as wide as the shaft, with a cheek plate at each
   // side from the end of the deck rail to the portal.
-  b.boxMinMax('elevator-bridge', [E.x0, high - 0.1, DECK.z1 - 0.15], [E.x1, high, E.z0], 'grating', { surface: 'grating' });
+  b.boxMinMax('elevator-gangway', [E.x0, high - 0.1, DECK.z1 - 0.15], [E.x1, high, E.z0], 'grating', { surface: 'grating' });
   for (const x of [E.x0, E.x1]) {
     b.wall('elevator-guard', [x, DECK.z1], [x, E.z0], high, high + 1.25);
     b.boxMinMax('elevator-cheek', [x - 0.02, high, DECK.z1 - 0.03], [x + 0.02, high + RAIL_HEIGHT, pz], 'mullion', { collide: false });
@@ -376,11 +376,11 @@ function elevator(b: LayoutBuilder) {
 function helipad(b: LayoutBuilder) {
   const H = HELIPAD;
   b.boxMinMax('helideck', [H.x0, H.top - 0.25, H.z0], [H.x1, H.top, H.z1], 'helideck', { surface: 'hollow' });
-  b.boxMinMax('bridge', [BRIDGE.x0, DECK.top - 0.1, BRIDGE.z0], [BRIDGE.x1, DECK.top, BRIDGE.z1], 'grating', {
+  b.boxMinMax('gangway', [GANGWAY.x0, DECK.top - 0.1, GANGWAY.z0], [GANGWAY.x1, DECK.top, GANGWAY.z1], 'grating', {
     surface: 'grating',
   });
-  b.rail('bridge-rail', [[BRIDGE.x0, DECK.top, BRIDGE.z0], [BRIDGE.x1, DECK.top, BRIDGE.z0]]);
-  b.rail('bridge-rail', [[BRIDGE.x0, DECK.top, BRIDGE.z1], [BRIDGE.x1, DECK.top, BRIDGE.z1]]);
+  b.rail('gangway-rail', [[GANGWAY.x0, DECK.top, GANGWAY.z0], [GANGWAY.x1, DECK.top, GANGWAY.z0]]);
+  b.rail('gangway-rail', [[GANGWAY.x0, DECK.top, GANGWAY.z1], [GANGWAY.x1, DECK.top, GANGWAY.z1]]);
   const by = H.top - 0.25 - 0.4;
   for (const z of [-10, -5, 0, 5, 10]) b.beam('helideck-beam', [21, by, z], [H.x1, by, z], 0.8, 0.35);
   for (let x = H.x0; x <= H.x1; x += 5) b.beam('helideck-beam', [x, by, H.z0], [x, by, H.z1], 0.8, 0.3);
@@ -396,8 +396,8 @@ function helipad(b: LayoutBuilder) {
     { x0: H.x0, x1: H.x1, z0: H.z0 - n, z1: H.z0 },
     { x0: H.x0, x1: H.x1, z0: H.z1, z1: H.z1 + n },
     { x0: H.x1, x1: H.x1 + n, z0: H.z0 - n, z1: H.z1 + n },
-    { x0: H.x0 - n, x1: H.x0, z0: H.z0 - n, z1: BRIDGE.z0 },
-    { x0: H.x0 - n, x1: H.x0, z0: BRIDGE.z1, z1: H.z1 + n },
+    { x0: H.x0 - n, x1: H.x0, z0: H.z0 - n, z1: GANGWAY.z0 },
+    { x0: H.x0 - n, x1: H.x0, z0: GANGWAY.z1, z1: H.z1 + n },
   ];
   for (const r of shelves) b.boxMinMax('safety-net', [r.x0, ny - 0.04, r.z0], [r.x1, ny, r.z1], 'net', { surface: 'grating' });
   const ox0 = H.x0 - n;
@@ -408,16 +408,16 @@ function helipad(b: LayoutBuilder) {
   b.wall('net-stop', [ox0, oz0], [ox1, oz0], ny, ny + stop);
   b.wall('net-stop', [ox0, oz1], [ox1, oz1], ny, ny + stop);
   b.wall('net-stop', [ox1, oz0], [ox1, oz1], ny, ny + stop);
-  b.wall('net-stop', [ox0, oz0], [ox0, BRIDGE.z0], ny, ny + stop);
-  b.wall('net-stop', [ox0, BRIDGE.z1], [ox0, oz1], ny, ny + stop);
+  b.wall('net-stop', [ox0, oz0], [ox0, GANGWAY.z0], ny, ny + stop);
+  b.wall('net-stop', [ox0, GANGWAY.z1], [ox0, oz1], ny, ny + stop);
   // The stop is drawn as a rail round the net's outer edge, as high as it blocks.
-  b.rail('net-rail', [[ox0, ny, BRIDGE.z0], [ox0, ny, oz0], [ox1, ny, oz0], [ox1, ny, oz1], [ox0, ny, oz1], [ox0, ny, BRIDGE.z1]], { height: stop, collide: false });
+  b.rail('net-rail', [[ox0, ny, GANGWAY.z0], [ox0, ny, oz0], [ox1, ny, oz0], [ox1, ny, oz1], [ox0, ny, oz1], [ox0, ny, GANGWAY.z1]], { height: stop, collide: false });
   // Net frame tubes.
   b.tube('net-frame', [ox0, ny, oz0], [ox1, ny, oz0], 0.04, 'steelGrey');
   b.tube('net-frame', [ox0, ny, oz1], [ox1, ny, oz1], 0.04, 'steelGrey');
   b.tube('net-frame', [ox1, ny, oz0], [ox1, ny, oz1], 0.04, 'steelGrey');
-  b.tube('net-frame', [ox0, ny, oz0], [ox0, ny, BRIDGE.z0], 0.04, 'steelGrey');
-  b.tube('net-frame', [ox0, ny, BRIDGE.z1], [ox0, ny, oz1], 0.04, 'steelGrey');
+  b.tube('net-frame', [ox0, ny, oz0], [ox0, ny, GANGWAY.z0], 0.04, 'steelGrey');
+  b.tube('net-frame', [ox0, ny, GANGWAY.z1], [ox0, ny, oz1], 0.04, 'steelGrey');
 
   // Green perimeter lights (emissive) with a few real lights for spill.
   const edgeLights: Vec3[] = [];
@@ -426,7 +426,7 @@ function helipad(b: LayoutBuilder) {
   }
   for (let z = H.z0 + 2.5; z <= H.z1 - 2.5 + 1e-6; z += 2.5) {
     edgeLights.push([H.x1 - 0.15, H.top, z]);
-    if (z < BRIDGE.z0 - 0.5 || z > BRIDGE.z1 + 0.5) edgeLights.push([H.x0 + 0.15, H.top, z]);
+    if (z < GANGWAY.z0 - 0.5 || z > GANGWAY.z1 + 0.5) edgeLights.push([H.x0 + 0.15, H.top, z]);
   }
   for (const p of edgeLights) b.prop('helipadLight', p);
   for (const [x, z] of [

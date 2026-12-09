@@ -20,7 +20,7 @@ const SHOTS: Array<[string, string]> = [
   ['helipad', `cam=helipad&${SUMMER}&hour=16&weather=fair`],
   ['waterline', `cam=waterline&${SUMMER}&hour=11&weather=clear&wind=5`],
   ['lower-walkway', `cam=walkway&${SUMMER}&hour=10&weather=fair`],
-  ['living-room', `cam=living&${SUMMER}&hour=10&weather=fair`],
+  ['bridge', `cam=bridge&${SUMMER}&hour=10&weather=fair`],
   ['doors', `cam=doors&${SUMMER}&hour=18.6&weather=clear`],
   ['elevator', `cam=elevator&${SUMMER}&hour=16&weather=fair`],
   ['elevator-from-landing', `cam=lift&${SUMMER}&hour=15&weather=fair`],

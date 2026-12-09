@@ -1,6 +1,6 @@
 # Moving about
 
-Aboard, a person walks and runs with the keys, looks around with the mouse, has the pavilion's
+Aboard, a person walks and runs with the keys, looks around with the mouse, has the Bridge's
 sliding doors open as they come near, and can see who else is aboard. The server checks every
 pose, so where the person is for everyone else is where the server says.
 
@@ -28,7 +28,7 @@ Preconditions:
 - Aboard as Verifier (session `a`) and aboard as Second (session `b`), just come aboard for the first time in this run: `$V browser eval '__oilrig.player.feet.toArray()'` prints about `[-6, 20.07, 7]` (the terrace), `$V browser eval '__oilrig.controls.yaw'` prints `0` (facing north) and `$V browser eval '__oilrig.controls.locked'` prints `true`.
 - `$V api GET /world` shows every door `closed`.
 
-- **Walk.** Hold W for 2.5 s. Run `$V browser hold KeyW 2500`. `$V browser eval '__oilrig.player.feet.toArray()'` prints about `[-6, 20.07, 2.88]`: 4.1 m north, towards the pavilion.
+- **Walk.** Hold W for 2.5 s. Run `$V browser hold KeyW 2500`. `$V browser eval '__oilrig.player.feet.toArray()'` prints about `[-6, 20.07, 2.88]`: 4.1 m north, towards the Bridge.
 - **The door opens.** Run `$V api GET /world`. `doors.door-south-1` is `open` and the others `closed`; the avatar `Verifier` is at about `[-6, 20.1, 2.9]`.
 - **The door shuts.** Walk back and wait. Run `$V browser hold KeyS 2500`, then `$V api GET /world` 2.5 s later. `doors.door-south-1` is `closed`.
 - **Look.** Turn a quarter turn to the right. Run `$V browser look 714 0`. `$V browser eval '__oilrig.controls.yaw'` prints about `-1.57` and `$V browser text '.oh-compass-deg'` prints `090°` (it printed `000°` before).

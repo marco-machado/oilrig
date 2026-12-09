@@ -409,7 +409,7 @@ export class UI {
         { class: 'oh-intro oh-join__col' },
         el('div', { class: 'oh-intro__brand oh-enter', style: '--i: 0' }, brandMark(40), el('span', { class: 'oh-eyebrow' }, COORDS)),
         el('h1', { class: 'oh-wordmark oh-enter', style: '--i: 1' }, 'Oilrig'),
-        el('p', { class: 'oh-intro__tagline oh-enter', style: '--i: 2' }, 'A glass pavilion on a converted platform, 20 m above the open ocean.'),
+        el('p', { class: 'oh-intro__tagline oh-enter', style: '--i: 2' }, 'The Bridge: a glass room on a converted platform, 20 m above the open ocean.'),
         form,
       ),
       el('div', { class: 'oh-join__foot oh-enter', style: '--i: 5' }, el('div', { class: 'oh-keys' }, ...essentials.map(([k, l]) => el('span', {}, keys(k), l))), this.conditions),

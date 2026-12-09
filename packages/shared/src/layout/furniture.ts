@@ -1,7 +1,7 @@
 import type { LayoutBuilder } from './builder.ts';
 import { TENDER, TERRACE } from './dims.ts';
 
-// Furniture for the terrace (the pavilion is left empty). Positions
+// Furniture for the terrace (the Bridge is left empty). Positions
 // keep the walking routes clear (doorways and the terrace crossings); the
 // walkability tests walk all of them with the furniture in place.
 

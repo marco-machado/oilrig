@@ -123,9 +123,18 @@ describe('REST API', () => {
   });
 
   it('reports perception, keeps avatars private to their key, and explains bad requests', async () => {
-    const a = (await (await post('/avatars', { name: 'Looker', place: 'living-room' })).json()) as { id: string };
-    const p = (await (await api(`/avatars/${a.id}/perception`)).json()) as { self: { area: { id: string } }; visible: unknown };
-    expect(p.self.area.id).toBe('living-room');
+    const a = (await (await post('/avatars', { name: 'Looker', place: 'bridge' })).json()) as { id: string };
+    const p = (await (await api(`/avatars/${a.id}/perception`)).json()) as { self: { zone: string; area: { id: string; name: string } }; visible: unknown };
+    expect(p.self.zone).toBe('bridge');
+    expect(p.self.area).toMatchObject({ id: 'bridge', name: 'The Bridge' });
+    // The Bridge is one place: the rooms it was once named by are not places any more.
+    const places = ((await (await api('/places')).json()) as { places: Array<{ id: string; name: string }> }).places;
+    expect(places.find((q) => q.id === 'bridge')?.name).toBe('The Bridge');
+    for (const old of ['living-room', 'kitchen', 'bedroom']) {
+      expect(places.some((q) => q.id === old)).toBe(false);
+      expect((await post('/avatars', { name: 'Latecomer', place: old })).status).toBe(404);
+      expect((await post(`/avatars/${a.id}/actions`, { action: { type: 'move_to', place: old } })).status).toBe(404);
+    }
     expect(Array.isArray(p.visible)).toBe(true);
 
     const other = await createKey(await member('Stranger'), 'someone else');

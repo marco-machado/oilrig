@@ -69,7 +69,7 @@ Frame times are medians over five runs of each build; paired run by run, the six
 | `ultra-deck-storm` | `cam=deck&hour=14&weather=storm&q=ultra` | Ultra in a storm: rain, the biggest sea |
 | `high-lounge-night`, `high-interior-night` | `cam=lounge&hour=22…`, `cam=interior&hour=21…` | Night: every lamp lit |
 | `high-pad-drone-rain` | `cam=pad&hour=16&weather=rain&q=high&drone=hold` | The drone hovering in rain |
-| `high-path` | `cam=aerial&hour=11&weather=fair&q=high&ts=12` | 60 s flight between eight viewpoints (outside, deck, rooms, pad, waterline) with the clock at the game's default rate, so the environment map and the light probes regenerate as in play |
+| `high-path` | `cam=aerial&hour=11&weather=fair&q=high&ts=12` | 60 s flight between eight viewpoints (outside, deck, inside the Bridge, pad, waterline) with the clock at the game's default rate, so the environment map and the light probes regenerate as in play |
 
 `high-waterline` was `high-swim` when these results were taken: its camera stood on a swim platform beside the boat landing. The platform has since been removed and the camera is where it was, so a later build's figures for it are without the platform's deck, rails and stair in view. The tables here and in [performance-results.md](performance-results.md) keep the name they were measured under.
 

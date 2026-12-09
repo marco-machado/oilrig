@@ -17,6 +17,9 @@ beforeAll(async () => {
 });
 
 const place = (id: string) => findPlace(id).position;
+// The Bridge is one place, at its middle; its two ends are walked to by position.
+const EAST_END: Vec3 = [3, DIMS.BRIDGE.floor, -6];
+const WEST_END: Vec3 = [-15, DIMS.BRIDGE.floor, -9];
 
 function spawn(at: Vec3, name = 'Walker') {
   return new Agent(world, nav, world.addAgent(name, at, 0), 'test-key');
@@ -35,9 +38,13 @@ async function settle(a: Agent, task: Promise<TaskResult>, maxSeconds = 120) {
 }
 
 describe('agent navigation', () => {
-  it('walks from the terrace to every named place, stairs and tower included', async () => {
+  it('walks from the terrace to every named place and to both ends of the Bridge, stairs and tower included', async () => {
     const a = spawn(place('terrace'));
-    for (const p of getLayout().places) {
+    const ends = [
+      { id: 'bridge (east end)', name: 'the east end of the Bridge', position: EAST_END },
+      { id: 'bridge (west end)', name: 'the west end of the Bridge', position: WEST_END },
+    ];
+    for (const p of [...getLayout().places, ...ends]) {
       a.teleport(place('terrace'));
       const r = await settle(a, a.moveTo(p.position, p.name));
       expect(r?.status, `to ${p.id}: ${r?.message}`).toBe('arrived');
@@ -53,7 +60,7 @@ describe('agent navigation', () => {
     world.updateDoors(Date.now() + 60_000);
     expect(closed()).toBe(true);
     const a = spawn(place('terrace'));
-    const r = await settle(a, a.moveTo(place('bedroom'), 'Bedroom'));
+    const r = await settle(a, a.moveTo(WEST_END, 'the west end of the Bridge'));
     expect(r?.status).toBe('arrived');
     expect(r?.doorsOpened.length).toBeGreaterThan(0);
     for (const id of r!.doorsOpened) expect(getLayout().doors.some((d) => d.id === id)).toBe(true);
@@ -87,14 +94,14 @@ describe('agent navigation', () => {
     const { R, world: physics, info } = world.sw;
     const body = new R.Capsule((PLAYER.height - 2 * PLAYER.radius) / 2 - 0.1, PLAYER.radius - 0.02);
     const furniture = (c: { handle: number }) => !!info.get(c.handle)?.object && info.get(c.handle)!.kind !== 'door';
-    const routes: Array<[string, string]> = [
-      ['living-room', 'kitchen'],
-      ['living-room', 'bedroom'],
-      ['firepit', 'east-terrace'],
-      ['bedroom', 'east-terrace'],
+    const routes: Array<[string, Vec3, string, Vec3]> = [
+      ['bridge', place('bridge'), 'its east end', EAST_END],
+      ['bridge', place('bridge'), 'its west end', WEST_END],
+      ['firepit', place('firepit'), 'east-terrace', place('east-terrace')],
+      ["the Bridge's west end", WEST_END, 'east-terrace', place('east-terrace')],
     ];
-    for (const [from, to] of routes) {
-      const path = nav.path(place(from), place(to));
+    for (const [from, start, to, end] of routes) {
+      const path = nav.path(start, end);
       expect(path?.complete, `${from} → ${to}`).toBe(true);
       const pts = path!.points;
       for (let i = 1; i < pts.length; i++) {
@@ -138,7 +145,7 @@ describe('agent navigation', () => {
     }
   });
 
-  it('asked to stand on the pavilion roof, it gets as close as it can and stays on the deck', async () => {
+  it("asked to stand on the Bridge's roof, it gets as close as it can and stays on the deck", async () => {
     const a = spawn(place('terrace'), 'Climber');
     const r = await settle(a, a.moveTo([-8, 23.72, -5], 'the roof'));
     expect(['nearest', 'unreachable']).toContain(r?.status);

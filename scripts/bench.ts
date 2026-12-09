@@ -97,7 +97,7 @@ const SHOTS: Array<[string, string, [number[], number[]]?]> = [
   ['helipad', 'cam=helipad&hour=16&weather=fair&q=high'],
   ['waterline', 'cam=waterline&hour=11&weather=clear&wind=5&q=high'],
   ['walkway', 'cam=walkway&hour=10&weather=fair&q=high'],
-  ['living', 'cam=living&hour=10&weather=fair&q=high'],
+  ['bridge', 'cam=bridge&hour=10&weather=fair&q=high'],
   ['doors-dusk', 'cam=doors&hour=18.6&weather=clear&q=high'],
   ['lounge-dusk', 'cam=lounge&hour=19.4&weather=clear&q=high'],
   ['tender', 'cam=tender&hour=10&weather=fair&q=high'],

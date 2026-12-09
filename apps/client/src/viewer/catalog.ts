@@ -514,9 +514,9 @@ function moveElement(e: Element, f: (v: Vec3) => Vec3): Element {
 // ---------------------------------------------------------------- light fixtures
 
 const FIXTURES: Partial<Record<LightKind, { name: string; about: string; y: number; view: Entry['view'] }>> = {
-  downlight: { name: 'Downlight', about: 'Recessed warm downlights in the pavilion ceiling, shown 2.6 m up. Switch to night to see the pool of light on the floor.', y: 2.6, view: { target: [0, 1.3, 0], radius: 1.8, dir: [1, 0.15, 1.2] } },
+  downlight: { name: 'Downlight', about: 'Recessed warm downlights in the ceiling of the Bridge, shown 2.6 m up. Switch to night to see the pool of light on the floor.', y: 2.6, view: { target: [0, 1.3, 0], radius: 1.8, dir: [1, 0.15, 1.2] } },
   bulkhead: { name: 'Bulkhead lamp', about: 'Box lamps under the main deck, in the stair tower and at the elevator, shown 2.3 m up.', y: 2.3, view: { target: [0, 1.5, 0], radius: 1.3, dir: [1, 0.1, 1.2] } },
-  obstruction: { name: 'Obstruction light', about: 'Blinking red aircraft-warning lights on the pavilion roof and the windsock pole.', y: 0.12, view: { radius: 0.7 } },
+  obstruction: { name: 'Obstruction light', about: 'Blinking red aircraft-warning lights on the roof of the Bridge and the windsock pole.', y: 0.12, view: { radius: 0.7 } },
 };
 
 function fixtureEntry(kind: LightKind): Entry {

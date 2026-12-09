@@ -284,12 +284,25 @@ export function weatherReport(world: World, now = Date.now()): Perception['weath
   };
 }
 
-/** The named place nearest to `pos` on the same level, if any is close. */
+/** The zone `pos` is in, if any. */
+function zoneAt(world: World, pos: Vec3) {
+  return world.layout.zones.find((z) => pos[0] >= z.min[0] && pos[0] <= z.max[0] && pos[1] >= z.min[1] - 0.3 && pos[1] <= z.max[1] && pos[2] >= z.min[2] && pos[2] <= z.max[2]);
+}
+
+/**
+ * The named place `pos` belongs to: the one it stands inside, where a zone has a place's id
+ * (anywhere in the Bridge is the Bridge, however far its place's point is); otherwise the
+ * nearest one on the same level, if any is close.
+ */
 export function areaAt(world: World, pos: Vec3): Perception['self']['area'] {
+  const flat = (pl: { position: Vec3 }) => Math.hypot(pl.position[0] - pos[0], pl.position[2] - pos[2]);
+  const zone = zoneAt(world, pos);
+  const within = zone && world.layout.places.find((pl) => pl.id === zone.id);
+  if (within) return { id: within.id, name: within.name, distance: round(flat(within)) };
   let area: Perception['self']['area'] = null;
   for (const pl of world.layout.places) {
     if (Math.abs(pl.position[1] - pos[1]) > 2.5) continue;
-    const d = Math.hypot(pl.position[0] - pos[0], pl.position[2] - pos[2]);
+    const d = flat(pl);
     if (d < 15 && (!area || d < area.distance)) area = { id: pl.id, name: pl.name, distance: round(d) };
   }
   return area;
@@ -392,7 +405,7 @@ export function perceive(ctx: PerceptionContext, viewer: Viewer, extra: ViewerSe
   avatars.sort((a, b) => a.distance - b.distance);
 
   // Where am I?
-  const zone = world.layout.zones.find((z) => pos[0] >= z.min[0] && pos[0] <= z.max[0] && pos[1] >= z.min[1] - 0.3 && pos[1] <= z.max[1] && pos[2] >= z.min[2] && pos[2] <= z.max[2]);
+  const zone = zoneAt(world, pos);
   const area = areaAt(world, pos);
 
   return {

@@ -185,7 +185,7 @@ function plaster() {
 
 /**
  * Clear glass as a plain transparent surface: cheaper than transmission, which also left a
- * milky veil over everything seen through the pavilion facades.
+ * milky veil over everything seen through the Bridge's facades.
  */
 function glass(opacity: number) {
   return new MeshPhysicalNodeMaterial({

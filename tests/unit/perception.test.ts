@@ -28,7 +28,7 @@ function look(position: Vec3, yaw: number) {
 const ids = (p: ReturnType<typeof look>) => p.visible.map((o) => o.id);
 
 describe('perception', () => {
-  it('sees right through the empty glass pavilion: the closed south door, and the north door beyond it', () => {
+  it("sees right through the Bridge's clear glass: the closed south door, and the north door beyond it", () => {
     const p = look([-6.5, 20.05, 4.5], NORTH);
     const door = p.visible.find((o) => o.id === 'door-south-1');
     expect(door?.state).toBe('closed');
@@ -65,8 +65,8 @@ describe('perception', () => {
 
   it('knows where it is: zone, nearest named area, time and weather in physical ranges', () => {
     const p = look([-6, 20.12, -5], NORTH);
-    expect(p.self.zone).toBe('pavilion');
-    expect(p.self.area?.id).toBe('living-room');
+    expect(p.self.zone).toBe('bridge');
+    expect(p.self.area).toEqual({ id: 'bridge', name: 'The Bridge', distance: 0 });
     expect(p.self.facing).toBe('N');
     const out = look([42, 20, 0], WEST);
     expect(out.self.zone).toBe('helipad');
@@ -78,7 +78,20 @@ describe('perception', () => {
     expect(out.weather.windFromDeg).toBeLessThan(360);
   });
 
-  it('sees the parked drone from the gangway, but not from inside the pavilion looking away', () => {
+  it('is in the Bridge anywhere inside it, also at the west end, too far from the place for the nearest-place rule', () => {
+    const west = look([-23, 20.12, -11], NORTH);
+    expect(west.self.zone).toBe('bridge');
+    expect(west.self.area).toMatchObject({ id: 'bridge', name: 'The Bridge' });
+    expect(west.self.area!.distance).toBeGreaterThan(15);
+    // Just outside the west wall the nearest-place rule applies as before: nothing is within 15 m.
+    const outside = look([-25.5, 20.05, -11], NORTH);
+    expect(outside.self.zone).toBeNull();
+    expect(outside.self.area).toBeNull();
+    // And beside a place outside, that place is still the area.
+    expect(look([-6, 20.05, 6], NORTH).self.area?.id).toBe('terrace');
+  });
+
+  it('sees the parked drone from the gangway, but not from inside the Bridge looking away', () => {
     const pad: Vec3 = [...DIMS.DRONE.pad];
     const away = world.drone.state;
     world.drone.state = { ...away, phase: 'landed', t0: Date.now(), until: Date.now() + 60_000, from: pad, padYaw: 0 };

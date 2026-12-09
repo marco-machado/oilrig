@@ -1,7 +1,7 @@
 import { LayoutBuilder } from './builder.ts';
-import { ELEVATOR, HELIPAD, LANDING, LOWER, NORTH_STAIR, PAVILION, TERRACE, TOWER } from './dims.ts';
+import { BRIDGE, ELEVATOR, HELIPAD, LANDING, LOWER, NORTH_STAIR, TERRACE, TOWER } from './dims.ts';
 import { buildFurniture } from './furniture.ts';
-import { buildHome } from './home.ts';
+import { buildBridge } from './bridge.ts';
 import { buildRig } from './rig.ts';
 import type { Layout } from './types.ts';
 
@@ -16,14 +16,12 @@ export function getLayout(): Layout {
   if (cached) return cached;
   const b = new LayoutBuilder();
   buildRig(b);
-  buildHome(b);
+  buildBridge(b);
   buildFurniture(b);
 
-  const floor = PAVILION.floor;
+  const floor = BRIDGE.floor;
   b.place('terrace', 'Terrace', [-6, TERRACE.top, 7]);
-  b.place('living-room', 'Living room', [-6, floor, -5]);
-  b.place('kitchen', 'Kitchen', [3, floor, -6]);
-  b.place('bedroom', 'Bedroom', [-15, floor, -9]);
+  b.place('bridge', 'The Bridge', [-6, floor, -5]);
   b.place('east-terrace', 'East terrace', [15, TERRACE.top, -3]);
   b.place('helipad', 'Helipad', [(HELIPAD.x0 + HELIPAD.x1) / 2, HELIPAD.top, 0]);
   b.place('north-stair-top', 'North stair (deck)', [NORTH_STAIR.xTop + 1.5, 20, (NORTH_STAIR.z0 + NORTH_STAIR.z1) / 2]);

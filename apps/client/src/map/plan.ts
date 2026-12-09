@@ -2,7 +2,7 @@ import { svg } from '../ui/components/dom.ts';
 import { levels, type Level } from './levels.ts';
 import { DIMS, getLayout, type Rect, type Vec3 } from '@oilrig/shared/layout/index.ts';
 
-const { DECK, TERRACE, PAVILION, GANGWAY, HELIPAD, LOWER, NORTH_STAIR, LEGS, LEG_RADIUS,
+const { DECK, TERRACE, BRIDGE, GANGWAY, HELIPAD, LOWER, NORTH_STAIR, LEGS, LEG_RADIUS,
   LANDING, TOWER, TOWER_X1, TENDER, ELEVATOR } = DIMS;
 
 // SVG units are world metres. Negative Z points north.
@@ -25,7 +25,7 @@ function tower() {
 function mainDeck() {
   const layout = getLayout();
   const padX = (HELIPAD.x0 + HELIPAD.x1) / 2;
-  return rect(DECK, '#214553') + rect(TERRACE, 'url(#boards)') + rect(PAVILION, '#2d5967') +
+  return rect(DECK, '#214553') + rect(TERRACE, 'url(#boards)') + rect(BRIDGE, '#2d5967') +
     stairs(NORTH_STAIR.opening, 18) + rect(ELEVATOR, '#38616b') + rect(GANGWAY, '#244c59') +
     rect(HELIPAD, '#214952') +
     `<g transform="translate(${padX} 0)" stroke="#89c8cd" stroke-width=".28">

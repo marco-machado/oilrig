@@ -103,7 +103,7 @@ describe('movement validation: honest movement', () => {
     tower.pop();
     const routes: Array<[Vec3, Array<[number, number]>]> = [
       [place('terrace'), [[-6.8, 4], [-6.8, 0], [-6, -5], [-15, -9]]],
-      [place('kitchen'), [[6.5, -4.8], [10, -4.8], [15, -3], [20.8, -4.5], [20.8, -8], [19.6, -8], [14, -8], [19.6, -8], [20.8, -8], [20.8, -4.5]]],
+      [[3, DIMS.BRIDGE.floor, -6], [[6.5, -4.8], [10, -4.8], [15, -3], [20.8, -4.5], [20.8, -8], [19.6, -8], [14, -8], [19.6, -8], [20.8, -8], [20.8, -4.5]]],
       [place('terrace'), [[24, 4.5], [28.5, 0], [31, 0], [42, 0]]],
       [place('terrace'), [[-25.3, 7], [-25.3, -15.5], [3.7, -15.5], [3.7, -18.3], [2.5, -18.3], [-4.5, -18.3], [-6, -16.3]]],
       [place('walkway-north'), [[-24.5, -16.3], [-24.5, 0], [-24.5, 16.5], [0, 16.5], [24.5, 16.5], [24.5, 0], [24.5, -16.3], [-6, -16.3]]],
@@ -244,7 +244,7 @@ describe('movement validation: cheats', () => {
     expect(r.end[0]).toBeLessThan(L.x1 + 7);
   });
 
-  it('does not take a wall for ground: no climbing up the pavilion glass', () => {
+  it("does not take a wall for ground: no climbing up the Bridge's glass", () => {
     // Pressed against the outside of the south glass, rising 0.2 m per pose.
     const foot: Vec3 = [-3, 20.05, 2.72];
     expect(v.blocked(foot)).toBe(false);

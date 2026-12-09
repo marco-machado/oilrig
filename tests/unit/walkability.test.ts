@@ -12,12 +12,15 @@ beforeAll(async () => {
 });
 
 const place = (id: string) => findPlace(id).position;
+// The Bridge is one place, at its middle; its two ends are walked to by position.
+const EAST_END: Vec3 = [3, DIMS.BRIDGE.floor, -6];
+const WEST_END: Vec3 = [-15, DIMS.BRIDGE.floor, -9];
 
-function expectArrive(start: Vec3, waypoints: Array<[number, number]>, endPlace: string, opts: { minY?: number } = {}) {
+function expectArrive(start: Vec3, waypoints: Array<[number, number]>, end: string | Vec3, opts: { minY?: number } = {}) {
   const m = motor(sw, start);
   const r = walk(m, waypoints);
   expect(r.reached, `stuck heading to ${r.stuckAt} from ${r.final.map((v) => v.toFixed(2))}`).toBe(true);
-  const target = place(endPlace);
+  const target = typeof end === 'string' ? place(end) : end;
   expect(Math.hypot(r.final[0] - target[0], r.final[2] - target[2])).toBeLessThan(0.6);
   expect(Math.abs(r.final[1] - target[1])).toBeLessThan(0.3);
   if (opts.minY !== undefined) expect(r.minY).toBeGreaterThan(opts.minY);
@@ -25,19 +28,19 @@ function expectArrive(start: Vec3, waypoints: Array<[number, number]>, endPlace:
 }
 
 describe('walkability', () => {
-  it('terrace → living room through the south sliding door', () => {
-    expectArrive(place('terrace'), [[-6.8, 4], [-6.8, 0], [-6, -5]], 'living-room', { minY: 19.9 });
+  it('terrace → the Bridge through the south sliding door', () => {
+    expectArrive(place('terrace'), [[-6.8, 4], [-6.8, 0], [-6, -5]], 'bridge', { minY: 19.9 });
   });
 
-  it('living room → straight across the open floor to the bedroom end', () => {
-    expectArrive(place('living-room'), [[-15, -9]], 'bedroom', { minY: 19.9 });
+  it('the Bridge → straight across the open floor to its west end', () => {
+    expectArrive(place('bridge'), [[-15, -9]], WEST_END, { minY: 19.9 });
   });
 
-  it('every side of the pavilion has a door: in through each one and out through the one opposite', () => {
+  it('every side of the Bridge has a door: in through each one and out through the one opposite', () => {
     const inside: [number, number] = [-6, -5];
     const doors: Array<{ outside: [number, number]; sill: [number, number] }> = [
-      { outside: [-6.8, 4], sill: [-6.8, 2] }, // south (living room)
-      { outside: [3.2, 4], sill: [3.2, 2] }, // south (kitchen)
+      { outside: [-6.8, 4], sill: [-6.8, 2] }, // south (west)
+      { outside: [3.2, 4], sill: [3.2, 2] }, // south (east)
       { outside: [-6, -13.5], sill: [-6, -12] }, // north
       { outside: [10, -4.8], sill: [8, -4.8] }, // east
       { outside: [-25.6, -4], sill: [-24, -4] }, // west
@@ -48,17 +51,17 @@ describe('walkability', () => {
       expect(r.reached, `in through the door at ${d.sill}`).toBe(true);
       expect(r.minY).toBeGreaterThan(19.9);
     }
-    // Straight through the house: north door to the south door, west door to the east door.
+    // Straight through the Bridge: north door to the south door, west door to the east door.
     expect(walk(motor(sw, [-6, 20.05, -13.5]), [[-6, -12], [-6.8, 0], [-6.8, 2], [-6.8, 4]]).reached).toBe(true);
     expect(walk(motor(sw, [-25.6, 20.05, -4]), [[-24, -4], [-6, -4], [8, -4.8], [10, -4.8]]).reached).toBe(true);
   });
 
-  it('terrace → kitchen → east terrace through the east door', () => {
-    expectArrive(place('terrace'), [[3.2, 4], [3.2, 0], [3, -6]], 'kitchen', { minY: 19.9 });
-    expectArrive(place('kitchen'), [[6.5, -4.8], [10, -4.8], [15, -3]], 'east-terrace', { minY: 19.9 });
+  it('terrace → the east end of the Bridge → east terrace through the east door', () => {
+    expectArrive(place('terrace'), [[3.2, 4], [3.2, 0], [3, -6]], EAST_END, { minY: 19.9 });
+    expectArrive(EAST_END, [[6.5, -4.8], [10, -4.8], [15, -3]], 'east-terrace', { minY: 19.9 });
   });
 
-  it('the east terrace is one level, open floor from the house to the planters', () => {
+  it('the east terrace is one level, open floor from the Bridge to the planters', () => {
     const r = walk(motor(sw, place('east-terrace')), [[20.8, -4.5], [20.8, -11.5], [10, -11.5], [10, -6], [15, -8], [15, -3]]);
     expect(r.reached, `stuck heading to ${r.stuckAt} from ${r.final.map((v) => v.toFixed(2))}`).toBe(true);
     expect(r.minY).toBeGreaterThan(19.9);

@@ -23,7 +23,7 @@ export const LOWER = {
   inner: { x0: -23, x1: 23, z0: -14.8, z1: 15 } as Rect,
 } as const;
 
-export const PAVILION = {
+export const BRIDGE = {
   x0: -24,
   x1: 8,
   z0: -12,

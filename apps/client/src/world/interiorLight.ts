@@ -33,7 +33,7 @@ interface BakeInternals {
 }
 
 /**
- * Bounce light inside the pavilion from a grid of irradiance probes. The grid is
+ * Bounce light inside the Bridge from a grid of irradiance probes. The grid is
  * re-baked a few probes per frame whenever the sun has moved or the sky changed, so
  * the cost is spread out and no single frame stalls.
  */
@@ -53,7 +53,7 @@ export class InteriorLight {
     this.renderer = renderer;
     this.scene = scene;
     this.hidden = hiddenDuringBake;
-    const P = DIMS.PAVILION;
+    const P = DIMS.BRIDGE;
     // The whole room: since three r187 the grid lights only what is inside its box (there is
     // no falloff beyond it), and the probes sit half a cell in from the box's faces.
     const w = P.x1 - P.x0;

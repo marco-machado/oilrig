@@ -65,7 +65,7 @@ export function buildBridge(b: LayoutBuilder) {
   // Teak terrace around the Bridge.
   b.slab('terrace', terraceRect, [floorRect], TERRACE.top, 0.15, 'teak', { surface: 'wood' });
 
-  // The Bridge'''s floor, roof and fascia.
+  // The Bridge's floor, roof and fascia.
   b.boxMinMax('bridge-floor', [P.x0, 19.9, P.z0], [P.x1, P.floor, P.z1], 'concrete', { surface: 'stone' });
   const ceiling = P.floor + P.height;
   const o = P.overhang;

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Oilrig: a first-person multiplayer WebGPU world (a home on an offshore platform). Three.js r187 (`WebGPURenderer` + TSL), Rapier physics, recast-navigation, served by one Node process (Hono, `ws`, `node:sqlite`) that is deployed as a Docker container. pnpm workspace, Node >= 24, TypeScript 7. The README covers features, controls, the REST/MCP API, accounts, the server's variables and deployment in detail; read the relevant section there before changing those areas. `docs/codebase/` is a map of the codebase as it was on the date each file gives (stack, structure, architecture, conventions, testing, integrations, and the open concerns in `CONCERNS.md`): a place to start, to be checked against the code.
+Oilrig: a first-person multiplayer WebGPU world (an offshore platform; the glass room on its deck is the Bridge, where a person works with their AI agents). Three.js r187 (`WebGPURenderer` + TSL), Rapier physics, recast-navigation, served by one Node process (Hono, `ws`, `node:sqlite`) that is deployed as a Docker container. pnpm workspace, Node >= 24, TypeScript 7. The README covers features, controls, the REST/MCP API, accounts, the server's variables and deployment in detail; read the relevant section there before changing those areas. `docs/codebase/` is a map of the codebase as it was on the date each file gives (stack, structure, architecture, conventions, testing, integrations, and the open concerns in `CONCERNS.md`): a place to start, to be checked against the code.
 
 ## Commands
 

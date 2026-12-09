@@ -91,7 +91,7 @@ describe('movement validation: honest movement', () => {
     }
   });
 
-  it('accepts the long routes at a run: stairs, the east terrace, the bridge, the tower down to the sea', async () => {
+  it('accepts the long routes at a run: stairs, the east terrace, the gangway, the tower down to the sea', async () => {
     const open = await world(allDoorsOpen());
     const val = new MovementValidator(open);
     const place = (id: string) => findPlace(id).position;

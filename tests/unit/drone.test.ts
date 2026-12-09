@@ -399,7 +399,7 @@ describe('calling the drone home', () => {
 describe('drone colliders', () => {
   it('once parked it is solid: walking onto the pad stops at the nose, within reach to board; after it leaves the way is clear', async () => {
     const sw = await staticWorld({});
-    sw.setDrone({ position: [...PAD], yaw: PAD_YAW }); // nose west, towards the bridge
+    sw.setDrone({ position: [...PAD], yaw: PAD_YAW }); // nose west, towards the gangway
     const m = motor(sw, [31, 20, 0]);
     const blocked = walk(m, [[52, 0]]);
     expect(blocked.reached).toBe(false);

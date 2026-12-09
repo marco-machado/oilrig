@@ -45,7 +45,7 @@ export const NORTH_STAIR = {
 } as const;
 
 export const HELIPAD = { x0: 32, x1: 52, z0: -10, z1: 10, top: 20, net: 1.5 } as const;
-export const BRIDGE = { x0: 30, x1: 32, z0: -3, z1: 3 } as const;
+export const GANGWAY = { x0: 30, x1: 32, z0: -3, z1: 3 } as const;
 
 export const TOWER = {
   x0: -20,

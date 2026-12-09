@@ -64,7 +64,7 @@ describe('walkability', () => {
     expect(r.minY).toBeGreaterThan(19.9);
   });
 
-  it('terrace → bridge → helipad', () => {
+  it('terrace → gangway → helipad', () => {
     expectArrive(place('terrace'), [[24, 4.5], [28.5, 0], [31, 0], [42, 0]], 'helipad', { minY: 19.7 });
   });
 

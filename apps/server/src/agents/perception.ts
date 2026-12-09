@@ -161,7 +161,7 @@ export function perceivables(layout: Layout): Perceivable[] {
     out.push({ id: d.id, kind: 'door', name: d.name, points: [d.center, [d.center[0], d.center[1] - 0.6, d.center[2]]], owns: byObject(d.id) });
   }
   for (const b of elevatorPanels()) {
-    // The button is on the pilaster, at the very edge of the bridge's guard: look at it a little to its side too.
+    // The button is on the pilaster, at the very edge of the gangway's guard: look at it a little to its side too.
     const [x, y, z] = b.position;
     out.push({ id: `lift-call-${b.stop}`, kind: 'elevator-button', name: liftCallName(b.stop), points: [b.position, [x - 0.3, y, z - 0.1]], owns: byObject('elevator') });
   }

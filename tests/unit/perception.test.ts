@@ -78,16 +78,16 @@ describe('perception', () => {
     expect(out.weather.windFromDeg).toBeLessThan(360);
   });
 
-  it('sees the parked drone from the bridge, but not from inside the pavilion looking away', () => {
+  it('sees the parked drone from the gangway, but not from inside the pavilion looking away', () => {
     const pad: Vec3 = [...DIMS.DRONE.pad];
     const away = world.drone.state;
     world.drone.state = { ...away, phase: 'landed', t0: Date.now(), until: Date.now() + 60_000, from: pad, padYaw: 0 };
     world.sw.setDrone({ position: pad, yaw: 0 });
     try {
-      const fromBridge = look([30.5, 20, 0], EAST);
-      expect(ids(fromBridge)).toContain('drone');
-      expect(fromBridge.drone?.phase).toBe('landed');
-      expect(fromBridge.drone?.pilot).toBeNull();
+      const fromGangway = look([30.5, 20, 0], EAST);
+      expect(ids(fromGangway)).toContain('drone');
+      expect(fromGangway.drone?.phase).toBe('landed');
+      expect(fromGangway.drone?.pilot).toBeNull();
       const inside = look([-6, 20.12, -5], WEST);
       expect(inside.drone?.visible).toBe(false);
     } finally {

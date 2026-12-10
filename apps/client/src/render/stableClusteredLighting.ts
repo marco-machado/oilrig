@@ -55,24 +55,28 @@ const BOUNDS_ROW = 3; // world bounding sphere centre, radius
  * no error.
  */
 class StableClusteredLightsNode extends ClusteredLightsNode {
+  private readonly active: Light[] = [];
+
   _updateLightsTexture(camera: any) {
-    (ClusteredLightsNode.prototype as any)._updateLightsTexture.call(this, camera);
+    // Compact only the list used for the texture, leaving the shader cache key alone.
+    // Otherwise dark lamps still widen the depth ranges tested by the cluster kernel.
+    const all = this.clusteredLights;
+    const active = this.active;
+    active.length = 0;
+    for (const light of all) if (light.intensity > 0) active.push(light);
+    this.clusteredLights = active;
+    try {
+      (ClusteredLightsNode.prototype as any)._updateLightsTexture.call(this, camera);
+    } finally {
+      this.clusteredLights = all;
+    }
     const order: number[] = (this as any)._lightSortOrder;
     const image = (this as any)._lightsTexture.image;
     const data = image.data as Float32Array;
     const row = image.width * 4;
-    const m = camera.matrixWorld.elements;
     for (let i = 0; i < order.length; i++) {
-      const light = this.clusteredLights[order[i]] as Light & { distance: number; isSpotLight?: boolean };
+      const light = active[order[i]] as Light & { distance: number; isSpotLight?: boolean };
       const bounds = row * BOUNDS_ROW + i * 4;
-      if (light.intensity <= 0) {
-        // Dark: a point just behind the camera, which no cluster contains.
-        data[bounds] = m[12] + m[8];
-        data[bounds + 1] = m[13] + m[9];
-        data[bounds + 2] = m[14] + m[10];
-        data[bounds + 3] = 0;
-        continue;
-      }
       const { aim, cone } = light.userData as AimedLight;
       if (!aim || cone === undefined || light.isSpotLight) continue;
       // smoothstep(cone, cone + softness, dot(to the fragment, aim)) in three's terms: its L

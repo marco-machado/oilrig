@@ -6,23 +6,27 @@ import {
   MeshStandardNodeMaterial,
 } from 'three/webgpu';
 import {
+  Fn,
+  Loop,
   abs,
   attribute,
   bumpMap,
   cameraPosition,
   color,
+  dot,
   float,
   floor,
   fract,
   fwidth,
   hash,
+  int,
   length,
   max,
   min,
   mix,
+  mx_cell_noise_vec3,
   mx_fractal_noise_float,
   mx_noise_float,
-  mx_worley_noise_float,
   normalWorld,
   normalize,
   positionWorld,
@@ -30,6 +34,7 @@ import {
   saturate,
   select,
   smoothstep,
+  sqrt,
   step,
   vec2,
   vec3,
@@ -161,12 +166,37 @@ function teak() {
   return m;
 }
 
+// Worley noise with unit jitter. The speck fades to zero at 0.08 cell, so only
+// cells intersecting that radius can contribute. At most two per axis, versus
+// the general nearest-point search over all 27 neighbours.
+const concreteSpeck = Fn(([p]: Node[]) => {
+  const radius = 0.08;
+  const cell = floor(p).toVar();
+  const local = vec3(p.sub(cell)).toVar();
+  const lo = floor(local.sub(radius)).toVar();
+  const hi = floor(local.add(radius)).toVar();
+  const nearest = float(1).toVar();
+  const axis = (name: 'x' | 'y' | 'z') => ({ name, start: int(lo[name]), end: int(hi[name]), condition: '<=' });
+  Loop(axis('x'), ({ x }: Node) => {
+    Loop(axis('y'), ({ y }: Node) => {
+      Loop(axis('z'), ({ z }: Node) => {
+        const offset = vec3(x, y, z);
+        // Keep MaterialX’s centring and rounding for jitter = 1.
+        const point = mx_cell_noise_vec3(cell.add(offset)).sub(0.5).add(0.5);
+        const delta = offset.add(point).sub(local);
+        nearest.assign(min(nearest, dot(delta, delta)));
+      });
+    });
+  });
+  return smoothstep(radius, 0, sqrt(nearest));
+});
+
 function concrete() {
   const m = new MeshStandardNodeMaterial();
   const p = positionWorld;
   const mottle = n01(mx_fractal_noise_float(p.mul(0.6), 4, 2, 0.55));
   const fine = n01(mx_fractal_noise_float(p.mul(5), 3, 2, 0.5));
-  const speck = smoothstep(0.08, 0.0, mx_worley_noise_float(p.mul(38)));
+  const speck = concreteSpeck(p.mul(38));
   m.colorNode = mix(color(0x9e9a93), color(0xbdb8b0), mottle.mul(0.6).add(fine.mul(0.4))).mul(float(1).sub(speck.mul(0.18)));
   // Honed rather than mirror-polished: indoors the reflected sky read as blue clouds on the floor.
   m.roughnessNode = mottle.mul(0.12).add(fine.mul(0.06)).add(0.4);

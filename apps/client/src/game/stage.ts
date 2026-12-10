@@ -1,6 +1,5 @@
 import { NeutralToneMapping, PerspectiveCamera, type PointLight, Scene, Vector3, WebGPURenderer } from 'three/webgpu';
 import { SunLight } from 'three/addons/lights/SunLight.js';
-import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { buildStaticWorld, getLayout } from '@oilrig/shared';
 import { debugParams } from '../debug.ts';
@@ -17,6 +16,7 @@ import { DynamicResolution } from '../render/dynamicResolution.ts';
 import { lampLightAt } from '../render/localLight.ts';
 import { QUALITY, isPhone, loadQualityName } from '../render/quality.ts';
 import { StableClusteredLighting } from '../render/stableClusteredLighting.ts';
+import { AtlasSunLightNode } from '../render/sunAtlas.ts';
 import { loadSettings } from '../ui/ui.ts';
 import { Doors } from '../world/doors.ts';
 import { Drone, DroneSound } from '../world/drone.ts';
@@ -75,7 +75,7 @@ export async function buildStage(app: HTMLElement) {
     void reportNoWebGPU();
     return null;
   }
-  SunLight.registerNode(SunLightNode);
+  SunLight.registerNode(AtlasSunLightNode);
   renderer.lighting = new StableClusteredLighting();
   renderer.toneMapping = NeutralToneMapping;
   renderer.shadowMap.enabled = !off.has('shadows');

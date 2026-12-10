@@ -278,12 +278,20 @@ export class Ocean {
     const rUV = screenUV.add(vec2(Nw.x, Nw.z).mul(0.06).mul(nearScale)).toVar();
     const fragLin = linearDepth();
     const range = cameraFar.sub(cameraNear);
-    const sceneLinR = linearDepth(viewportDepthTexture(rUV));
+    const depth = viewportDepthTexture(rUV, float(0));
+    const sceneLinR = linearDepth(depth).toVar();
     const useR = sceneLinR.greaterThan(fragLin);
     const uvFinal = select(useR, rUV, screenUV);
-    const sceneLin = linearDepth(viewportDepthTexture(uvFinal));
+    // Reuse the refracted depth unless it hit foreground geometry. Both reads must
+    // reference the same viewport node so three only copies the depth buffer once.
+    const sceneLin = Fn(() => {
+      const z = sceneLinR.toVar();
+      If(useR.not(), () => {
+        z.assign(linearDepth(depth.sample(screenUV)));
+      });
+      return z;
+    })();
     const thickness = max(sceneLin.sub(fragLin).mul(range), 0).toVar();
-    const sceneCol = viewportSharedTexture(uvFinal).rgb;
     const sigma = vec3(0.45, 0.11, 0.09);
     // The scene behind the surface was lit by full sunlight, so add the depth the light
     // travelled down to reach it: deep members fade out instead of glowing green.
@@ -300,7 +308,16 @@ export class Ocean {
       .mul(saturate(height.mul(0.6).add(0.3)))
       .mul(vec3(U.sunColor).mul(U.sunIntensity.mul(0.0035)))
       .mul(smoothstep(600, 60, viewDist));
-    const body = sceneCol.mul(T).add(inscatter).add(sss);
+    // Blue attenuates slowest. Once even that channel is zero, nothing behind
+    // the water contributes (in particular, the sky at the far plane).
+    const transmitted = Fn(() => {
+      const light = vec3(0).toVar();
+      If(T.b.greaterThan(0), () => {
+        light.assign(viewportSharedTexture(uvFinal, float(0)).rgb.mul(T));
+      });
+      return light;
+    })();
+    const body = transmitted.add(inscatter).add(sss);
     mat.emissiveNode = body.mul(float(1).sub(F)).mul(float(1).sub(foam));
 
     mat.colorNode = mix(color(0x000000), color(0xe8eef0), foam);

@@ -11,6 +11,7 @@ import {
   output,
   pass,
   roughness,
+  rtt,
   sample,
   vec4,
   velocity,
@@ -88,10 +89,13 @@ export function createPipeline(renderer: WebGPURenderer, scene: Scene, camera: C
     lit = vec4(lit.rgb.mul(aoValue.mul(0.85).add(0.15)), color.a);
   }
   const exposed = vec4(lit.rgb.mul(U.exposure), float(1));
-  let out: any = q.traa ? traa(exposed, depth, scenePass.getTextureNode('velocity'), camera) : exposed;
+  // TRAA reads depth from the scene. Its full-screen colour input needs no depth attachment.
+  let out: any = q.traa ? traa(rtt(exposed, null, null, { depthBuffer: false }), depth, scenePass.getTextureNode('velocity'), camera) : exposed;
   if (q.bloom) {
     const b = bloom(out, 0.08, 0.4, 1.2);
-    const flare: any = lensflare(b, { threshold: float(6), ghostAttenuationFactor: float(40), ghostSpacing: float(0.22) });
+    // Passing the bloom node itself makes lensflare upsample it into a full-size copy first.
+    // Three r187 calls this getTextureNode(), although its declarations still say getTexture().
+    const flare: any = lensflare((b as any).getTextureNode(), { threshold: float(6), ghostAttenuationFactor: float(40), ghostSpacing: float(0.22) });
     out = add(out, b).add(flare.mul(0.08));
   }
   pipeline.outputNode = out;

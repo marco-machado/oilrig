@@ -64,7 +64,7 @@ function mapTexture(N: number, mips: boolean) {
  * A storage buffer that only the kernels write, created empty on the device.
  *
  * three creates a storage buffer mapped and copies the attribute's array into it. For these
- * buffers that is megabytes of zeros (20 MB at N = 256, 78 MB at 512), and the browser holds on
+ * buffers that is megabytes of zeros (14 MB at N = 256, 57 MB at 512), and the browser holds on
  * to memory such an upload passes through: with it the renderer process was 27–31 MB larger at
  * 256 and 125 MB at 512, the GPU process 9–11 MB and 64 MB (docs/performance.md). A buffer
  * made here is never mapped, and its array, never read, takes no memory either.
@@ -73,7 +73,7 @@ function mapTexture(N: number, mips: boolean) {
  * a buffer that the backend's data for the attribute already holds, and `createStorageAttribute`
  * in `WebGPUBackend` asks for the usage given here. `OceanSimulation.checkBuffers` reports it
  * if three replaces the buffer with its own; if three stopped looking there at all, nothing
- * would, and `pnpm bench count` is the check (GPU buffers alive on High stay 65.3 MB).
+ * would, and `pnpm bench count` is the check.
  */
 function deviceArray(renderer: WebGPURenderer, made: Array<[attribute: object, buffer: GPUBuffer]>, count: number, type: 'vec2' | 'vec4'): Buf {
   const node: Buf = type === 'vec2' ? attributeArray(count, 'vec2') : attributeArray(count, 'vec4');
@@ -138,6 +138,7 @@ export class OceanSimulation {
    * textures; the arrays themselves are what three keys the pass by, so they are kept.
    */
   private readonly frameKernels: [Buf[], Buf[]];
+  private readonly mipmaps: StorageTexture[] = [];
   private frame = 0;
   private dirty = true;
   /** The buffers made by `deviceArray`, until `checkBuffers` has seen three use them. */
@@ -180,17 +181,15 @@ export class OceanSimulation {
       conjugates.push(buildConjugate(N, offset, h0k, h0));
       const c: Cascade = { lengthScale: L, displacement: mapTexture(N, true), derivatives: mapTexture(N, true) };
       this.cascades.push(c);
+      if (typeof (renderer.backend as any).textureUtils?.generateMipmaps === 'function') {
+        this.mipmaps.push(c.displacement, c.derivatives);
+        c.displacement.mipmapsAutoUpdate = c.derivatives.mipmapsAutoUpdate = false;
+      }
       assemble.push(this.buildAssemble(c, offset, fieldsA, fieldsB));
     });
     this.spectrumKernels.push(...conjugates);
     const kTime = buildTimeDependent({ count: total, h0, wavesData, a: fieldsA, b: fieldsB, time: this.time });
-    const fft = new FFT(N).build(
-      [
-        [fieldsA, empty('vec4')],
-        [fieldsB, empty('vec4')],
-      ],
-      lengthScales.length,
-    );
+    const fft = new FFT(N).build([fieldsA, fieldsB], lengthScales.length);
     this.frameKernels = [
       [kTime, ...fft, ...assemble.map((k) => k[0])],
       [kTime, ...fft, ...assemble.map((k) => k[1])],
@@ -261,6 +260,14 @@ export class OceanSimulation {
     const v = 0.03 * this.local.windSpeed;
     this.drift.value.set(v * Math.sin(wd), -v * Math.cos(wd));
     this.renderer.compute(this.frameKernels[this.frame & 1]);
+    // Three r187 normally submits one command buffer per mip chain when the maps
+    // are first read. Record all six with the same backend helper after assembly.
+    if (this.mipmaps.length) {
+      const { device, textureUtils } = this.renderer.backend as any;
+      const encoder = device.createCommandEncoder();
+      for (const map of this.mipmaps) textureUtils.generateMipmaps(map, encoder);
+      device.queue.submit([encoder.finish()]);
+    }
     this.frame++;
     if (this.deviceBuffers.length > 0) this.checkBuffers();
   }

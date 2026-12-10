@@ -705,3 +705,38 @@ test('Leave returns to the start screen, and coming back aboard works', async ({
   await page.waitForTimeout(800);
   expect(await page.evaluate(() => (window as any).__oilrig.ui.joined)).toBe(true);
 });
+
+test('the platform is heard only while aboard: leaving silences it, coming back brings it back', async ({ page }) => {
+  await page.addInitScript(() => {
+    // Without the pointer lock the machine's real pointer stays where it is; the keys and the menu still work.
+    Element.prototype.requestPointerLock = () => Promise.reject(new Error('off'));
+    // Whatever is sent to the speakers also goes to a meter.
+    const connect = AudioNode.prototype.connect as (this: AudioNode, ...args: unknown[]) => unknown;
+    AudioNode.prototype.connect = function (this: AudioNode, ...args: unknown[]) {
+      if (args[0] instanceof AudioDestinationNode) connect.call(this, ((window as any).__meter ??= this.context.createAnalyser()));
+      return connect.apply(this, args);
+    } as typeof AudioNode.prototype.connect;
+  });
+  /** The loudest the output gets (RMS) over half a second. */
+  const heard = () => page.evaluate(async () => {
+    const meter: AnalyserNode = (window as any).__meter;
+    const x = new Float32Array(meter.fftSize);
+    let peak = 0;
+    for (let i = 0; i < 10; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      meter.getFloatTimeDomainData(x);
+      peak = Math.max(peak, Math.sqrt(x.reduce((e, v) => e + v * v, 0) / x.length));
+    }
+    return peak;
+  });
+  await page.goto('/?offline&q=low&hour=12&weather=storm&name=Tester');
+  await page.waitForFunction(() => (window as any).__oilrig?.stats.frames > 5, undefined, { timeout: 60_000 });
+  await page.click('button:has-text("Come aboard")');
+  await expect.poll(heard).toBeGreaterThan(0.01);
+  await page.click('.oh-rail button:has-text("Leave")');
+  await page.click('.oh-dialog button:has-text("Leave")');
+  await expect(page.locator('.oh-join')).toBeVisible();
+  await expect.poll(heard).toBeLessThan(0.0005);
+  await page.click('button:has-text("Come aboard")');
+  await expect.poll(heard).toBeGreaterThan(0.01);
+});

@@ -12,18 +12,79 @@ How the "Oilrig" cloud environment for Claude Code sessions (claude.ai/code) is 
 | `pnpm test` (unit and server) | passes: 19 files, 146 tests, under a minute |
 | `pnpm build` | passes |
 | `pnpm dev`, `pnpm preview` | start; the world itself needs WebGPU to draw (see below) |
-| `pnpm test:render`, `pnpm perf`, `pnpm trace`, `pnpm screenshots` | do not work: no GPU |
+| `pnpm test:render`, `pnpm perf`, `pnpm trace`, `pnpm screenshots` | the default Chrome configuration targets a hardware GPU. For a Linux smoke test, use the SwiftShader setup below |
 | `pnpm test:auth` | partly: the account flow passes, the check that waits for the world to load times out |
 | Deploying | not from here: the server runs in a container on a VPS (README, "Deploy"), and the environment holds no credentials for it, on purpose |
 
-## The Playwright suites need a real GPU
+## Software WebGPU with SwiftShader
 
-The container has no GPU. Its Chrome (`channel: 'chrome'` resolves to the image's Chrome for Testing) only offers WebGPU through software renderers, and neither is good enough for this world:
+When Linux has no usable hardware adapter, SwiftShader can run the game's WebGPU rendering and compute shaders on the CPU. The following setup was verified with Playwright 1.65.1 and its bundled Chrome Headless Shell 159.0.8154.6. These flags apply only to the test browser Playwright launches. Use a hardware GPU for frame-rate measurements.
 
-- With the flags in `playwright.config.ts`, the adapter is SwiftShader and the device is lost during startup ("WebGPU Device Lost"), so every render test fails on its console-error check.
-- With Mesa's lavapipe as the Vulkan driver (`VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json` and `--use-vulkan=native --use-angle=vulkan`), the device survives and there are no errors, but `low` runs at about 200 ms a frame, `high` and `ultra` miss the test's frame budget, the tender's GPU readbacks never arrive and screenshots come out black.
+From the repository root with Node 24 and the project dependencies installed, install the matching headless shell and start the game. If `pnpm dev` is already serving the game on port 5173, reuse it.
 
-So render, perf, trace and screenshot runs stay on a machine with a GPU (the config's `--use-angle=metal` targets a Mac). In a cloud session, verify client changes with `pnpm typecheck`, the Vitest projects and the build, and say that the Playwright suites were not run. To drive a GPU-backed server from a cloud session, point Playwright at it with `PW_BASE_URL`; the browser still renders in the container, so this does not help the render tests.
+```bash
+pnpm exec playwright install --only-shell chromium
+pnpm dev
+```
+
+In a second terminal at the repository root, select Mesa's lavapipe Vulkan driver for Chrome's graphics layer. On Debian or Ubuntu, `sudo apt install mesa-vulkan-drivers` provides it. Find its manifest with `ls /usr/share/vulkan/icd.d/lvp*.json` and substitute that path below. In the tested container, omitting this step caused Chrome to report a missing `VK_KHR_surface` extension and the game to lose its device.
+
+```bash
+export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json
+export VK_ICD_FILENAMES="$VK_DRIVER_FILES"
+```
+
+In that same terminal, run this offline check. It loads the world on Low, waits for the tender to receive wave heights computed on the GPU device, and prints the adapter used by the game's own renderer. The `--use-webgpu-adapter=swiftshader` flag selects SwiftShader for the game.
+
+```bash
+node --input-type=module <<'JS'
+import assert from 'node:assert/strict';
+import { chromium } from '@playwright/test';
+
+const browser = await chromium.launch({
+  args: [
+    '--enable-unsafe-webgpu', '--enable-gpu', '--enable-unsafe-swiftshader',
+    '--use-angle=vulkan', '--use-vulkan=swiftshader', '--enable-features=Vulkan',
+    '--disable-vulkan-surface', '--use-webgpu-adapter=swiftshader',
+  ],
+});
+try {
+  const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
+  page.on('pageerror', error => console.error(error));
+  page.on('console', msg => { if (msg.type() === 'error') console.error(msg.text()); });
+  await page.goto('http://localhost:5173/?offline&q=low&hour=12&weather=fair', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.__oilrig?.tender.state.readbacks > 0, undefined,
+    { polling: 250, timeout: 240_000 });
+  const result = await page.evaluate(() => {
+    const { renderer, stats, tender } = window.__oilrig;
+    const { device, isWebGPUBackend } = renderer.backend;
+    return {
+      webgpu: isWebGPUBackend,
+      adapter: device.adapterInfo.architecture,
+      core: device.features.has('core-features-and-limits'),
+      frames: stats.frames,
+      readbacks: tender.state.readbacks,
+    };
+  });
+  console.log(result);
+  assert.ok(result.webgpu && result.adapter === 'swiftshader' && result.core);
+} finally {
+  await browser.close();
+}
+JS
+```
+
+A successful run reports `webgpu: true`, `adapter: 'swiftshader'`, `core: true` and positive frame and readback counts. Reuse the same launch options for other functional checks. The repository's standard Playwright configuration selects installed Chrome and Metal. Setting `PW_BASE_URL` changes the server address only.
+
+Earlier runs in the cloud image lost the SwiftShader device during startup with the standard suite flags. With Mesa lavapipe (`VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json`, `--use-vulkan=native` and `--use-angle=vulkan`), Low took about 200 ms per frame, High and Ultra missed the frame budget, screenshots were black, and the tender received no wave readbacks.
+
+### Temporal anti-aliasing in compatibility mode
+
+Three.js applies each material's blend settings to all scene-pass outputs on a WebGPU compatibility device. Transparent materials can therefore read source alpha from the motion output as well as the visible color. Oilrig uses RGBA16F for motion on these devices so the shader supplies that alpha. On core devices, motion uses RG16F. Temporal anti-aliasing (TRAA) reads the same X/Y motion components in both cases. [Scene pass and motion texture](../apps/client/src/render/pipeline.ts).
+
+The compatibility regression in `pnpm test:render` requests a device without core features, renders Low with TRAA enabled, and checks that resolved frames reach the history texture without pipeline errors. Three.js can still log its informational warning about shared blend settings.
+
+In the Linux software-rendered smoke test, Chromium 156 completed 77 temporal resolves on its OpenGLES WebGPU adapter at 640×400 with `--disable-gpu-watchdog`. That backend also intermittently lost the device with an incomplete OpenGL framebuffer, including at the same viewport size. Chrome Headless Shell 159 completed the Low-preset gameplay checks and rendered both camera views on a SwiftShader device requested without core features.
 
 ## No AI attribution
 

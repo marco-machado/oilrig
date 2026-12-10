@@ -7,6 +7,34 @@ import { DIMS, NET, PLAYER } from '@oilrig/shared';
 
 const PRESETS = ['low', 'medium', 'high', 'ultra'] as const;
 
+test('renders transparent materials with temporal anti-aliasing on a compatibility device', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => {
+    // Three requests a compatibility adapter. Omit its optional core feature so even a
+    // core-capable machine validates the pipelines on a real compatibility device.
+    const requestDevice = GPUAdapter.prototype.requestDevice;
+    GPUAdapter.prototype.requestDevice = function (descriptor = {}) {
+      const requiredFeatures = Array.from(descriptor.requiredFeatures ?? []).filter(feature => feature !== 'core-features-and-limits');
+      return requestDevice.call(this, { ...descriptor, requiredFeatures });
+    };
+    const copy = GPUCommandEncoder.prototype.copyTextureToTexture;
+    (window as any).traaResolves = 0;
+    GPUCommandEncoder.prototype.copyTextureToTexture = function (source, destination, size) {
+      Reflect.apply(copy, this, [source, destination, size]);
+      if (source.texture.label === 'TRAANode.resolve' && destination.texture.label === 'TRAANode.history') {
+        (window as any).traaResolves++;
+      }
+    };
+  });
+  await page.goto('/?offline&q=low&cam=living&hour=12&weather=fair');
+  await page.waitForFunction(() => (window as any).traaResolves >= 3 && (window as any).__oilrig?.tender.state.readbacks >= 2,
+    undefined, { timeout: 90_000 });
+  expect(await page.evaluate(() => (window as any).__oilrig.renderer.backend.compatibilityMode)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 for (const q of PRESETS) {
   test(`renders cleanly at ${q} quality`, async ({ page }) => {
     const errors: string[] = [];

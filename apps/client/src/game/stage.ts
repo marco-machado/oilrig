@@ -59,19 +59,19 @@ export async function buildStage(app: HTMLElement) {
 
   await setLoading('Starting WebGPU…', 0.35);
   const renderer = new WebGPURenderer({ antialias: false, powerPreference: 'high-performance', trackTimestamp: prof.gpuEnabled });
+  // A phone has no graphics driver to update: what can change there is its system.
+  const graphicsHelp = isPhone()
+    ? 'The browser has WebGPU but could not start it on this device. Updating its system and browser may help; some phones’ graphics chips are not supported yet.'
+    : 'Your browser couldn’t start WebGPU, which Oilrig needs to draw the world. Check that graphics acceleration is enabled and restart your browser. Updating the browser or graphics driver may also help.';
   // Without WebGPU three falls back to WebGL2, and `init()` fails only when that is missing too.
   const init = renderer.init().catch((err: unknown) => {
     void reportNoWebGPU();
-    throw err;
+    throw new Error(graphicsHelp, { cause: err });
   });
   const [avatars] = await Promise.all([Avatars.create(sw.stairs), init]);
   if (!(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend) {
     hideLoading();
-    // A phone has no graphics driver to update: what can change there is its system.
-    const help = isPhone()
-      ? 'The browser has WebGPU but could not start it on this device. Updating its system and browser may help; some phones’ graphics chips are not supported yet.'
-      : 'The browser has WebGPU but could not start it on this graphics card. Updating the browser or the graphics driver may help.';
-    showFatal(app, 'WebGPU could not be initialised on this device.', help, true);
+    showFatal(app, 'WebGPU could not be initialised on this device.', graphicsHelp, true);
     void reportNoWebGPU();
     return null;
   }

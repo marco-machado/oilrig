@@ -20,6 +20,8 @@ Open http://localhost:5173. Vite serves the client and passes `/auth`, `/ws`, `/
 
 Open **Platform map** in the Esc menu. The world keeps running behind the map. Press Esc again, click outside or choose **Close map** to return to the menu. For the standalone page, visit [map.html](http://localhost:5173/map.html). Choose a level and select a marker or place name to see its agent ID and coordinates. Switch between the 3D cutaway and overhead view. Each place has a shareable link, such as `/map.html#boat-landing`. The map works without signing in or starting WebGPU.
 
+If your Linux test machine has no usable WebGPU adapter, you can run the world on the CPU with Playwright's Chrome Headless Shell. [Run Oilrig with SwiftShader](docs/cloud-environment.md#software-webgpu-with-swiftshader).
+
 Everyone signs in. Sign-ups are closed by default, so to make an account locally start the dev server with them open, then visit http://localhost:5173/signup:
 
 ```bash

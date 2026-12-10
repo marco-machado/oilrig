@@ -68,4 +68,7 @@ test('a browser with neither WebGPU nor WebGL2 is reported with webgl2 false', a
   const sent = page.waitForRequest((r) => new URL(r.url()).pathname === '/refused' && r.method() === 'POST');
   await page.goto('/?offline');
   expect((await sent).postDataJSON()).toEqual({ cause: 'no-adapter', webgl2: false, gpu: null });
+  const message = page.getByRole('alert');
+  await expect(message).toContainText('Your browser couldn’t start WebGPU');
+  await expect(message).toContainText('graphics acceleration');
 });

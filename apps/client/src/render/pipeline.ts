@@ -1,4 +1,4 @@
-import { BlendMode, type Camera, NormalBlending, RenderPipeline, RGFormat, type Scene, UnsignedByteType, type WebGPURenderer } from 'three/webgpu';
+import { BlendMode, type Camera, NormalBlending, RenderPipeline, RGBAFormat, RGFormat, type Scene, UnsignedByteType, type WebGPURenderer } from 'three/webgpu';
 import {
   Fn,
   add,
@@ -61,10 +61,13 @@ export function createPipeline(renderer: WebGPURenderer, scene: Scene, camera: C
   const color = scenePass.getTextureNode('output');
   const depth = scenePass.getTextureNode('depth');
   const normalTex = needsNormals ? scenePass.getTextureNode('normal') : null;
-  // Packed normals and material properties are in [0, 1]. Motion needs signed half floats
-  // but TRAA consumes only xy. Configure attachments before the scene-pass precompile.
+  // Configure attachments before the scene-pass precompile. Packed normals are in [0, 1].
   if (normalTex) scenePass.getTexture('normal').type = UnsignedByteType;
-  if (q.traa) scenePass.getTexture('velocity').format = RGFormat;
+  if (q.traa) {
+    // TRAA reads only xy. Compatibility mode shares the color target's blend settings,
+    // so keep the default RGBA motion output there to supply alpha for transparent draws.
+    scenePass.getTexture('velocity').format = renderer.hasFeature('core-features-and-limits') ? RGFormat : RGBAFormat;
+  }
   const normal = sample((uv: any) => unpackRGBToNormal(normalTex!.sample(uv)));
   let lit: any = color;
   if (q.ssr) {

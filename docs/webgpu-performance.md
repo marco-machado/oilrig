@@ -2,9 +2,7 @@
 
 At the High quality setting and a fixed 2560×1440 resolution, the optimized build averaged **14.8% more frames per second** over two uncapped 60-second flights through the world. With the frame rate limit off, the original ran first in one pair and second in the other. The gains were 12.8% and 17.0% respectively. Individual scenes and other hardware can differ.
 
-[![The camera approaches the rig’s helipad over the ocean](media/webgpu-flight.jpg)](media/webgpu-flight.mp4)
-
-[Watch the 60-second flight](media/webgpu-flight.mp4) · MP4, 1080p, 30 FPS. This separate recording follows the same eight camera moves in the optimized build, including the sections that pass through the deck and below the waterline. The table below uses the uncapped 1440p runs.
+![The camera approaches the rig’s helipad over the ocean](media/webgpu-flight.jpg)
 
 **Mean frame time** is the average gap between consecutive browser animation frames. In the first original flight, 60,010 milliseconds divided by 9,360 gaps gives 6.41 ms per frame. Giving each flight equal weight, the average fell from **6.84 ms to 5.95 ms**. That saves 0.89 ms per frame, a **13.0%** reduction. The [glossary](#glossary) explains the other measurements.
 

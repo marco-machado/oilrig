@@ -56,6 +56,7 @@ export class Session {
     const g = this.g;
     const { avatars, controls, dbg, layout } = g.stage;
     g.ui.setFade(true);
+    g.stage.sound.setAudible(false);
     window.setTimeout(() => {
       g.net.disconnect();
       // Out of the drone: offline we hand it back to the local schedule; online the server
@@ -96,6 +97,7 @@ export class Session {
     const { controls } = g.stage;
     g.joined = true;
     g.ui.joined = true;
+    g.stage.sound.setAudible(true);
     controls.enabled = true;
     g.ui.hideOverlay();
     controls.lock();

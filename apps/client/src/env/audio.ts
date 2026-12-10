@@ -66,6 +66,8 @@ export const INDOORS = { level: 0.32, cutoff: 520, rain: 0.1 } as const;
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
+  /** The last gain before the speakers: open only while the person is aboard (`setAudible`). */
+  private out!: GainNode;
   private ambience!: BiquadFilterNode;
   /** The level of everything that comes from outdoors: down under a roof. */
   private outdoors!: GainNode;
@@ -111,7 +113,9 @@ export class SoundEngine {
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14;
     comp.ratio.value = 3;
-    this.master.connect(comp).connect(ctx.destination);
+    this.out = ctx.createGain();
+    this.out.gain.value = 0;
+    this.master.connect(comp).connect(this.out).connect(ctx.destination);
     // Outdoor ambience bus: indoors it is muffled and well down, as behind walls and glass.
     this.ambience = ctx.createBiquadFilter();
     this.ambience.type = 'lowpass';
@@ -188,6 +192,11 @@ export class SoundEngine {
   /** Resolves once the sample files are decoded (or failed to load). */
   ready() {
     return this.loaded ?? Promise.resolve();
+  }
+
+  /** Heard aboard, silent on the start screen. The fade runs on the audio clock, so it also happens in a hidden tab. */
+  setAudible(on: boolean) {
+    if (this.ctx) setTarget(this.out.gain, on ? 1 : 0, this.ctx.currentTime, on ? 0.03 : 0.1);
   }
 
   setVolume(v: number) {

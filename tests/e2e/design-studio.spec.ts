@@ -535,3 +535,70 @@ test('Manta glazing meets the hull at every sill vertex and the red lens spans t
   expect(fit.gaps).toBe(0);
   expect(fit.continuous).toBeGreaterThan(0);
 });
+
+test('reviews each agent body with independent camera presets on a portrait screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/design-studio.html?environment=studio&model=skipper');
+  await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
+  for (const name of ['Skipper', 'Fiddler', 'Courier', 'Medusa', 'Heron']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(page.locator('h1')).toHaveText(name);
+    await expect(page.locator('#rotors')).toBeHidden();
+    await expect(page.locator('#reference-open')).toBeHidden();
+    for (const view of ['body', 'front', 'profile', 'rear']) {
+      await page.locator(`[data-view="${view}"]`).click();
+      const params = new URL(page.url()).searchParams;
+      expect(params.get('model')).toBe(name.toLowerCase());
+      expect(params.get('view')).toBe(view);
+    }
+  }
+  await page.reload();
+  await expect(page.locator('[data-model="heron"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-view="rear"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-model="manta"]').click();
+  await expect(page.locator('[data-view="aircraft"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#rotors')).toBeVisible();
+});
+
+test('agent motion blends, pauses, resumes and survives reload independently of aircraft rotors', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/design-studio.html?inspect&model=skipper&environment=studio');
+  await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
+  const playback = page.locator('#playback');
+  const idle = page.locator('[data-motion="idle"]');
+  const move = page.locator('[data-motion="move"]');
+  await expect(playback).toHaveText('Play');
+  await expect(idle).toHaveAttribute('aria-pressed', 'true');
+  const pose = () => page.evaluate(() => {
+    const matrices: number[] = [];
+    (window as any).__designStudio.scenes.studio.scene.traverseVisible((node: any) => {
+      if (node.isMesh && node.castShadow) matrices.push(...node.matrixWorld.elements);
+    });
+    return matrices;
+  });
+  for (const id of ['skipper', 'fiddler', 'courier', 'medusa', 'heron']) {
+    await page.locator(`[data-model="${id}"]`).click();
+    await idle.click();
+    const start = await pose();
+    expect(start.length).toBeGreaterThan(0);
+    await expect.poll(pose).not.toEqual(start);
+    await move.click();
+    await expect(page).toHaveURL(/motion=move/);
+    const moving = await pose();
+    await expect.poll(pose).not.toEqual(moving);
+    await playback.click();
+    await expect(playback).toHaveText('Play');
+    const frozen = await pose();
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    expect(await pose()).toEqual(frozen);
+  }
+  await page.reload();
+  await expect(move).toHaveAttribute('aria-pressed', 'true');
+  await expect(playback).toHaveText('Play');
+  await playback.click();
+  await expect(playback).toHaveText('Pause');
+  await page.locator('[data-model="manta"]').click();
+  await expect(page.locator('#motion')).toBeHidden();
+  await expect(page).not.toHaveURL(/motion=move/);
+  await expect(page.locator('#rotors')).toHaveAttribute('aria-label', 'Run rotors');
+});

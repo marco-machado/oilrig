@@ -10,6 +10,22 @@ From the repository root, run `pnpm studio` to open the viewer. No game server o
 
 For an offline review, run `pnpm studio:build` and share **`apps/client/dist/design-studio/design-studio.html`**. Open the file directly in a browser with hardware graphics enabled. The renderer, fonts and reference images are embedded.
 
+## Inspect an AI agent
+
+Choose a body in the header. **Body** shows a three-quarter view. Choose **Front**, **Profile**, or **Rear** to compare silhouettes from the same angle, or press **1–4**. The studio keeps the selected angle when you switch agents.
+
+Select **Idle** or **Move** to blend between cycles in place. **Pause** freezes the pose for inspection from any angle. **Play** resumes it. The studio starts paused when the device requests reduced motion. To share a moving view, use an address such as `/design-studio.html?model=heron&motion=move&environment=studio`.
+
+| Agent | Idle | Move |
+| --- | --- | --- |
+| [Skipper](skipper.webp) | Shifts weight, turns its helmet and blinks | Walks with heavy boots and swinging arms |
+| [Fiddler](fiddler.webp) | Scans on eyestalks and opens its claws | Scuttles sideways on alternating sets of three legs |
+| [Courier](courier.webp) | Balances on one wheel and glances around | Leans into turns with a bouncing aerial and cargo case |
+| [Medusa](medusa.webp) | Drifts and scans with a single eye | Pulses its bell and trails eight curling probes |
+| [Heron](heron.webp) | Tilts its head and dips its beak | Wades with high steps and spreading wing panels |
+
+The studio generates and animates the bodies in `apps/client/src/design-studio/agents/`. Connecting agents still use their existing avatars in the game.
+
 ## Inspect an aircraft
 
 Choose a vehicle in the header. The number keys follow the visible views from left to right.

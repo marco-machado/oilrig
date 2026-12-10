@@ -61,6 +61,29 @@ async function boot() {
   let design = params.get('design') === 'original' ? 'original' : 'pearl';
   let night = params.get('time') === 'night';
   let running = false;
+  let moving = params.get('motion') === 'move';
+  let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let poseTime = 0, travelTime = 0, movement = Number(moving);
+  const playback = $('#playback');
+  function syncMotion() {
+    playback.textContent = paused ? 'Play' : 'Pause';
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-motion]')) {
+      button.setAttribute('aria-pressed', String((button.dataset.motion === 'move') === moving));
+    }
+  }
+  playback.onclick = () => {
+    paused = !paused;
+    syncMotion();
+  };
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-motion]')) {
+    button.onclick = () => {
+      moving = button.dataset.motion === 'move';
+      paused = false;
+      syncMotion();
+      syncURL();
+    };
+  }
+  syncMotion();
   let manual = false;
   let shadowDirty = true;
   orbit.addEventListener('change', () => { shadowDirty = true; });
@@ -83,6 +106,8 @@ async function boot() {
     state.set('design', design);
     state.set('model', entry.id);
     state.delete('vehicle');
+    if (model?.pose && moving) state.set('motion', 'move');
+    else state.delete('motion');
     state.set('environment', environment);
     if (night) state.set('time', 'night');
     else state.delete('time');
@@ -113,6 +138,8 @@ async function boot() {
       button.setAttribute('aria-pressed', String(button.dataset.model === item.id));
     }
     $('#cabins').hidden = !model.variant;
+    $('#motion').hidden = !model.pose;
+    model.pose?.(poseTime, movement, travelTime);
     $('#rotors').hidden = !model.animate;
     $('#reference-open').hidden = !model.reference;
     $('h1').textContent = item.title;
@@ -270,7 +297,14 @@ async function boot() {
     time += dt;
     U.time.value = time;
     const active = scenes[environment]!;
-    active.update(dt, time, camera.position, shadowDirty || running || speed > 0, night);
+    if (model.pose && !paused) {
+      poseTime += dt;
+      movement = MathUtils.damp(movement, Number(moving), 7, dt);
+      travelTime += dt * movement;
+      model.pose(poseTime, movement, travelTime);
+      shadowDirty = true;
+    }
+    active.update(dt, time, camera.position, shadowDirty || !!model.animate && (running || speed > 0), night);
     shadowDirty = false;
     speed = MathUtils.damp(speed, running ? 0.55 : 0, 2.6, dt);
     if (!running && speed < 0.001) speed = 0;

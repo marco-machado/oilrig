@@ -120,3 +120,26 @@ select { padding: 0 6px; font-size: 12px; }
   nav button { min-height: 30px; padding: 5px 3px; }
   h1 { font-size: 19px; }
 }
+
+/* Keep the full model picker reachable alongside the aircraft comparison controls. */
+@media (max-width: 1220px) {
+  #models button { padding-inline: 8px; }
+}
+@media (max-width: 1130px) {
+  header { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+  .identity { display: contents; }
+  .identity strong, .identity .divider, #mark { display: none; }
+  #models { grid-area: 2 / 1 / 3 / -1; margin: 0; }
+  #models button { flex: 1; }
+}
+@media (max-width: 550px) {
+  #models { overflow-x: auto; min-width: 0; }
+  #models button { padding-inline: 5px; }
+  .section-name { font-size: 12px; }
+  .comparison { gap: 2px; }
+}
+@media (max-width: 410px) {
+  .section-name { display: none; }
+  .comparison { grid-column: 1 / -1; }
+  #models button { padding-inline: 3px; }
+}

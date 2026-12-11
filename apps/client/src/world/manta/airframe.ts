@@ -282,15 +282,20 @@ function rotors(m: Finishes) {
   bladeFinish.maskShadowNode = rand(screenCoordinate.xy).greaterThanEqual(blur);
   const parts = new Fittings();
   for (let i = 0; i < D.blades; i++) {
-    parts.add(bladeFinish, surface(16, 28, (u, v) => {
+    parts.add(m.seal, surface(16, 28, (u, v) => {
       const taper = sqrt(1 - v ** 14);
       const w = (0.041 + 0.08 * sin(PI * v)) * taper * cos(u * TAU);
       return new Vector3(0.067 + 0.905 * v, w * (0.42 - 0.32 * v) + 0.012 * taper * sin(TAU * u), w + 0.13 * v * v)
         .applyAxisAngle(new Vector3(0, 1, 0), TAU * i / D.blades + bladeAngle);
     }));
   }
-  const bladeSet = parts.build('Swept blades');
-  for (const mesh of bladeSet.children) mesh.renderOrder = 15;
+  const solidSet = parts.build('Swept blades');
+  const fadeSet = solidSet.clone();
+  for (const child of fadeSet.children) {
+    const mesh = child as Mesh;
+    mesh.material = bladeFinish;
+    mesh.renderOrder = 15;
+  }
   // Unlit, so the disc takes the light of the sky around it: dark at night, not a grey glow.
   const haze = new MeshBasicNodeMaterial({ name: 'Rotor disc', transparent: true, depthWrite: false, side: DoubleSide });
   haze.colorNode = color(0x15202a).mul(U.ambient);
@@ -300,9 +305,14 @@ function rotors(m: Finishes) {
   disc.rotation.x = -PI / 2;
   disc.renderOrder = 16;
   const group = new Group();
-  const units: { blades: Group; disc: Mesh; spin: number }[] = [];
+  const units: { blades: Group; solid: Group; fade: Group; disc: Mesh; spin: number }[] = [];
   for (const f of fans) for (const side of [-1, 1]) {
-    const blades = bladeSet.clone(), haze = disc.clone();
+    const solid = solidSet.clone();
+    const fade = fadeSet.clone();
+    fade.visible = false;
+    const blades = new Group();
+    blades.add(solid, fade);
+    const haze = disc.clone();
     blades.position.set(side * f.x, f.y + 0.025, f.z);
     blades.scale.setScalar(f.radius);
     haze.position.copy(blades.position);
@@ -310,14 +320,16 @@ function rotors(m: Finishes) {
     haze.visible = false;
     group.add(blades, haze);
     // Neighbours counter-rotate, fore and aft and side to side.
-    units.push({ blades, disc: haze, spin: side * Math.sign(f.z) });
+    units.push({ blades, solid, fade, disc: haze, spin: side * Math.sign(f.z) });
   }
   /** Turns the rotors for `dt` seconds at `rpm` (a fraction of hover speed) and blurs them to match. */
   function update(dt: number, rpm: number) {
     const b = blurAt(rpm);
     blur.value = b;
-    for (const { blades, disc, spin } of units) {
+    for (const { blades, solid, fade, disc, spin } of units) {
       blades.rotation.y += spin * rpm * D.rotorHz * TAU * dt;
+      solid.visible = b === 0;
+      fade.visible = b > 0 && b < 1;
       blades.visible = b < 1;
       disc.visible = b > 0;
     }

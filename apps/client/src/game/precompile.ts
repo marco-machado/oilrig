@@ -2,6 +2,7 @@ import { type Light, type Object3D, Vector2, Vector3 } from 'three/webgpu';
 import type ClusteredLightsNode from 'three/addons/tsl/lighting/ClusteredLightsNode.js';
 import { celestialAt } from '@oilrig/shared';
 import type { createPipeline } from '../render/pipeline.ts';
+import { U } from '../state.ts';
 import type { Game } from './game.ts';
 
 /**
@@ -39,7 +40,7 @@ export async function precompile(g: Game, pipeline: ReturnType<typeof createPipe
       await interior.compileAsync();
       // Once baked, the grid takes part in every lit shader: bake its first probe now, so the
       // scene compiles against the grid the first frame sees.
-      interior.update(new Vector3(...celestial.sunDirection), weather.cloudCover);
+      interior.update(new Vector3(...celestial.sunDirection), weather.cloudCover, U.nightLights.value, atmosphere.sun.shadow.intensity);
     }
     // Compile the crew's skinned material after the environment bake, before the first join.
     avatar.mesh.frustumCulled = false;

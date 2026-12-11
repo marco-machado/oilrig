@@ -128,7 +128,7 @@ export function buildTenderHull(def: VesselDef, materials: MaterialSet): Group {
   const glass = new MeshPhysicalNodeMaterial({ color: 0x9fb4bd, roughness: 0.05, transmission: 0.6, transparent: true, opacity: 0.5, side: DoubleSide });
   // The windscreen as seen from afar (see Tender.update): a plain transparent pane, with what the
   // transmissive one lets through (60% transmission at 50% opacity: 0.5 + 0.3 × tint).
-  const glassFar = new MeshPhysicalNodeMaterial({ color: new Color(0x9fb4bd).multiplyScalar(0.54), roughness: 0.05, transparent: true, opacity: 0.37, side: DoubleSide });
+  const glassFar = new MeshPhysicalNodeMaterial({ color: new Color(0x9fb4bd).multiplyScalar(0.54), roughness: 0.05, transparent: true, opacity: 0.37, depthWrite: false, side: DoubleSide });
   const add = (g: BufferGeometry, m: Material) => {
     const mesh = new Mesh(g, m);
     mesh.castShadow = true;

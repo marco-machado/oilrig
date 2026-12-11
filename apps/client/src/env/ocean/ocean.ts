@@ -29,6 +29,7 @@ import {
   mx_noise_float,
   normalize,
   positionGeometry,
+  positionPrevious,
   positionWorld,
   pow,
   saturate,
@@ -52,7 +53,7 @@ import { OceanSimulation } from './simulation.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-/** Camera-centred radial grid in the XY plane (mapped to world XZ by the material). */
+/** Camera-centred radial grid in the XZ plane. */
 function radialGrid(rings: number, sectors: number, spacing: number, soften: number) {
   const radii = new Float64Array(rings + 1);
   for (let i = 1; i <= rings; i++) {
@@ -68,7 +69,7 @@ function radialGrid(rings: number, sectors: number, spacing: number, soften: num
     let p = (1 + (i - 1) * sectors) * 3;
     for (let j = 0; j < sectors; j++, p += 3) {
       pos[p] = r * Math.cos(j * step + off);
-      pos[p + 1] = r * Math.sin(j * step + off);
+      pos[p + 2] = r * Math.sin(j * step + off);
     }
   }
   const idx = new Uint32Array(sectors * 3 + (rings - 1) * sectors * 6);
@@ -124,7 +125,7 @@ export class Ocean {
   readonly sim: OceanSimulation;
   readonly mesh: Mesh;
   /** How far the grid reaches from the camera (m). */
-  private readonly radius: number;
+  readonly radius: number;
   private readonly origin = uniform(new Vector2());
   private readonly material: MeshPhysicalNodeMaterial;
 
@@ -150,12 +151,12 @@ export class Ocean {
     mat.ior = 1.333;
     mat.metalness = 0;
     const origin = this.origin;
-    const worldXZ = vec2(positionGeometry.x, positionGeometry.y).add(origin);
+    const worldXZ = vec2(positionGeometry.x, positionGeometry.z).add(origin);
 
     // Rotor downwash flattens the sea under the drone when it flies low.
     const washD = length(worldXZ.sub(U.washCenter));
     const flatten = float(1).sub(U.washSea.mul(0.55).mul(exp(washD.div(16).pow(2).negate())));
-    mat.positionNode = Fn(() => {
+    mat.positionNode = Fn((builder: any) => {
       const disp = vec3(0).toVar();
       const camD = length(worldXZ.sub(cameraPosition.xz));
       cascades.forEach((c, i) => {
@@ -165,7 +166,9 @@ export class Ocean {
         disp.addAssign(d.mul(fade));
       });
       disp.mulAssign(flatten);
-      return vec3(positionGeometry.x.add(disp.x), disp.y, positionGeometry.y.add(disp.z));
+      const displaced = vec3(worldXZ.x.add(disp.x), disp.y, worldXZ.y.add(disp.z)).toVar();
+      if (builder.needsPreviousData()) positionPrevious.assign(displaced);
+      return displaced;
     })();
 
     const wxz = varying(worldXZ);
@@ -352,7 +355,6 @@ export class Ocean {
     const ox = Math.round(camera.x / snap) * snap;
     const oz = Math.round(camera.z / snap) * snap;
     this.origin.value.set(ox, oz);
-    this.mesh.position.set(ox, 0, oz);
   }
 }
 

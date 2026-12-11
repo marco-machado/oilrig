@@ -118,6 +118,8 @@ export async function buildStage(app: HTMLElement) {
   const atmosphere = new Atmosphere(renderer, scene, { shadowMapSize: q.shadowMapSize, shadowDistance: q.shadowDistance });
   const ocean = new Ocean(renderer, { N: q.oceanN, rings: q.oceanRings, sectors: q.oceanSectors });
   if (!off.has('ocean')) scene.add(ocean.mesh);
+  camera.far = Math.max(2000, Math.ceil(ocean.radius * 1.15));
+  camera.updateProjectionMatrix();
   const rain = createRain(q.rainDrops);
   if (!off.has('rain')) scene.add(rain.group);
   scene.add(avatars.group);

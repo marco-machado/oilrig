@@ -22,6 +22,7 @@ import { DIMS } from '@oilrig/shared';
 // per re-bake). Four or eight per call cost 2–4 ms a frame.
 const PER_FRAME = 2;
 const MIN_INTERVAL_MS = 20_000;
+const JUMP_INTERVAL_MS = 2_000;
 const BAKE = { cubemapSize: 16, near: 0.05, far: 80 };
 /** three r187 captures 8 probes per render: 8 × 6 cube faces of one ArrayCamera. */
 const PROBES_PER_CAPTURE = 8;
@@ -46,8 +47,9 @@ export class InteriorLight {
   private readonly total: number;
   private readonly lastSun = new Vector3(0, -1, 0);
   private lastCloud = -1;
+  private lastNight = -1;
+  private lastDirect = -1;
   private lastBake = -Infinity;
-  private compileTarget: RenderTarget | null = null;
 
   constructor(renderer: WebGPURenderer, scene: Scene, hiddenDuringBake: Object3D[]) {
     this.renderer = renderer;
@@ -80,7 +82,7 @@ export class InteriorLight {
    */
   async compileAsync() {
     const size = BAKE.cubemapSize;
-    this.compileTarget ??= new RenderTarget(6 * size, PROBES_PER_CAPTURE * size, {
+    const compileTarget = new RenderTarget(6 * size, PROBES_PER_CAPTURE * size, {
       type: HalfFloatType,
       minFilter: NearestFilter,
       magFilter: NearestFilter,
@@ -102,11 +104,12 @@ export class InteriorLight {
     grid._updateBounceGrid(this.renderer, this.scene, 0, 0);
     const replaced = replaceSunLights(this.scene);
     const target = this.renderer.getRenderTarget();
-    this.renderer.setRenderTarget(this.compileTarget);
+    this.renderer.setRenderTarget(compileTarget);
     try {
       await this.renderer.compileAsync(this.scene, new ArrayCamera(faces));
     } finally {
       this.renderer.setRenderTarget(target);
+      compileTarget.dispose();
       if (replaced) restoreSunLights(this.scene, replaced);
       grid._bounceGrid?.removeFromParent();
       this.grid.visible = gridVisible;
@@ -115,13 +118,21 @@ export class InteriorLight {
   }
 
   /** Describes the probes baked this frame (range and time), or null when none were. */
-  update(sunDir: Vector3, cloudCover: number): string | null {
+  update(sunDir: Vector3, cloudCover: number, nightLights = 0, directLight = 1): string | null {
     const now = performance.now();
     if (this.cursor < 0) {
-      const moved = this.lastSun.angleTo(sunDir) > 0.05 || Math.abs(this.lastCloud - cloudCover) > 0.1;
-      if (!moved || now - this.lastBake < MIN_INTERVAL_MS) return null;
+      const angle = this.lastSun.angleTo(sunDir);
+      const dCloud = Math.abs(this.lastCloud - cloudCover);
+      const dNight = Math.abs(this.lastNight - nightLights);
+      const dDirect = this.lastDirect >= 0 ? Math.abs(this.lastDirect - directLight) : 0;
+      const bigJump = angle > 0.35 || dNight > 0.4 || dDirect > 0.4;
+      const drifted = angle > 0.05 || dCloud > 0.1 || dNight > 0.15 || dDirect > 0.25;
+      const interval = bigJump ? JUMP_INTERVAL_MS : MIN_INTERVAL_MS;
+      if (!drifted || now - this.lastBake < interval) return null;
       this.lastSun.copy(sunDir);
       this.lastCloud = cloudCover;
+      this.lastNight = nightLights;
+      this.lastDirect = directLight;
       this.lastBake = now;
       this.cursor = 0;
     }

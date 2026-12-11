@@ -257,7 +257,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
 
     prof.time('atmosphere', () => atmosphere.update(dt, camera.position, celestial, weather, lampsAround(camera.position)));
     if (!off.has('probes')) {
-      const baked = prof.time('interior', () => interior.update(sunDir.fromArray(celestial.sunDirection), weather.cloudCover));
+      const baked = prof.time('interior', () => interior.update(sunDir.fromArray(celestial.sunDirection), weather.cloudCover, U.nightLights.value, atmosphere.sun.shadow.intensity));
       if (baked) prof.note(baked);
     }
     if (!off.has('ocean')) prof.time('ocean', () => ocean.update(simTime, dt, camera.position, weather.windSpeed, weather.windDirection));

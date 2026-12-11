@@ -1,10 +1,11 @@
-import { BlendMode, type Camera, NormalBlending, RenderPipeline, RGBAFormat, RGFormat, type Scene, UnsignedByteType, type WebGPURenderer } from 'three/webgpu';
+import { BlendMode, type Camera, NormalBlending, RenderPipeline, type Scene, UnsignedByteType, type WebGPURenderer } from 'three/webgpu';
 import {
   Fn,
   add,
   unpackRGBToNormal,
   packNormalToRGB,
   float,
+  max,
   metalness,
   mrt,
   normalView,
@@ -13,6 +14,7 @@ import {
   roughness,
   rtt,
   sample,
+  smoothstep,
   vec4,
   velocity,
 } from 'three/tsl';
@@ -38,6 +40,11 @@ const inDepth: any = Fn((builder: any) => {
   return float(m && m.transparent === true && m.depthWrite === false ? 0 : 1);
 })();
 
+const maskedVelocity: any = Fn((builder: any) => {
+  const m = builder.material;
+  return m && m.transparent === true && m.depthWrite === false ? vec4(0) : vec4(velocity as any, 0, 1);
+})();
+
 /**
  * Scene pass with MRT (colour, normals, velocity) → GTAO → exposure → TRAA → bloom +
  * lens flare. Tone mapping and colour space conversion happen at the pipeline output.
@@ -49,13 +56,14 @@ export function createPipeline(renderer: WebGPURenderer, scene: Scene, camera: C
   const targets = mrt({
     output,
     ...(needsNormals ? { normal: vec4(packNormalToRGB(normalView).mul(inDepth), inDepth) } : {}),
-    ...(q.traa ? { velocity } : {}),
+    ...(q.traa ? { velocity: maskedVelocity } : {}),
     ...(q.ssr ? { metalrough: vec4((metalness as any).mul(inDepth), (roughness as any).mul(inDepth), 0, inDepth) } : {}),
   });
   // The alpha written above decides, through the blend, whether a surface replaces what the
   // normal and material targets hold or leaves it. (Three writes them unblended by default.)
   const keepBehind = new BlendMode(NormalBlending);
   if (needsNormals) targets.setBlendMode('normal', keepBehind);
+  if (q.traa) targets.setBlendMode('velocity', keepBehind);
   if (q.ssr) targets.setBlendMode('metalrough', keepBehind);
   scenePass.setMRT(targets);
   const color = scenePass.getTextureNode('output');
@@ -63,35 +71,39 @@ export function createPipeline(renderer: WebGPURenderer, scene: Scene, camera: C
   const normalTex = needsNormals ? scenePass.getTextureNode('normal') : null;
   // Configure attachments before the scene-pass precompile. Packed normals are in [0, 1].
   if (normalTex) scenePass.getTexture('normal').type = UnsignedByteType;
-  if (q.traa) {
-    // TRAA reads only xy. Compatibility mode shares the color target's blend settings,
-    // so keep the default RGBA motion output there to supply alpha for transparent draws.
-    scenePass.getTexture('velocity').format = renderer.hasFeature('core-features-and-limits') ? RGFormat : RGBAFormat;
-  }
   const normal = sample((uv: any) => unpackRGBToNormal(normalTex!.sample(uv)));
   let lit: any = color;
-  if (q.ssr) {
-    // Screen-space reflections (Ultra): the platform in the sea, wet teak, polished floors.
-    const mr = scenePass.getTextureNode('metalrough');
-    // Four channels although two are read: the blend needs the alpha.
-    scenePass.getTexture('metalrough').type = UnsignedByteType;
-    const reflections: any = ssr(color, depth, normal, {
-      metalnessNode: mr.r,
-      roughnessNode: mr.g,
-      reflectNonMetals: true,
-      camera,
-    });
-    lit = vec4(color.rgb.add(reflections.rgb.mul(0.6)), color.a);
-  }
   if (q.ao) {
     const aoPass = ao(depth, normal, camera);
     aoPass.resolutionScale = q.aoScale;
+    aoPass.useTemporalFiltering = q.traa;
     aoPass.radius.value = 0.6;
     aoPass.thickness.value = 1.0;
     const aoValue = aoPass.getTextureNode().r;
     lit = vec4(lit.rgb.mul(aoValue.mul(0.85).add(0.15)), color.a);
   }
-  const exposed = vec4(lit.rgb.mul(U.exposure), float(1));
+  if (q.ssr) {
+    // Screen-space reflections (Ultra): the platform in the sea, wet teak, polished floors.
+    const mr = scenePass.getTextureNode('metalrough');
+    // Four channels although two are read: the blend needs the alpha.
+    scenePass.getTexture('metalrough').type = UnsignedByteType;
+    // Non-stochastic SSRNode weights hits by metalnessNode and skips pixels where it is 0.
+    // Feed an effective reflectivity so smooth dielectrics (sea, wet teak, honed floors)
+    // reflect while rough surfaces (plaster, foam, fabric, rust) early-discard.
+    const reflectivity = max(mr.r, smoothstep(0.55, 0.15, mr.g).mul(0.55)).mul(smoothstep(0.65, 0.45, mr.g));
+    const reflections: any = ssr(color, depth, normal, {
+      metalnessNode: reflectivity,
+      roughnessNode: mr.g,
+      reflectNonMetals: false,
+      camera,
+    });
+    reflections.resolutionScale = 0.5;
+    reflections.maxDistance.value = 60;
+    reflections.thickness.value = 0.5;
+    reflections.maxLuminance.value = 100;
+    lit = vec4(lit.rgb.add(reflections.rgb.mul(0.55)), color.a);
+  }
+  const exposed = vec4(lit.rgb.mul(U.exposure).min(60000), float(1));
   // TRAA reads depth from the scene. Its full-screen colour input needs no depth attachment.
   let out: any = q.traa ? traa(rtt(exposed, null, null, { depthBuffer: false }), depth, scenePass.getTextureNode('velocity'), camera) : exposed;
   if (q.bloom) {

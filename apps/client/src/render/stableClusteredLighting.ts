@@ -99,6 +99,15 @@ class StableClusteredLightsNode extends ClusteredLightsNode {
     }
   }
 
+  override updateBefore(frame: any): boolean | undefined {
+    if (frame.camera?.isArrayCamera === true) {
+      (this as any)._initGrid(frame.renderer);
+      this._updateLightsTexture(frame.camera);
+      return undefined;
+    }
+    return (ClusteredLightsNode.prototype as any).updateBefore.call(this, frame);
+  }
+
   setupLights(builder: any, lightNodes: any) {
     if (builder.camera?.isArrayCamera !== true) return (ClusteredLightsNode.prototype as any).setupLights.call(this, builder, lightNodes);
     const self = this as any;

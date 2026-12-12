@@ -5,3 +5,8 @@ declare module 'three/addons/lighting/LightProbeGridUtils.js' {
   export function replaceSunLights(scene: Scene): object[] | null;
   export function restoreSunLights(scene: Scene, replacements: object[]): void;
 }
+
+declare module 'virtual:studio-exports' {
+  const modules: Record<string, string>;
+  export default modules;
+}

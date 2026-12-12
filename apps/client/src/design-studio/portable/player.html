@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MODEL_TITLE</title>
+<link rel="icon" href="data:,">
+<!-- MODEL_LICENSE -->
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,#edf0ee,#b6c2c5);color:#233638;font:14px system-ui,sans-serif}
+  canvas{display:block;touch-action:none;cursor:grab}
+  h1{position:absolute;bottom:16px;left:4vw;font:normal clamp(24px,4vw,44px) Georgia,serif;letter-spacing:-.04em;max-width:90vw;overflow-wrap:anywhere;pointer-events:none}
+  button,details{position:absolute;top:16px;background:#fcfcf7ed;color:inherit;font:inherit;border:1px solid #a3b4b444;border-radius:9px;padding:10px 14px;box-shadow:0 3px 12px #20313112}
+  button{left:16px;cursor:pointer}details{right:16px;max-width:min(265px,90vw);max-height:80vh;overflow:auto}
+  summary{cursor:pointer}label{display:grid;align-items:center;grid-template-columns:1fr auto;gap:8px;border-top:1px solid #bac6bf;padding-top:10px;margin-top:12px;font-size:13px;width:210px;max-width:70vw}
+  select{max-width:120px}input{accent-color:#146973}input[type=range]{grid-column:1/-1;width:100%}
+  p{position:absolute;inset:45% 12% auto;text-align:center}body[data-ready] p{display:none}
+</style>
+<body>
+<h1>MODEL_TITLE</h1>
+<button>Reset view</button>
+<details><summary>Parameters</summary><div id="fields"></div></details>
+<p role="status">Preparing model…</p>
+<script type="importmap">MODEL_IMPORTS</script>
+<script type="module">
+try {
+  const { mount } = await import('player');
+  const { createModel, parameters, settings } = await import('model');
+  await mount(await createModel(), parameters, { ...settings });
+} catch (error) {
+  document.querySelector('p').textContent = 'Could not open this model. ' + error.message;
+  console.error(error);
+}
+</script>
+</body></html>

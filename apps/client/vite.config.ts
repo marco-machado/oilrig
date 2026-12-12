@@ -1,3 +1,4 @@
+import { studioExports } from './studio-exports.ts';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -38,7 +39,7 @@ function precompress(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [precompress()],
+  plugins: [studioExports(), precompress()],
   // The WASM imports callbacks from the same glue module as the JS API. Prebundling just
   // the JS creates two copies in dev, only one of which receives the WASM exports.
   optimizeDeps: { exclude: ['@dimforge/rapier3d'] },

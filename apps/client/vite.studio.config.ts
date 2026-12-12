@@ -1,3 +1,4 @@
+import { studioExports } from './studio-exports.ts';
 import { resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -38,7 +39,7 @@ function portableViewer(): Plugin {
 export default defineConfig({
   base: './',
   publicDir: false,
-  plugins: [portableViewer(), {
+  plugins: [studioExports(), portableViewer(), {
     name: 'oilrig:studio-entry',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {

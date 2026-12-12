@@ -12,6 +12,11 @@ import { OR04 } from './or04/dims.ts';
 import { Or04, droneArmGeometry } from './or04/index.ts';
 import { createOriginalCabin } from './originalCabin.ts';
 import type { StudioModel } from './model.ts';
+import type { Parameter } from './parameters.ts';
+
+const rotors = (max: number): Parameter => ({
+  type: 'range', label: 'Rotor speed', min: 0, max, step: 1, initial: 0, unit: ' rpm',
+});
 
 // All aircraft stand on the same spot on the helipad, turned the same way.
 const pad = new Vector3(...DIMS.DRONE.pad);
@@ -91,7 +96,7 @@ function rescueFill(root: Group) {
     // The shroud rings use a different finish for each surface.
     part.material = Array.isArray(part.material) ? part.material.map(finish) : finish(part.material);
   });
-  return strength;
+  return { strength, hull: [...finishes.values()].find(m => m.name === 'matHullOlive')! };
 }
 
 export function createRescueModel(): StudioModel {
@@ -100,17 +105,24 @@ export function createRescueModel(): StudioModel {
   group.name = 'Rescue VTOL on the helipad';
   group.position.copy(pad);
   group.rotation.y = yaw;
-  const fillStrength = rescueFill(rescueVTOL.group);
+  const { strength, hull } = rescueFill(rescueVTOL.group);
   group.add(rescueVTOL.group);
   return {
     group,
-    controls: { rotors: true, tilt: true },
+    parameters: {
+      length: { type: 'range', label: 'Fuselage length', min: 6, max: 18, step: 0.1, initial: 12, unit: ' m' },
+      color: { type: 'color', label: 'Hull paint', initial: '#4b5338' },
+      rotorRpm: rotors(900),
+      tilt: { type: 'range', label: 'Nacelle tilt', min: 0, max: 90, step: 1, initial: 0, unit: '°' },
+    },
     inspect: { rescueVTOL },
     reference: () => ({ src: new URL('./rescue-vtol.jpg', import.meta.url).href, title: 'Heavy Rescue VTOL reference' }),
     frame: (view, camera) => rescueCamera(group, view, camera),
-    update(dt, { rotorSpeed, tilt, night }) {
-      rescueVTOL.update(dt, { rotorRpm: 900 * rotorSpeed, nacelleTiltRad: tilt === 'forward' ? Math.PI / 6 : 0 });
-      fillStrength.value = night ? 0.52 : 1.5;
+    update(dt, { rotorRpm, params, night }) {
+      rescueVTOL.group.scale.setScalar(Number(params.length) / 12);
+      hull.color.set(String(params.color));
+      rescueVTOL.update(dt, { rotorRpm, nacelleTiltRad: MathUtils.degToRad(Number(params.tilt)) });
+      strength.value = night ? 0.52 : 1.5;
     },
   };
 }
@@ -133,7 +145,7 @@ export function createMantaModel(): StudioModel {
   });
   return {
     group: manta.group,
-    controls: { rotors: true },
+    parameters: { rotorRpm: rotors(Math.round(DIMS.DRONE.rotorHz * 60)) },
     inspect: { manta, mantaPose: pose },
     reference(view) {
       const angle = view === 'cutaway' ? 'seating' : view;
@@ -150,8 +162,8 @@ export function createMantaModel(): StudioModel {
       camera.lookAt(world(aim));
       return null;
     },
-    update(dt, { rotorSpeed, exposure, night }) {
-      pose.rotor = rotorSpeed;
+    update(dt, { rotorRpm, exposure, night }) {
+      pose.rotor = rotorRpm / (DIMS.DRONE.rotorHz * 60);
       drone.update(pose, dt, pad.y, true);
       // Keep the beams' pools consistent as the sky adapts or the backdrop changes.
       for (const light of headlights) light.intensity = (night ? 34 : 13) / exposure;
@@ -211,7 +223,12 @@ export function createOr04Model(): StudioModel {
   drone.update(pose, 1);
   return {
     group: drone.group,
-    controls: { rotors: true, cabin: true },
+    parameters: {
+      design: { type: 'select', label: 'Cabin', initial: 'pearl', options: [
+        { value: 'original', label: 'Original' }, { value: 'pearl', label: 'Pearl' },
+      ] },
+      rotorRpm: rotors(OR04.rotorHz * 60),
+    },
     inspect: { drone, pearl, original, clipped, pose },
     reference: () => ({ src: new URL('./reference.png', import.meta.url).href, title: 'Cabin reference' }),
     frame(view, camera) {
@@ -239,11 +256,11 @@ export function createOr04Model(): StudioModel {
       }
       return null;
     },
-    update(dt, { design, rotorSpeed }) {
-      original.visible = design === 'original';
+    update(dt, { params, rotorRpm }) {
+      original.visible = params.design === 'original';
       pearl.group.visible = !original.visible;
       drone.rotorArms.geometry = original.visible ? stockArms : pearlArms;
-      pose.rotor = rotorSpeed;
+      pose.rotor = rotorRpm / (OR04.rotorHz * 60);
       drone.update(pose, dt);
     },
   };

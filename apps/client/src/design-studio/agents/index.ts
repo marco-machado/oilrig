@@ -35,7 +35,10 @@ function agent(model: AgentModel, angle: number): StudioModel {
   group.position.set(...DIMS.DRONE.pad);
   return {
     group,
-    controls: { motion: true },
+    parameters: {
+      movement: { type: 'range', label: 'Movement', min: 0, max: 1, step: 0.01, initial: 0 },
+      rate: { type: 'range', label: 'Speed', min: 0.1, max: 2, step: 0.1, initial: 1, unit: '×' },
+    },
     update: (dt, { motion }) => model.update(dt, motion),
     frame(view, camera) {
       camera.rotation.set(view === 'body' ? -0.23 : -0.045, angles[view], 0, 'YXZ');

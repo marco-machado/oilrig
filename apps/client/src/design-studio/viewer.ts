@@ -5,6 +5,8 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
+import { defaults, parseValue, type Values } from './parameters.ts';
+import { modelTools } from './tools.ts';
 import { catalog } from './catalog.ts';
 import type { StudioInputs, StudioModel } from './model.ts';
 import { brandMark } from '../ui/components/icons.ts';
@@ -58,23 +60,21 @@ async function boot() {
   let pipeline: ReturnType<typeof createPipeline> | undefined;
   let environment: Environment = params.get('environment') === 'studio' || !gpu ? 'studio' : 'helipad';
   let view = params.get('view') ?? entry.views[0];
-  let running = false;
-  let moving = params.get('motion') === 'move';
+  const settings = new Map<string, Values>();
+  let values: Values = {};
   let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const motion = { time: 0, travelTime: 0, movement: Number(moving) };
+  const motion = { time: 0, travelTime: 0, movement: 0 };
   const inputs: StudioInputs = {
-    motion,
-    rotorSpeed: 0,
-    tilt: params.get('tilt') === 'forward' ? 'forward' : 'hover',
-    design: params.get('design') === 'original' ? 'original' : 'pearl',
+    motion, rotorRpm: 0, params: values,
     night: params.get('time') === 'night',
     exposure: U.exposure.value,
   };
+  const rotorButton = $('#rotors');
   const playback = $('#playback');
   function syncMotion() {
     playback.textContent = paused ? 'Play' : 'Pause';
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-motion]')) {
-      button.setAttribute('aria-pressed', String((button.dataset.motion === 'move') === moving));
+      button.setAttribute('aria-pressed', String(values.movement === (button.dataset.motion === 'move' ? 1 : 0)));
     }
   }
   playback.onclick = () => {
@@ -83,10 +83,9 @@ async function boot() {
   };
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-motion]')) {
     button.onclick = () => {
-      moving = button.dataset.motion === 'move';
+      values.movement = button.dataset.motion === 'move' ? 1 : 0;
       paused = false;
-      syncMotion();
-      syncURL();
+      parametersChanged('movement');
     };
   }
   syncMotion();
@@ -105,22 +104,29 @@ async function boot() {
     reference.showModal();
   };
 
+  let pendingURL = 0;
   function syncURL() {
+    clearTimeout(pendingURL);
     const url = new URL(location.href);
     const state = isFile ? new URLSearchParams(url.hash.slice(1)) : url.searchParams;
     state.set('view', view);
-    state.set('design', inputs.design);
     state.set('model', entry.id);
     state.delete('vehicle');
-    if (model?.controls?.motion && moving) state.set('motion', 'move');
-    else state.delete('motion');
-    if (model?.controls?.tilt && inputs.tilt === 'forward') state.set('tilt', inputs.tilt);
-    else state.delete('tilt');
+    for (const key of [...state.keys()]) {
+      if (key.startsWith('p.') || ['design', 'motion', 'tilt'].includes(key)) state.delete(key);
+    }
+    for (const [key, field] of Object.entries(model?.parameters ?? {})) {
+      if (model.glb || values[key] === field.initial) continue;
+      if (key === 'movement' && values[key] === 1) state.set('motion', 'move');
+      else if (key === 'tilt' && values[key] === 30) state.set('tilt', 'forward');
+      else if (key === 'design') state.set('design', String(values.design));
+      else state.set('p.' + key, String(values[key]));
+    }
     state.set('environment', environment);
     if (inputs.night) state.set('time', 'night');
     else state.delete('time');
     if (isFile) url.hash = state.toString();
-    history.replaceState(null, '', url);
+    if (url.href !== location.href) history.replaceState(null, '', url);
   }
 
   function setTime(dark: boolean) {
@@ -136,19 +142,35 @@ async function boot() {
 
   function selectModel(item: typeof entry) {
     if (model) model.group.visible = false;
+    const first = !model;
     entry = item;
     model = instances.get(item.id) ?? item.create();
     instances.set(item.id, model);
+    values = settings.get(item.id) ?? defaults(model.parameters);
+    if (first) {
+      if (params.get('design') === 'original' && 'design' in values) values.design = 'original';
+      if (params.get('tilt') === 'forward' && 'tilt' in values) values.tilt = 30;
+      if (params.get('motion') === 'move' && 'movement' in values) values.movement = 1;
+      for (const [key, field] of Object.entries(model.parameters)) {
+        const raw = params.get('p.' + key);
+        if (raw !== null) values[key] = parseValue(field, raw);
+      }
+    }
+    settings.set(item.id, values);
+    inputs.params = values;
+    inputs.rotorRpm = Number(values.rotorRpm ?? 0);
+    motion.movement = Number(values.movement ?? 0);
+    tools.select(entry, model, values);
     Object.assign(inspect, model.inspect);
     model.group.visible = true;
     scenes[environment]!.scene.add(model.group);
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-model]')) {
       button.setAttribute('aria-pressed', String(button.dataset.model === item.id));
     }
-    $('#cabins').hidden = !model.controls?.cabin;
-    $('#nacelles').hidden = !model.controls?.tilt;
-    $('#motion').hidden = !model.controls?.motion;
-    $('#rotors').hidden = !model.controls?.rotors;
+    $('#cabins').hidden = !model.parameters.design;
+    $('#nacelles').hidden = !model.parameters.tilt;
+    $('#motion').hidden = !model.parameters.movement;
+    $('#rotors').hidden = !model.parameters.rotorRpm;
     $('#reference-open').hidden = !model.reference;
     $('h1').textContent = item.title;
     $('.registration').textContent = item.code;
@@ -169,12 +191,18 @@ async function boot() {
   function applyControls() {
     // Framing can depend on the new silhouette, even when playback is paused.
     model.update?.(0, inputs);
+    tools.refresh();
+    syncMotion();
+    const running = Number(values.rotorRpm) > 0;
+    rotorButton.setAttribute('aria-pressed', String(running));
+    rotorButton.title = running ? 'Stop rotors' : 'Run rotors';
+    rotorButton.setAttribute('aria-label', rotorButton.title);
     shadowDirty = true;
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-tilt]')) {
-      button.setAttribute('aria-pressed', String(button.dataset.tilt === inputs.tilt));
+      button.setAttribute('aria-pressed', String(values.tilt === (button.dataset.tilt === 'forward' ? 30 : 0)));
     }
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-design]')) {
-      button.setAttribute('aria-pressed', String(button.dataset.design === inputs.design));
+      button.setAttribute('aria-pressed', String(button.dataset.design === values.design));
     }
   }
 
@@ -192,7 +220,7 @@ async function boot() {
     syncURL();
   }
 
-  function setView(value: string) {
+  function setView(value: string, updateURL = true) {
     view = value;
     manual = false;
     shadowDirty = true;
@@ -213,18 +241,18 @@ async function boot() {
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-view]')) {
       button.setAttribute('aria-pressed', String(button.dataset.view === value));
     }
-    syncURL();
+    if (updateURL) syncURL();
   }
 
   const resize = () => {
     shadowDirty = true;
-    const { width, height } = stage.getBoundingClientRect();
+    const { width, height } = canvas.getBoundingClientRect();
     renderer.setSize(Math.max(1, width), Math.max(1, height), false);
     camera.aspect = width / Math.max(1, height);
     camera.updateProjectionMatrix();
-    if (!manual) setView(view);
+    if (!manual) setView(view, false);
   };
-  new ResizeObserver(resize).observe(stage);
+  new ResizeObserver(resize).observe(canvas);
   orbit.addEventListener('start', () => { manual = true; });
   for (const item of catalog) {
     const button = document.createElement('button');
@@ -233,16 +261,45 @@ async function boot() {
     button.onclick = () => selectModel(item);
     $('#models').append(button);
   }
-  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-design]')) b.onclick = () => {
-    inputs.design = b.dataset.design === 'original' ? 'original' : 'pearl';
+  function parametersChanged(key: string) {
+    if (key === 'movement') paused = false;
+    if (paused || key === 'reset') motion.movement = Number(values.movement ?? 0);
     applyControls();
-    syncURL();
+    if (!manual && ['tilt', 'length', 'reset'].includes(key)) setView(view, false);
+    // Dragging a slider can exceed browser limits on history.replaceState.
+    if (document.activeElement?.matches('#fields input[type="range"], #fields input[type="color"]')) {
+      clearTimeout(pendingURL);
+      pendingURL = window.setTimeout(syncURL, 120);
+    } else syncURL();
+  }
+  $('#fields').addEventListener('change', syncURL);
+  function clearImport() {
+    instances.get('imported')?.dispose?.();
+    instances.delete('imported');
+    settings.delete('imported');
+    document.querySelector('[data-model="imported"]')?.remove();
+  }
+  const tools = modelTools(item => {
+    clearImport();
+    const button = document.createElement('button');
+    button.textContent = item.label;
+    button.dataset.model = item.id;
+    button.onclick = () => selectModel(item);
+    $('#models').prepend(button);
+    selectModel(item);
+    button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, parametersChanged);
+  $('#remove-glb').onclick = () => {
+    clearImport();
+    selectModel(catalog[0]);
+  };
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-design]')) b.onclick = () => {
+    values.design = b.dataset.design!;
+    parametersChanged('design');
   };
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-tilt]')) b.onclick = () => {
-    inputs.tilt = b.dataset.tilt === 'forward' ? 'forward' : 'hover';
-    applyControls();
-    if (manual) syncURL();
-    else setView(view);
+    values.tilt = b.dataset.tilt === 'forward' ? 30 : 0;
+    parametersChanged('tilt');
   };
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-time]')) b.onclick = () => setTime(b.dataset.time === 'night');
   selector.onchange = () => {
@@ -251,12 +308,11 @@ async function boot() {
     if (orbit.enabled) orbit.update();
   };
   $('#reset').onclick = () => setView(view);
-  const rotorButton = $('#rotors');
   rotorButton.onclick = () => {
-    running = !running;
-    rotorButton.setAttribute('aria-pressed', String(running));
-    rotorButton.setAttribute('aria-label', running ? 'Stop rotors' : 'Run rotors');
-    rotorButton.title = running ? 'Stop rotors' : 'Run rotors';
+    const field = model.parameters.rotorRpm;
+    if (field.type !== 'range') return;
+    values.rotorRpm = values.rotorRpm ? 0 : Math.round(0.55 * field.max);
+    parametersChanged('rotorRpm');
   };
 
   // In the enclosed cabin the eye is fixed. Turning the lens cannot orbit it through the wall.
@@ -298,7 +354,7 @@ async function boot() {
     lens(camera.fov + e.deltaY * 0.035);
   }, { passive: false });
   window.addEventListener('keydown', e => {
-    if (reference.open || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLSelectElement) return;
+    if (reference.open || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return;
     if (e.key.toLowerCase() === 'r') setView(view);
     const shortcuts = entry.views;
     const shortcut = shortcuts[Number(e.key) - 1];
@@ -317,19 +373,20 @@ async function boot() {
     time += dt;
     U.time.value = time;
     const active = scenes[environment]!;
-    if (model.controls?.motion && !paused) {
-      motion.time += dt;
-      motion.movement = MathUtils.damp(motion.movement, Number(moving), 7, dt);
-      motion.travelTime += dt * motion.movement;
+    if (model.parameters.movement && !paused) {
+      const elapsed = dt * Number(values.rate);
+      motion.time += elapsed;
+      motion.movement = MathUtils.damp(motion.movement, Number(values.movement), 7, dt);
+      motion.travelTime += elapsed * motion.movement;
       shadowDirty = true;
     }
-    const spinning = model.controls?.rotors && (running || inputs.rotorSpeed > 0);
-    active.update(dt, time, camera.position, shadowDirty || !!spinning, inputs.night);
+    const rpm = Number(values.rotorRpm ?? 0);
+    active.update(dt, time, camera.position, shadowDirty || rpm > 0 || inputs.rotorRpm > 0 || !!values.playing, inputs.night);
     shadowDirty = false;
-    inputs.rotorSpeed = MathUtils.damp(inputs.rotorSpeed, running ? 0.55 : 0, 2.6, dt);
-    if (!running && inputs.rotorSpeed < 0.001) inputs.rotorSpeed = 0;
+    inputs.rotorRpm = MathUtils.damp(inputs.rotorRpm, rpm, 2.6, dt);
+    if (Math.abs(inputs.rotorRpm - rpm) < 0.3) inputs.rotorRpm = rpm;
     inputs.exposure = U.exposure.value;
-    if (!model.controls?.motion || !paused) model.update?.(dt, inputs);
+    if (!model.parameters.movement || !paused) model.update?.(dt, inputs);
     if (pipeline) pipeline.render();
     else {
       renderer.toneMappingExposure = U.exposure.value;

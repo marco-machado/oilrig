@@ -2,7 +2,7 @@ import { agents } from './agents/index.ts';
 import { createMantaModel, createOr04Model, createRescueModel } from './aircraft.ts';
 import type { StudioModel } from './model.ts';
 
-interface Entry {
+export interface Entry {
   id: string;
   label: string;
   title: string;

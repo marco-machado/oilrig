@@ -1,0 +1,105 @@
+import { readFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+
+async function start(page: Page, model = 'rescue-vtol') {
+  await page.goto('/design-studio.html?environment=studio&inspect&model=' + model);
+  await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
+}
+
+async function save(page: Page, info: TestInfo, type: string) {
+  await page.locator('#export-open').click();
+  const download = page.waitForEvent('download', { timeout: 20000 });
+  await page.locator('[data-export="' + type + '"]').click();
+  const result = await download;
+  const path = info.outputPath(result.suggestedFilename());
+  await result.saveAs(path);
+  return path;
+}
+
+test('generated controls change the aircraft, share settings and restore defaults on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await start(page);
+  const length = page.getByLabel('Fuselage length');
+  const parameters = page.locator('#parameters-open');
+  await parameters.click();
+  await length.fill('9');
+  await page.locator('[data-parameter=tilt]').fill('30');
+  await page.getByLabel('Rotor speed').fill('360');
+  await expect(page.locator('[data-tilt=forward]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#rotors')).toHaveAttribute('aria-label', 'Stop rotors');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  expect(await page.evaluate(() => (window as any).__designStudio.rescueVTOL.validate().dimensions.z)).toBeCloseTo(9);
+  await page.reload();
+  await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true');
+  await parameters.click();
+  await expect(length).toHaveValue('9');
+  await expect(page.locator('[data-parameter=tilt]')).toHaveValue('30');
+  await page.getByText('Restore defaults').click();
+  await expect(length).toHaveValue('12');
+  await expect(page.locator('[data-parameter=tilt]')).toHaveValue('0');
+  await expect(page.getByLabel('Rotor speed')).toHaveValue('0');
+  await expect(page).not.toHaveURL(/p\.length|tilt=forward/);
+});
+
+test('GLB captures just the model, round-trips locally, and recovers from bad imports', async ({ page }, info) => {
+  await start(page);
+  await page.locator('#parameters-open').click();
+  await page.locator('[data-parameter=length]').fill('9');
+  const path = await save(page, info, 'glb');
+  const bytes = await readFile(path);
+  expect(bytes.toString('ascii', 0, 4)).toEqual('glTF');
+  const gltf = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
+  const root = gltf.nodes.find((node: { name: string }) => node.name === 'VTOL_Root');
+  expect([root.matrix[0], root.matrix[5], root.matrix[10]]).toEqual([0.75, 0.75, 0.75]);
+  expect(gltf.extensionsUsed).toContain('EXT_mesh_gpu_instancing');
+  expect(gltf.extensionsUsed).not.toContain('KHR_lights_punctual');
+  expect(gltf.materials).toHaveLength(5);
+  const input = page.locator('#glb-file');
+  await input.setInputFiles(path);
+  await expect(page.locator('[data-model=imported]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#rotors')).toBeHidden();
+  await expect(page.locator('#reference-open')).toBeHidden();
+  expect((await readFile(await save(page, info, 'glb'))).equals(bytes)).toBe(true);
+  await input.setInputFiles({ name: 'broken.glb', mimeType: 'model/gltf-binary', buffer: Buffer.from('bad') });
+  await expect(page.locator('#file-status')).toContainText('valid binary glTF');
+  await expect(page.locator('[data-model=imported]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#remove-glb').click();
+  await expect(page.locator('[data-model=imported]')).toHaveCount(0);
+  await expect(page.locator('[data-model=manta]')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('downloads a configured ES module and an interactive, offline single-model viewer', async ({ page, browser }, info) => {
+  await start(page);
+  await page.locator('#parameters-open').click();
+  await page.locator('[data-parameter=tilt]').fill('42');
+  const js = await readFile(await save(page, info, 'js'), 'utf8');
+  expect(js).toContain('createModel');
+  expect(js).toContain('createRescueVTOL');
+  expect(js).toContain('"tilt":42');
+  expect(js).not.toMatch(/__STUDIO_|from ['"]@oilrig/);
+  const viewer = await save(page, info, 'html');
+  const standalone = await browser.newPage({ offline: true });
+  const errors: string[] = [];
+  standalone.on('request', request => { if (/^https?:/.test(request.url())) errors.push(request.url()); });
+  standalone.on('pageerror', error => errors.push(error.message));
+  await standalone.goto(pathToFileURL(viewer).href);
+  await expect(standalone.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 30000 });
+  await expect(standalone.locator('h1')).toHaveText('Heavy Rescue VTOL');
+  await standalone.locator('summary').click();
+  const tilt = standalone.getByLabel('Nacelle tilt');
+  await expect(tilt).toHaveValue('42');
+  await tilt.fill('15');
+  await expect(tilt).toHaveValue('15');
+  expect(errors).toEqual([]);
+  await standalone.close();
+});
+
+test('the OR-04 GLB contains embedded fabric normals and a frozen instrument display', async ({ page }, info) => {
+  await start(page, 'or-04');
+  const bytes = await readFile(await save(page, info, 'glb'));
+  const gltf = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
+  expect(gltf.materials.some((m: any) => m.normalTexture)).toBe(true);
+  expect(gltf.materials.find((m: any) => m.name === 'Curved instrument glass').emissiveTexture).toBeDefined();
+  expect(gltf.images.every((image: any) => image.bufferView !== undefined && !image.uri)).toBe(true);
+});

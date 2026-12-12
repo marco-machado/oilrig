@@ -1,4 +1,8 @@
-import { ClippingGroup, MathUtils, Plane, SpotLight, Vector3, type PerspectiveCamera } from 'three/webgpu';
+import {
+  ClippingGroup, Group, MathUtils, Mesh, MeshStandardNodeMaterial, Plane, SpotLight, Vector3,
+  type Material, type PerspectiveCamera,
+} from 'three/webgpu';
+import { builtinGIContext, color, float, mix, normalWorld, uniform } from 'three/tsl';
 import { DIMS, type DronePose } from '@oilrig/shared';
 import { Drone } from '../world/drone.ts';
 import { LAMPS } from '../world/manta/index.ts';
@@ -6,9 +10,10 @@ import { exteriorCamera, interiorCamera, references } from './manta/index.ts';
 import { OR04 } from './or04/dims.ts';
 import { Or04, droneArmGeometry } from './or04/index.ts';
 import { createOriginalCabin } from './originalCabin.ts';
-import type { StudioModel } from './catalog.ts';
+import { createRescueVTOL } from './createRescueVTOL.js';
+import type { StudioModel } from './model.ts';
 
-// Both aircraft stand on the helipad, turned the same way, so a view of one is a view of the other.
+// All aircraft stand on the same spot on the helipad, turned the same way.
 const pad = new Vector3(...DIMS.DRONE.pad);
 const yaw = MathUtils.degToRad(40);
 const vertical = new Vector3(0, 1, 0);
@@ -21,6 +26,93 @@ function exterior(camera: PerspectiveCamera, frame: { target: Vector3; direction
   const { target, direction, distance } = frame;
   camera.position.copy(world(target.clone().addScaledVector(direction, distance)));
   return world(target);
+}
+
+/** Match the concept sheet. A small horizontal offset holds the nose to the left in the overhead view. */
+const rescueViews: Record<string, Vector3> = {
+  aircraft: new Vector3(-0.7, 0.545, -1),
+  front: new Vector3(0, 0.105, -1),
+  profile: new Vector3(-1, 0.02, 0),
+  top: new Vector3(-0.00001, 1, 0),
+  rear: new Vector3(0, 0.07, 1),
+};
+
+/** Frame the actual silhouette, including the offset between front and rear fans. */
+function rescueCamera(group: Group, view: string, camera: PerspectiveCamera) {
+  const direction = rescueViews[view].clone().normalize().applyAxisAngle(vertical, yaw);
+  const right = new Vector3().crossVectors(vertical, direction).normalize();
+  const up = new Vector3().crossVectors(direction, right);
+  const target = pad.clone();
+  target.y += 1.8;
+  // Keep the same lens on the short edge in portrait to stay clear of the studio fog.
+  const tan = Math.tan(MathUtils.degToRad(view === 'top' ? 13 : 10)) / Math.min(1, camera.aspect);
+  camera.fov = MathUtils.radToDeg(2 * Math.atan(tan));
+  const halfHeight = tan / 1.13, halfWidth = halfHeight * camera.aspect;
+  let left = Infinity, bottom = Infinity, rightmost = -Infinity, top = -Infinity;
+  const p = new Vector3();
+  group.updateMatrixWorld();
+  group.traverse(node => {
+    if (!(node instanceof Mesh)) return;
+    const positions = node.geometry.attributes.position;
+    for (let i = 0; i < positions.count; i++) {
+      p.fromBufferAttribute(positions, i).applyMatrix4(node.matrixWorld).sub(target);
+      const x = p.dot(right), y = p.dot(up), depth = p.dot(direction);
+      // Each point nearer the camera needs extra space on both sides for perspective.
+      left = Math.min(left, x - depth * halfWidth);
+      rightmost = Math.max(rightmost, x + depth * halfWidth);
+      bottom = Math.min(bottom, y - depth * halfHeight);
+      top = Math.max(top, y + depth * halfHeight);
+    }
+  });
+  target.addScaledVector(right, (left + rightmost) / 2).addScaledVector(up, (bottom + top) / 2);
+  const distance = Math.max((rightmost - left) / halfWidth, (top - bottom) / halfHeight) / 2;
+  camera.position.copy(target).addScaledVector(direction, distance);
+  return target;
+}
+
+/** Add the hemisphere fill to the aircraft's finishes only. World up stays independent of pad placement. */
+function rescueFill(root: Group) {
+  const strength = uniform(1.5);
+  const skyWeight = normalWorld.y.mul(0.5).add(0.5);
+  const irradiance = mix(color(0xf6e9d4), color(0xd3e4ff), skyWeight).mul(strength);
+  const fill = builtinGIContext(float(1), irradiance);
+  const finishes = new Map<Material, MeshStandardNodeMaterial>();
+  function finish(source: Material) {
+    let material = finishes.get(source);
+    if (!material) {
+      material = new MeshStandardNodeMaterial().copy(source);
+      material.contextNode = fill;
+      finishes.set(source, material);
+    }
+    return material;
+  }
+  root.traverse(part => {
+    if (!(part instanceof Mesh)) return;
+    // The shroud rings use a different finish for each surface.
+    part.material = Array.isArray(part.material) ? part.material.map(finish) : finish(part.material);
+  });
+  return strength;
+}
+
+export function createRescueModel(): StudioModel {
+  const rescueVTOL = createRescueVTOL();
+  const group = new Group();
+  group.name = 'Rescue VTOL on the helipad';
+  group.position.copy(pad);
+  group.rotation.y = yaw;
+  const fillStrength = rescueFill(rescueVTOL.group);
+  group.add(rescueVTOL.group);
+  return {
+    group,
+    controls: { rotors: true, tilt: true },
+    inspect: { rescueVTOL },
+    reference: () => ({ src: new URL('./rescue-vtol.jpg', import.meta.url).href, title: 'Heavy Rescue VTOL reference' }),
+    frame: (view, camera) => rescueCamera(group, view, camera),
+    update(dt, { rotorSpeed, tilt, night }) {
+      rescueVTOL.update(dt, { rotorRpm: 900 * rotorSpeed, nacelleTiltRad: tilt === 'forward' ? Math.PI / 6 : 0 });
+      fillStrength.value = night ? 0.52 : 1.5;
+    },
+  };
 }
 
 /** The Manta: the aircraft the game flies, built by the game's own `Drone`. */
@@ -41,6 +133,7 @@ export function createMantaModel(): StudioModel {
   });
   return {
     group: manta.group,
+    controls: { rotors: true },
     inspect: { manta, mantaPose: pose },
     reference(view) {
       const angle = view === 'cutaway' ? 'seating' : view;
@@ -57,12 +150,10 @@ export function createMantaModel(): StudioModel {
       camera.lookAt(world(aim));
       return null;
     },
-    animate(dt, speed) {
-      pose.rotor = speed;
+    update(dt, { rotorSpeed, exposure, night }) {
+      pose.rotor = rotorSpeed;
       drone.update(pose, dt, pad.y, true);
-    },
-    // Keep the beams' pools consistent as the sky adapts or the backdrop changes.
-    update(exposure, night) {
+      // Keep the beams' pools consistent as the sky adapts or the backdrop changes.
       for (const light of headlights) light.intensity = (night ? 34 : 13) / exposure;
     },
   };
@@ -120,13 +211,9 @@ export function createOr04Model(): StudioModel {
   drone.update(pose, 1);
   return {
     group: drone.group,
+    controls: { rotors: true, cabin: true },
     inspect: { drone, pearl, original, clipped, pose },
     reference: () => ({ src: new URL('./reference.png', import.meta.url).href, title: 'Cabin reference' }),
-    variant(value) {
-      original.visible = value === 'original';
-      pearl.group.visible = !original.visible;
-      drone.rotorArms.geometry = original.visible ? stockArms : pearlArms;
-    },
     frame(view, camera) {
       clipped.enabled = stockRoof.enabled = view === 'cutaway';
       pearl.canopy.visible = !clipped.enabled;
@@ -152,8 +239,11 @@ export function createOr04Model(): StudioModel {
       }
       return null;
     },
-    animate(dt, speed) {
-      pose.rotor = speed;
+    update(dt, { design, rotorSpeed }) {
+      original.visible = design === 'original';
+      pearl.group.visible = !original.visible;
+      drone.rotorArms.geometry = original.visible ? stockArms : pearlArms;
+      pose.rotor = rotorSpeed;
       drone.update(pose, dt);
     },
   };

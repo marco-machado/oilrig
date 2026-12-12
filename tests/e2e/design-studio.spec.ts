@@ -2,8 +2,7 @@ import { expect, test } from '@playwright/test';
 import { DIMS } from '@oilrig/shared';
 import { OR04 } from '../../apps/client/src/design-studio/or04/dims.ts';
 
-// The Design Studio shows two aircraft: the Manta, which is the game's drone (built by the
-// game's own code to DIMS.DRONE), and the OR-04 it replaced, kept with its own dimensions.
+// The Studio shows the game's Manta alongside the archived OR-04 and the Heavy Rescue VTOL.
 
 test('compares the OR-04\'s cabins in place and runs its rotors without a game session', async ({ page }) => {
   const errors: string[] = [];
@@ -403,9 +402,9 @@ test('Manta has four separate Wishbone rings with clearance for the spinning bla
     const guard = manta.group.getObjectByName('Graphite fan guards').geometry.attributes.position;
     const units = manta.rotor.units;
     // Measure the actual mesh around each hub, including the full sweep of a blade.
-    const measured = units.map(({ blades, disc }: any) => {
+    const measured = units.map(({ blades, solid, disc }: any) => {
       const hub = blades.position;
-      const p = blades.children[0].geometry.attributes.position;
+      const p = solid.children[0].geometry.attributes.position;
       let reach = disc.geometry.parameters.radius * disc.scale.x;
       for (let i = 0; i < p.count; i++) {
         reach = Math.max(reach, Math.hypot(p.getX(i), p.getZ(i)) * blades.scale.x);
@@ -534,6 +533,107 @@ test('Manta glazing meets the hull at every sill vertex and the red lens spans t
   expect(fit.matched).toBeGreaterThan(0);
   expect(fit.gaps).toBe(0);
   expect(fit.continuous).toBeGreaterThan(0);
+});
+
+test('frames the Rescue VTOL on six tires and runs its rotors in the studio', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/design-studio.html?inspect&model=rescue-vtol&environment=studio');
+  await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
+  await expect(page.locator('[data-model="rescue-vtol"]')).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  const bounds = await page.evaluate(() => (window as any).__designStudio.rescueVTOL.validate());
+  expect(bounds.isGrounded).toBe(true);
+  expect(bounds.dimensions.z).toBeCloseTo(12, 3);
+  for (const view of ['aircraft', 'front', 'profile', 'top', 'rear']) {
+    await page.locator(`[data-view="${view}"]`).click();
+    const fit = await page.evaluate(() => {
+      const { rescueVTOL: { group }, camera } = (window as any).__designStudio;
+      camera.updateMatrixWorld();
+      group.updateWorldMatrix(true, true);
+      const point = camera.position.clone();
+      const ground = group.getWorldPosition(point).y;
+      const contacts: number[] = [];
+      let maxNDC = 0;
+      group.traverseVisible((mesh: any) => {
+        if (!mesh.isMesh) return;
+        const vertices = mesh.geometry.attributes.position;
+        let minY = Infinity;
+        for (let i = 0; i < vertices.count; i++) {
+          point.fromBufferAttribute(vertices, i).applyMatrix4(mesh.matrixWorld);
+          minY = Math.min(minY, point.y);
+          point.project(camera);
+          maxNDC = Math.max(maxNDC, Math.abs(point.x), Math.abs(point.y));
+        }
+        if (mesh.name.startsWith('Tire_')) contacts.push(minY - ground);
+      });
+      return { maxNDC, contacts };
+    });
+    expect(fit.maxNDC, view).toBeLessThan(1);
+    expect(fit.contacts).toHaveLength(6);
+    for (const height of fit.contacts) expect(Math.abs(height)).toBeLessThan(0.002);
+  }
+  const angle = () => page.evaluate(() =>
+    (window as any).__designStudio.rescueVTOL.group.getObjectByName('Rotor_Assembly').rotation.y);
+  const parked = await angle();
+  await page.getByRole('button', { name: 'Run rotors' }).click();
+  await expect.poll(angle).not.toBe(parked);
+  await page.getByRole('button', { name: 'Tilt 30°' }).click();
+  await expect(page).toHaveURL(/tilt=forward/);
+  const tilt = () => page.evaluate(() =>
+    (window as any).__designStudio.rescueVTOL.group.getObjectByName('Nacelle_FL').rotation.x);
+  expect(await tilt()).toBeCloseTo(-Math.PI / 6);
+  await page.getByRole('button', { name: 'Hover', exact: true }).click();
+  expect(Math.abs(await tilt())).toBe(0);
+  await page.getByRole('button', { name: 'Stop rotors' }).click();
+  await page.getByRole('button', { name: 'Reference', exact: true }).click();
+  await page.locator('#reference-image').evaluate((image: HTMLImageElement) => image.decode());
+});
+
+test('Rescue VTOL fill follows world up and stays off the stage', async ({ page }) => {
+  await page.goto('/design-studio.html?inspect&model=rescue-vtol&environment=studio');
+  await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
+  const sample = () => page.evaluate(() => {
+    const { rescueVTOL, scenes, camera, renderer } = (window as any).__designStudio;
+    const stage = scenes.studio.scene;
+    // Isolate the fill from reflections, shadows and stage lights. Use the floor as
+    // a flat test card at the pad, with a neutral copy of the shroud's olive paint.
+    const scene = new stage.constructor();
+    const card = stage.children.find((o: any) => o.geometry?.type === 'CircleGeometry').clone();
+    const floor = card.material;
+    card.material = rescueVTOL.group.getObjectByName('Shroud_Ring').material[1].clone();
+    card.material.color.set(0xffffff);
+    card.material.metalness = 0;
+    scene.add(card);
+    const eye = camera.clone();
+    const pixels = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    const canvas = renderer.domElement;
+    const read = (x: number, y: number) => {
+      card.rotation.set(x, y, 0);
+      eye.position.set(0, 0, 2).applyQuaternion(card.quaternion).add(card.position);
+      eye.quaternion.copy(card.quaternion);
+      renderer.render(scene, eye);
+      pixels.drawImage(canvas, canvas.width / 2, canvas.height / 2, 1, 1, 0, 0, 1, 1);
+      return Array.from(pixels.getImageData(0, 0, 1, 1).data.slice(0, 3));
+    };
+    const angle = Math.PI / 2;
+    const sky = read(-angle, 0), ground = read(angle, 0);
+    const left = read(0, -angle), right = read(0, angle);
+    card.material.dispose();
+    card.material = floor;
+    return { sky, ground, left, right, floor: read(-angle, 0), lights: stage.getObjectsByProperty('isHemisphereLight', true).length };
+  });
+  const day = await sample();
+  await page.locator('[data-time="night"]').click();
+  await page.waitForFunction(() => (window as any).__designStudio.scenes.studio.scene.environmentIntensity < 0.5);
+  const night = await sample();
+  for (const { sky, ground, left, right, floor, lights } of [day, night]) {
+    expect(sky[2]).toBeGreaterThan(sky[0]);
+    expect(ground[0]).toBeGreaterThan(ground[2]);
+    expect(left).toEqual(right);
+    expect(floor).toEqual([0, 0, 0]);
+    expect(lights).toBe(0);
+  }
+  expect(night.sky[2]).toBeLessThan(day.sky[2]);
 });
 
 test('reviews each agent body with independent camera presets on a portrait screen', async ({ page }) => {

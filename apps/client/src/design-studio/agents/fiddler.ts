@@ -4,6 +4,7 @@ import {
 } from 'three/webgpu';
 import type { Vec3 } from '@oilrig/shared';
 import { Fittings, taperedTube } from '../../world/fittings.ts';
+import type { AgentModel } from './model.ts';
 
 /** A deck crawler with one oversized lifting claw and a smaller precision claw. */
 export function fiddler() {
@@ -219,12 +220,12 @@ export function fiddler() {
       hand.add(pin);
     }
   }
-  const pose = (time: number, movement: number) => {
+  const update: AgentModel['update'] = (_dt, { time, movement }) => {
     const phase = time * Math.PI / 4;
     const step = phase * 14;
     chassis.position.x = .018 * movement * Math.sin(step);
     chassis.position.y = .009 * Math.sin(phase * 3) - .018 * movement * Math.cos(step * 2);
-    for (const update of poses) update(phase, step, movement);
+    for (const pose of poses) pose(phase, step, movement);
   };
-  return { body, pose };
+  return { group: body, update };
 }

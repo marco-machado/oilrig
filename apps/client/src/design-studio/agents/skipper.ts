@@ -4,6 +4,7 @@ import {
 } from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { AgentModel } from './model.ts';
 
 type Point = [number, number, number];
 
@@ -184,7 +185,7 @@ export function skipper() {
   }
   const down = new Vector3(0, -1, 0);
   const axis = new Vector3(), bend = new Vector3();
-  const pose = (time: number, movement: number) => {
+  const update: AgentModel['update'] = (_dt, { time, movement }) => {
     const slow = time * Math.PI / 2;
     const cycle = time * 5 / 8;
     const phase = cycle * 2 * Math.PI;
@@ -224,5 +225,5 @@ export function skipper() {
       shin.quaternion.setFromUnitVectors(down, axis.subVectors(boot.position, shin.position).normalize());
     }
   };
-  return { body, pose };
+  return { group: body, update };
 }

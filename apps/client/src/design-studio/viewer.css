@@ -101,10 +101,9 @@ select { padding: 0 6px; font-size: 12px; }
   #mark { display: none; }
   .variants button, #reference-open, nav button { font-size: 11px; }
   .flightline { gap: 6px; }
-  .registration { font-size: 10px; }
+  .registration { display: none; }
 }
 @media (max-width: 400px) {
-  .registration { display: none; }
   nav button { font-size: 10px; padding-inline: 1px; }
   .variants button, #reference-open { padding-inline: 5px; }
   .tools .tool-button { width: 32px; }
@@ -122,17 +121,17 @@ select { padding: 0 6px; font-size: 12px; }
 }
 
 /* Keep the full model picker reachable alongside the aircraft comparison controls. */
-@media (max-width: 1220px) {
+@media (max-width: 1330px) {
   #models button { padding-inline: 8px; }
 }
-@media (max-width: 1130px) {
+@media (max-width: 1230px) {
   header { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
   .identity { display: contents; }
   .identity strong, .identity .divider, #mark { display: none; }
   #models { grid-area: 2 / 1 / 3 / -1; margin: 0; }
   #models button { flex: 1; }
 }
-@media (max-width: 550px) {
+@media (max-width: 650px) {
   #models { overflow-x: auto; min-width: 0; }
   #models button { padding-inline: 5px; }
   .section-name { font-size: 12px; }

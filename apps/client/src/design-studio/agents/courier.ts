@@ -3,6 +3,7 @@ import {
   SphereGeometry, TorusGeometry, Vector2, Vector3,
 } from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import type { AgentModel } from './model.ts';
 
 /** A self-balancing dispatch rider. Local dimensions are millimetres, with the axle along X. */
 export function courier() {
@@ -148,7 +149,7 @@ export function courier() {
   rod(aerial, black, [0,0,0], [-16,56,-8], 15);
   put(aerial, new SphereGeometry(32,24,16), orange, -60,213,-30);
 
-  const pose = (time: number, movement: number, travelTime = time * movement) => {
+  const update: AgentModel['update'] = (_dt, { time, movement, travelTime }) => {
     const phase = time * Math.PI / 4;
     const idle = 1 - movement;
     const balance = Math.sin(phase * 3);
@@ -180,5 +181,5 @@ export function courier() {
     }
     smile.scale.setScalar(1 + 0.16 * idle * turn);
   };
-  return { body: root, pose };
+  return { group: root, update };
 }

@@ -1,8 +1,8 @@
 # Design Studio
 
-Design Studio is a standalone tool for building and reviewing Oilrig assets. It shares rendering code with Oilrig and ships separately from the playable game. Models are authored in TypeScript and previewed in the browser.
+Design Studio is a standalone tool for building and reviewing Oilrig assets. It shares rendering code with Oilrig and ships separately from the playable game. Models are authored in TypeScript or JavaScript and previewed in the browser.
 
-Inspect the two-seat **Manta** or the four-seat **OR-04** without joining a game. The Manta is the aircraft the game flies and opens by default: the Studio shows the game's own model, with its live flight display, rotors and lamps. The OR-04 is the air taxi the game flew before it. It is kept here as an archive, with both of its cabins, and is no longer in the game.
+Inspect the two-seat **Manta**, four-seat **OR-04** or **Heavy Rescue VTOL** concept without joining a game. The Manta is the aircraft the game flies and opens by default: the Studio shows the game's own model, with its live flight display, rotors and lamps. The OR-04 is the air taxi the game flew before it. It is kept here as an archive, with both of its cabins, and is no longer in the game.
 
 ## Open Design Studio
 
@@ -52,6 +52,7 @@ Copy the address after selecting the view. It records the vehicle, view preset, 
 | --- | --- |
 | Manta on the helipad at night | `/design-studio.html?view=aircraft&environment=helipad&time=night` |
 | Original OR-04 cabin in the studio | `/design-studio.html?model=or-04&view=cabin&design=original&environment=studio` |
+| Rescue VTOL from above | `/design-studio.html?model=rescue-vtol&view=top&environment=studio` |
 | Offline Manta passenger view | `design-studio.html#model=manta&view=passenger&environment=studio` |
 
 ## Manta
@@ -61,6 +62,22 @@ In **Aircraft**, orbit overhead to see how each silver Wishbone support branches
 ![Manta in Design Studio from above, showing both Wishbone supports and four fan rings](manta-wishbone.jpg)
 
 **Pilot** and **Passenger** look from the game's own seated eyes, so what they show is what each seat sees aboard. Compare them to check the single pilot-side display, which reads the model's pose as it does in flight: **Run rotors** changes its RPM and state. **Seating** and **Cutaway** remove the canopy. At night, check the headlights on the helipad and switch to **Aft** to see the continuous red tail light.
+
+## Heavy Rescue VTOL
+
+Select **Rescue VTOL** for the 12 m search-and-rescue concept. Press **1–5** for **Aircraft**, **Front**, **Profile**, **Top** and **Rear**. Open **Reference** to compare these exterior views with the concept sheet. In **Top**, start the rotors to see the diagonal pairs turn in opposite directions. In **Profile**, select **Tilt 30°** to point all four fans forward or **Hover** to level them. The shared address preserves this setting.
+
+The standalone [createRescueVTOL.js](../../apps/client/src/design-studio/createRescueVTOL.js) module depends only on Three.js. The viewer places the model on the helipad and supplies the reference image separately. The factory accepts an optional fuselage length in metres. A positive tilt in radians turns thrust toward the nose (−Z). The validator measures the aircraft relative to its parent, so a raised helipad still reads as ground level.
+
+```js
+import { createRescueVTOL } from './createRescueVTOL.js';
+
+const { group, update, validate } = createRescueVTOL({ length: 12 });
+scene.add(group);
+console.log(validate());
+// Call once per frame with elapsed seconds.
+update(deltaSeconds, { rotorRpm: 900, nacelleTiltRad: Math.PI / 6 });
+```
 
 ## OR-04 cabin
 
@@ -76,16 +93,32 @@ Select **OR-04** and choose **Cabin**, then switch between **Original** and **Pe
 
 [OR-04 design notes and historical measurements](or-04.md)
 
-## Add a model
+## Model API
 
-1. Create a module under `apps/client/src/design-studio/` that exports a factory returning `StudioModel`. Use `aircraft.ts` as an example. Keep experimental assets inside the tool until they are ready for the game; an asset the game uses is built by the game's own module and only shown here, as the Manta is.
-2. Return a Three.js `group` positioned on the stage and a `frame(view, camera)` function. Set the camera position and lens. Return a world-space target for orbit controls, or orient the camera and return `null` for a fixed viewpoint.
-3. Register the factory in `catalog.ts` with a stable ID, display label, title, code and ordered view names. The first view is the default. The viewer creates each model on first selection and reuses it when switching back.
-4. Leave optional hooks out for a static prop. The current variant and animation controls are for cabin comparison and rotors. Use `reference` for concept images and `update` for lighting changes. Import assets through Vite so the offline build embeds them.
+The [`Model<Inputs>` interface](../../apps/client/src/model.ts) depends only on Three.js types. A factory takes construction options such as fuselage length and returns a fresh instance. Static models only need a `group` (any Three.js `Object3D`). A live model also provides `update(deltaSeconds, inputs)`. Each model defines its own inputs, such as RPM and tilt in radians for the Rescue VTOL.
+
+The host supplies elapsed seconds and the current inputs. Treat the inputs as read-only and read them during the call, since the host can reuse the object. Pass zero seconds to apply a new state without advancing the simulation. For example, a host in `apps/client/src/` can pose Heron without opening the Studio.
+
+```ts
+import { heron } from './design-studio/agents/heron.ts';
+
+const bird = heron();
+scene.add(bird.group);
+bird.update(0, { time: 1.5, movement: 1, travelTime: 1.5 });
+```
+
+For [agent motion](../../apps/client/src/design-studio/agents/model.ts), `time` selects a point in the animation in seconds, `movement` blends from idle (0) to moving (1), and `travelTime` accumulates `deltaSeconds * movement` so Courier's wheel turns continuously through a speed change.
+
+## Add a model to the Studio
+
+1. Build the model in local coordinates. Keep experimental assets in `apps/client/src/design-studio/`. For a model already in the game, reuse the game's factory or class as [Manta does](../../apps/client/src/design-studio/aircraft.ts).
+2. Write a [`StudioModel` adapter](../../apps/client/src/design-studio/model.ts) that places the root on the stage. In `frame(view, camera)`, set the camera position and lens. Return a world-space target for orbit controls, or orient the camera and return `null` for a fixed viewpoint.
+3. Declare the controls the viewer should show, for example `controls: { rotors: true, tilt: true }`. In `update`, translate the preview inputs to the model's units and apply any lighting changes. The Studio calls `update(0, inputs)` before framing so the camera fits the selected pose. Use `reference` for concept images and import assets through Vite so the offline build embeds them.
+4. Register the adapter factory in [`catalog.ts`](../../apps/client/src/design-studio/catalog.ts) with a stable ID, display label, title, code and ordered view names. The first view is the default. The viewer creates each model on first selection and reuses it when switching back.
 5. Open `/design-studio.html?model=your-id&environment=studio` and check the framing at desktop and phone widths. Switch models and verify the controls match each selection.
 
 ## Development
 
 The viewer controls and URL state live in `apps/client/src/design-studio/viewer.ts`. Environment setup lives in `stages.ts`. The Manta is the game's: its airframe, cabin and finishes are in `apps/client/src/world/manta/`, its dimensions in `DIMS.DRONE` (`packages/shared`), and `aircraft.ts` shows the game's `Drone` (`world/drone.ts`), so a change there changes the game. Only the Studio's cameras and reference images for it are in the adjacent `manta/` directory. The OR-04 is the Studio's alone: its geometry, finishes and dimensions are in `or04/` (the original cabin in `originalCabin.ts`), and nothing in the game imports them.
 
-Run `pnpm exec playwright test tests/e2e/design-studio.spec.ts` from the repository root for the viewer tests. After rebuilding, open the standalone file offline and check both vehicles, the reference images and night lighting.
+Run `pnpm exec playwright test tests/e2e/design-studio.spec.ts` from the repository root for the viewer tests. After rebuilding, open the standalone file offline and check all vehicles, the reference images and night lighting.

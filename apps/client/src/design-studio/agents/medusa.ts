@@ -1,5 +1,6 @@
 import { DoubleSide, Group, LatheGeometry, Vector2 } from 'three/webgpu';
 import { finish, lamp, parts, pivot, type Point } from './parts.ts';
+import type { AgentModel } from './model.ts';
 
 export function medusa() {
   const body = new Group();
@@ -82,7 +83,7 @@ export function medusa() {
     probes.push({ a, base, elbow, wrist });
   }
 
-  function pose(time: number, movement: number) {
+  const update: AgentModel['update'] = (_dt, { time, movement }) => {
     const t = time * pi / 4;
     const drift = Math.sin(2 * t);
     const thrust = Math.sin(8 * t);
@@ -102,6 +103,6 @@ export function medusa() {
       elbow.rotation.set(-Math.cos(a) * wave(1) + 0.22 * movement, 0, Math.sin(a) * wave(1));
       wrist.rotation.set(-1.9 * Math.cos(a) * wave(2), 0, 1.9 * Math.sin(a) * wave(2));
     }
-  }
-  return { body, pose };
+  };
+  return { group: body, update };
 }

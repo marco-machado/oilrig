@@ -5,7 +5,8 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
-import { catalog, type StudioModel } from './catalog.ts';
+import { catalog } from './catalog.ts';
+import type { StudioInputs, StudioModel } from './model.ts';
 import { brandMark } from '../ui/components/icons.ts';
 import { createPipeline } from '../render/pipeline.ts';
 import { QUALITY } from '../render/quality.ts';
@@ -48,7 +49,6 @@ async function boot() {
   const inspect = {};
   let entry = catalog.find(item => item.id === (params.get('model') ?? params.get('vehicle'))) ?? catalog[0];
   let model: StudioModel;
-  let speed = 0;
   const camera = new PerspectiveCamera(37, 1, 0.015, 4000);
   const orbit = new OrbitControls(camera, canvas);
   orbit.enableDamping = false;
@@ -58,12 +58,18 @@ async function boot() {
   let pipeline: ReturnType<typeof createPipeline> | undefined;
   let environment: Environment = params.get('environment') === 'studio' || !gpu ? 'studio' : 'helipad';
   let view = params.get('view') ?? entry.views[0];
-  let design = params.get('design') === 'original' ? 'original' : 'pearl';
-  let night = params.get('time') === 'night';
   let running = false;
   let moving = params.get('motion') === 'move';
   let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let poseTime = 0, travelTime = 0, movement = Number(moving);
+  const motion = { time: 0, travelTime: 0, movement: Number(moving) };
+  const inputs: StudioInputs = {
+    motion,
+    rotorSpeed: 0,
+    tilt: params.get('tilt') === 'forward' ? 'forward' : 'hover',
+    design: params.get('design') === 'original' ? 'original' : 'pearl',
+    night: params.get('time') === 'night',
+    exposure: U.exposure.value,
+  };
   const playback = $('#playback');
   function syncMotion() {
     playback.textContent = paused ? 'Play' : 'Pause';
@@ -103,20 +109,22 @@ async function boot() {
     const url = new URL(location.href);
     const state = isFile ? new URLSearchParams(url.hash.slice(1)) : url.searchParams;
     state.set('view', view);
-    state.set('design', design);
+    state.set('design', inputs.design);
     state.set('model', entry.id);
     state.delete('vehicle');
-    if (model?.pose && moving) state.set('motion', 'move');
+    if (model?.controls?.motion && moving) state.set('motion', 'move');
     else state.delete('motion');
+    if (model?.controls?.tilt && inputs.tilt === 'forward') state.set('tilt', inputs.tilt);
+    else state.delete('tilt');
     state.set('environment', environment);
-    if (night) state.set('time', 'night');
+    if (inputs.night) state.set('time', 'night');
     else state.delete('time');
     if (isFile) url.hash = state.toString();
     history.replaceState(null, '', url);
   }
 
   function setTime(dark: boolean) {
-    night = dark;
+    inputs.night = dark;
     shadowDirty = true;
     document.documentElement.classList.toggle('night', dark);
     $('meta[name="theme-color"]').setAttribute('content', dark ? '#101924' : '#f5f4ef');
@@ -137,10 +145,10 @@ async function boot() {
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-model]')) {
       button.setAttribute('aria-pressed', String(button.dataset.model === item.id));
     }
-    $('#cabins').hidden = !model.variant;
-    $('#motion').hidden = !model.pose;
-    model.pose?.(poseTime, movement, travelTime);
-    $('#rotors').hidden = !model.animate;
+    $('#cabins').hidden = !model.controls?.cabin;
+    $('#nacelles').hidden = !model.controls?.tilt;
+    $('#motion').hidden = !model.controls?.motion;
+    $('#rotors').hidden = !model.controls?.rotors;
     $('#reference-open').hidden = !model.reference;
     $('h1').textContent = item.title;
     $('.registration').textContent = item.code;
@@ -154,18 +162,20 @@ async function boot() {
       button.onclick = () => setView(id);
       return button;
     }));
-    setDesign(design);
+    applyControls();
     setView(item.views.includes(view) ? view : item.fallback?.[view] ?? item.views[0]);
   }
 
-  function setDesign(value: string) {
+  function applyControls() {
+    // Framing can depend on the new silhouette, even when playback is paused.
+    model.update?.(0, inputs);
     shadowDirty = true;
-    design = value;
-    model.variant?.(value);
-    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-design]')) {
-      button.setAttribute('aria-pressed', String(button.dataset.design === value));
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-tilt]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.tilt === inputs.tilt));
     }
-    syncURL();
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-design]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.design === inputs.design));
+    }
   }
 
   function setEnvironment(value: Environment) {
@@ -223,7 +233,17 @@ async function boot() {
     button.onclick = () => selectModel(item);
     $('#models').append(button);
   }
-  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-design]')) b.onclick = () => setDesign(b.dataset.design!);
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-design]')) b.onclick = () => {
+    inputs.design = b.dataset.design === 'original' ? 'original' : 'pearl';
+    applyControls();
+    syncURL();
+  };
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-tilt]')) b.onclick = () => {
+    inputs.tilt = b.dataset.tilt === 'forward' ? 'forward' : 'hover';
+    applyControls();
+    if (manual) syncURL();
+    else setView(view);
+  };
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-time]')) b.onclick = () => setTime(b.dataset.time === 'night');
   selector.onchange = () => {
     setEnvironment(selector.value as Environment);
@@ -285,7 +305,7 @@ async function boot() {
     if (shortcut) setView(shortcut);
   });
 
-  setTime(night);
+  setTime(inputs.night);
   setEnvironment(environment);
   selectModel(entry);
   resize();
@@ -297,19 +317,19 @@ async function boot() {
     time += dt;
     U.time.value = time;
     const active = scenes[environment]!;
-    if (model.pose && !paused) {
-      poseTime += dt;
-      movement = MathUtils.damp(movement, Number(moving), 7, dt);
-      travelTime += dt * movement;
-      model.pose(poseTime, movement, travelTime);
+    if (model.controls?.motion && !paused) {
+      motion.time += dt;
+      motion.movement = MathUtils.damp(motion.movement, Number(moving), 7, dt);
+      motion.travelTime += dt * motion.movement;
       shadowDirty = true;
     }
-    active.update(dt, time, camera.position, shadowDirty || !!model.animate && (running || speed > 0), night);
+    const spinning = model.controls?.rotors && (running || inputs.rotorSpeed > 0);
+    active.update(dt, time, camera.position, shadowDirty || !!spinning, inputs.night);
     shadowDirty = false;
-    speed = MathUtils.damp(speed, running ? 0.55 : 0, 2.6, dt);
-    if (!running && speed < 0.001) speed = 0;
-    model.animate?.(dt, speed);
-    model.update?.(U.exposure.value, night);
+    inputs.rotorSpeed = MathUtils.damp(inputs.rotorSpeed, running ? 0.55 : 0, 2.6, dt);
+    if (!running && inputs.rotorSpeed < 0.001) inputs.rotorSpeed = 0;
+    inputs.exposure = U.exposure.value;
+    if (!model.controls?.motion || !paused) model.update?.(dt, inputs);
     if (pipeline) pipeline.render();
     else {
       renderer.toneMappingExposure = U.exposure.value;

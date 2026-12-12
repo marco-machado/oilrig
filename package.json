@@ -10,6 +10,7 @@
     "dev": "node scripts/dev.ts",
     "studio": "pnpm --filter @oilrig/client exec vite --config vite.studio.config.ts --open /design-studio.html",
     "studio:build": "pnpm --filter @oilrig/client exec vite build --config vite.studio.config.ts",
+    "pack:rescue-vtol": "pnpm --dir packages/rescue-vtol pack --pack-destination ../../output/models",
     "build": "pnpm --filter @oilrig/client build",
     "start": "node apps/server/src/main.ts",
     "preview": "pnpm build && pnpm start",
@@ -36,6 +37,7 @@
   "devDependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",
     "@modelcontextprotocol/client": "2.4.0",
+    "@oilrig/rescue-vtol": "workspace:*",
     "@oilrig/shared": "workspace:*",
     "@playwright/test": "1.65.1",
     "@types/node": "^26.6.6",

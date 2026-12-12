@@ -1,7 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { createRescueVTOL } from '../../apps/client/src/design-studio/createRescueVTOL.js';
+import { createRescueVTOL } from '@oilrig/rescue-vtol';
 
 describe('Heavy Rescue VTOL', () => {
+  it('rejects invalid fuselage lengths', () => {
+    for (const length of [0, -1, NaN, Infinity]) {
+      expect(() => createRescueVTOL({ length })).toThrow(RangeError);
+    }
+  });
+
+  it('measures the airframe relative to a host placement group', () => {
+    const { group, validate } = createRescueVTOL();
+    const before = validate();
+    const stand = group.clone(false);
+    stand.position.set(42, 20, -6);
+    stand.rotation.y = Math.PI / 4;
+    stand.scale.setScalar(2);
+    stand.add(group);
+    stand.updateMatrixWorld();
+    expect(validate()).toEqual(before);
+  });
+
   it('reports the standing airframe bounds and recomputes ground contact after movement', () => {
     const { group, validate } = createRescueVTOL();
     const { dimensions, minY, isGrounded, nacelleCount, meshCount } = validate();

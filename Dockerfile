@@ -4,6 +4,7 @@ FROM node:24-slim AS base
 WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY packages/rescue-vtol/package.json packages/rescue-vtol/
 COPY packages/shared/package.json packages/shared/
 COPY apps/server/package.json apps/server/
 COPY apps/client/package.json apps/client/

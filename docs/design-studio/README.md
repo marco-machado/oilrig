@@ -67,10 +67,12 @@ In **Aircraft**, orbit overhead to see how each silver Wishbone support branches
 
 Select **Rescue VTOL** for the 12 m search-and-rescue concept. Press **1–5** for **Aircraft**, **Front**, **Profile**, **Top** and **Rear**. Open **Reference** to compare these exterior views with the concept sheet. In **Top**, start the rotors to see the diagonal pairs turn in opposite directions. In **Profile**, select **Tilt 30°** to point all four fans forward or **Hover** to level them. The shared address preserves this setting.
 
-The standalone [createRescueVTOL.js](../../apps/client/src/design-studio/createRescueVTOL.js) module depends only on Three.js. The viewer places the model on the helipad and supplies the reference image separately. The factory accepts an optional fuselage length in metres. A positive tilt in radians turns thrust toward the nose (−Z). The validator measures the aircraft relative to its parent, so a raised helipad still reads as ground level.
+The Studio imports [`@oilrig/rescue-vtol`](../../packages/rescue-vtol/README.md) from the workspace. The package uses the host's Three.js and builds the complete aircraft locally. The Studio adapter supplies the helipad placement, fill lighting, cameras and reference image.
+
+To share the model, run `pnpm pack:rescue-vtol` from the repository root. Send `output/models/oilrig-rescue-vtol-0.1.0.tgz` to the other project. Install it there with `npm install three@0.187.0 ./oilrig-rescue-vtol-0.1.0.tgz`.
 
 ```js
-import { createRescueVTOL } from './createRescueVTOL.js';
+import { createRescueVTOL } from '@oilrig/rescue-vtol';
 
 const { group, update, validate } = createRescueVTOL({ length: 12 });
 scene.add(group);

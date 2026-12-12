@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createRescueVTOL, type RescueVTOLControls } from '@oilrig/rescue-vtol';
 import type { Model } from '../../apps/client/src/model.ts';
 import type { AgentMotion } from '../../apps/client/src/design-studio/agents/model.ts';
 import { courier } from '../../apps/client/src/design-studio/agents/courier.ts';
@@ -6,7 +7,6 @@ import { fiddler } from '../../apps/client/src/design-studio/agents/fiddler.ts';
 import { heron } from '../../apps/client/src/design-studio/agents/heron.ts';
 import { medusa } from '../../apps/client/src/design-studio/agents/medusa.ts';
 import { skipper } from '../../apps/client/src/design-studio/agents/skipper.ts';
-import { createRescueVTOL } from '../../apps/client/src/design-studio/createRescueVTOL.js';
 
 // A host that samples transforms without a renderer, camera, or Studio adapter.
 function sample<Inputs>(model: Model<Inputs>, inputs: NoInfer<Inputs>, dt = 0) {
@@ -29,7 +29,7 @@ describe('Three.js model API', () => {
   }
 
   it('applies Rescue VTOL controls at zero delta and advances only the active instance', () => {
-    const a = createRescueVTOL();
+    const a = createRescueVTOL() satisfies Model<RescueVTOLControls>;
     const b = createRescueVTOL();
     const controls = { rotorRpm: 60, nacelleTiltRad: Math.PI / 6 };
     const rotor = a.group.getObjectByName('Rotor_Assembly')!;

@@ -3,6 +3,7 @@ import {
   type Material, type PerspectiveCamera,
 } from 'three/webgpu';
 import { builtinGIContext, color, float, mix, normalWorld, uniform } from 'three/tsl';
+import { createRescueVTOL } from '@oilrig/rescue-vtol';
 import { DIMS, type DronePose } from '@oilrig/shared';
 import { Drone } from '../world/drone.ts';
 import { LAMPS } from '../world/manta/index.ts';
@@ -10,7 +11,6 @@ import { exteriorCamera, interiorCamera, references } from './manta/index.ts';
 import { OR04 } from './or04/dims.ts';
 import { Or04, droneArmGeometry } from './or04/index.ts';
 import { createOriginalCabin } from './originalCabin.ts';
-import { createRescueVTOL } from './createRescueVTOL.js';
 import type { StudioModel } from './model.ts';
 
 // All aircraft stand on the same spot on the helipad, turned the same way.

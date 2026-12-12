@@ -229,6 +229,8 @@ docker logs oilrig 2>&1 | grep -F '[refused]'
 packages/shared   Shared kernel for client and server: procedural platform layout,
                   Rapier colliders, CharacterMotor, astronomy, seeded weather,
                   Manta flight model & autopilot, elevator timeline, zod schemas.
+packages/rescue-vtol
+                  Portable Three.js rescue aircraft with rotor and nacelle controls.
 apps/server       Single Node 24 process (runs .ts directly):
   src/server.ts   Hono HTTP app, /ws upgrade & heartbeat, static files, lazy world lifecycle.
   src/auth        /auth routes, PBKDF2-SHA256 hashing, origin checks, session cookies.
@@ -259,7 +261,9 @@ Further reading: [Architecture](docs/codebase/ARCHITECTURE.md) • [Tech Stack](
 | `pnpm test:refused` | Playwright verification of non-WebGPU fallback reporting |
 | `pnpm test:touch` | Playwright mobile/touch gameplay and HUD layout suite |
 | `pnpm perf` | Benchmark frame rate and profiler breakdown across six viewpoints (`PERF_QUALITY=ultra`) |
-| `pnpm studio` | Launch [Design Studio](docs/design-studio/README.md) to inspect aircraft and assets (`studio:build` exports standalone HTML) |
+| `pnpm studio` | Launch [Design Studio](docs/design-studio/README.md) to inspect and tune models, import GLBs, and export GLB, JavaScript or offline HTML |
+| `pnpm studio:build` | Build the complete offline Studio, including the model exporters |
+| `pnpm pack:rescue-vtol` | Package the [Rescue VTOL](packages/rescue-vtol/README.md) in `output/models/` for use in another Three.js project |
 | `pnpm ui-page` | Rebuild and verify the component showcase (`oilrig-ui.html`) |
 | `pnpm sfx` | Regenerate or re-encode audio assets (`--encode`, `--recut`, or `ELEVENLABS_API_KEY=...`) |
 | `pnpm screenshots` | Capture verification screenshots to `docs/screenshots/` |

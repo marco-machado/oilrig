@@ -10,6 +10,57 @@ From the repository root, run `pnpm studio` to open the viewer. No game server o
 
 For an offline review, run `pnpm studio:build` and share **`apps/client/dist/design-studio/design-studio.html`**. Open the file directly in a browser with hardware graphics enabled. The renderer, fonts and reference images are embedded.
 
+## Tune a model
+
+Choose **Parameters** and drag a slider, select an option or pick a paint color. The controls follow the selected model. You can orbit while the panel is open. **Restore defaults** resets the selected model's settings. **Reset camera** changes only the view.
+
+| Model | Parameters |
+| --- | --- |
+| Manta | Rotor speed |
+| OR-04 | Rotor speed and cabin design |
+| Rescue VTOL | Fuselage length (6–18 m, scaling the entire aircraft), hull paint, rotor speed and nacelle tilt (0–90°) |
+| Agents | Movement from idle to full travel and animation speed |
+| Animated GLB | Play or pause, clip selection and speed |
+
+## Import a GLB
+
+Choose **Import GLB** or drop a self-contained binary glTF 2.0 file onto the viewport. The Studio reads it locally, centers it and scales it to fit the pad for inspection. Choose **Overview**, **Front**, **Profile** or **Top**. The preview uses the Studio's lighting. The original file keeps its units, origin, lights and embedded assets.
+
+**Local GLB** holds one file at a time. Switch back to any built-in model without losing the import. Opening another valid file replaces it. **Remove** or reloading the page clears it. The address cannot share the local file. Use **Export** to send someone a copy.
+
+Embed all textures and buffers in the GLB. Files that require external assets or additional decoders such as Draco, Meshopt or KTX2 need to be converted first.
+
+## Export the selected model
+
+Choose **Export** in the viewport. The same choices work in the offline Studio.
+
+| Format | What the recipient gets |
+| --- | --- |
+| **GLB** | A static snapshot of the current visible meshes, transforms, instancing and standard materials. For a local import, the original file is returned byte for byte, including animation clips. |
+| **JavaScript** | An ES module with the selected model's factory, parameter definitions and current settings. A local import includes the GLB bytes and an asynchronous loader. |
+| **Standalone HTML** | One file with the live model, Three.js, orbit controls, reset button and the model's parameters. Open it directly in a browser, even offline. It uses its own camera and lighting. |
+
+For GLB, pose the aircraft or pause an agent before exporting. The exporter freezes live instrument screens as images and approximates custom finishes with standard materials. Shader effects, clipping planes, procedural generators, live logic, stage lighting and camera presets are omitted. A hidden canopy stays hidden. To include the complete aircraft, use **Aircraft**.
+
+For live rotors, instrument logic or procedural motion, choose JavaScript or HTML. These start a fresh animation with the saved parameters. They do not save the playback position, manual camera pose or Studio environment.
+
+### Use a downloaded module
+
+Install `three@0.187.0` in the receiving project. Use a bundler that resolves Three.js imports. For models with node materials use `WebGPURenderer` from `three/webgpu`, which can fall back to WebGL2. Manta and OR-04 use browser canvases for their displays.
+
+```js
+import { createModel, parameters, settings } from './rescue-vtol.js';
+
+const aircraft = await createModel({ color: '#406452' });
+scene.add(aircraft.group);
+console.log(parameters, settings);
+
+// Call from the host's animation loop. Tilt is in degrees.
+aircraft.update(deltaSeconds, { rotorRpm: 420, tilt: 30 });
+```
+
+`createModel()` is synchronous for built-in models. Using `await` also works with imported GLBs. Each instance starts with the exported `settings`, accepts overrides on creation and retains the last value of each parameter between updates. Pass elapsed seconds since the last frame. Use `update(0, changes)` to apply a pose without advancing time. The Rescue module also exposes the [lower-level factory](#heavy-rescue-vtol), which takes tilt in radians.
+
 ## Inspect an AI agent
 
 Choose a body in the header. **Body** shows a three-quarter view. Choose **Front**, **Profile**, or **Rear** to compare silhouettes from the same angle, or press **1–4**. The studio keeps the selected angle when you switch agents.
@@ -46,13 +97,14 @@ Select **Day** or **Night** to compare lighting from the same angle. **Helipad**
 
 ## Share a view
 
-Copy the address after selecting the view. It records the vehicle, view preset, OR-04 cabin design, environment and lighting. Manual camera adjustments and rotor motion are temporary. For offline reviews, send the HTML file along with the part of the address starting at `#`.
+Copy the address after selecting the view. It records the built-in model, view preset, environment, lighting and parameter values, including target RPM. Manual camera adjustments and the current animation frame are temporary. For offline reviews, send the full Studio HTML file along with the part of the address starting at `#`.
 
 | Example | Address |
 | --- | --- |
 | Manta on the helipad at night | `/design-studio.html?view=aircraft&environment=helipad&time=night` |
 | Original OR-04 cabin in the studio | `/design-studio.html?model=or-04&view=cabin&design=original&environment=studio` |
 | Rescue VTOL from above | `/design-studio.html?model=rescue-vtol&view=top&environment=studio` |
+| 10 m Rescue VTOL with fans tilted 45° | `/design-studio.html?model=rescue-vtol&p.length=10&p.tilt=45&environment=studio` |
 | Offline Manta passenger view | `design-studio.html#model=manta&view=passenger&environment=studio` |
 
 ## Manta
@@ -115,12 +167,13 @@ For [agent motion](../../apps/client/src/design-studio/agents/model.ts), `time` 
 
 1. Build the model in local coordinates. Keep experimental assets in `apps/client/src/design-studio/`. For a model already in the game, reuse the game's factory or class as [Manta does](../../apps/client/src/design-studio/aircraft.ts).
 2. Write a [`StudioModel` adapter](../../apps/client/src/design-studio/model.ts) that places the root on the stage. In `frame(view, camera)`, set the camera position and lens. Return a world-space target for orbit controls, or orient the camera and return `null` for a fixed viewpoint.
-3. Declare the controls the viewer should show, for example `controls: { rotors: true, tilt: true }`. In `update`, translate the preview inputs to the model's units and apply any lighting changes. The Studio calls `update(0, inputs)` before framing so the camera fits the selected pose. Use `reference` for concept images and import assets through Vite so the offline build embeds them.
+3. Declare a [parameter schema](../../apps/client/src/design-studio/parameters.ts) using `range`, `toggle`, `select` or `color`. For example, `parameters: { speed: { type: 'range', label: 'Speed', min: 0, max: 2, step: 0.1, initial: 1 } }` generates a slider and makes its value available as `inputs.params.speed`. For a static model use `parameters: {}`. The Studio calls `update(0, inputs)` before framing so the camera fits the selected pose. Use `reference` for concept images and import assets through Vite so the offline build embeds them.
 4. Register the adapter factory in [`catalog.ts`](../../apps/client/src/design-studio/catalog.ts) with a stable ID, display label, title, code and ordered view names. The first view is the default. The viewer creates each model on first selection and reuses it when switching back.
-5. Open `/design-studio.html?model=your-id&environment=studio` and check the framing at desktop and phone widths. Switch models and verify the controls match each selection.
+5. For live exports, register a factory under the same ID in [studio-exports.ts](../../apps/client/studio-exports.ts). Follow the adapters in [portable/](../../apps/client/src/design-studio/portable/). Build at the local origin and implement `update(dt, values)` using the same parameter names and units. The build bundles each model separately and keeps Three.js external to the downloaded JavaScript.
+6. Open `/design-studio.html?model=your-id&environment=studio` and check the framing at desktop and phone widths. Switch models, check the generated controls, re-import the GLB and open the individual HTML file offline.
 
 ## Development
 
 The viewer controls and URL state live in `apps/client/src/design-studio/viewer.ts`. Environment setup lives in `stages.ts`. The Manta is the game's: its airframe, cabin and finishes are in `apps/client/src/world/manta/`, its dimensions in `DIMS.DRONE` (`packages/shared`), and `aircraft.ts` shows the game's `Drone` (`world/drone.ts`), so a change there changes the game. Only the Studio's cameras and reference images for it are in the adjacent `manta/` directory. The OR-04 is the Studio's alone: its geometry, finishes and dimensions are in `or04/` (the original cabin in `originalCabin.ts`), and nothing in the game imports them.
 
-Run `pnpm exec playwright test tests/e2e/design-studio.spec.ts` from the repository root for the viewer tests. After rebuilding, open the standalone file offline and check all vehicles, the reference images and night lighting.
+Run `pnpm exec playwright test tests/e2e/design-studio.spec.ts tests/e2e/studio-files.spec.ts` from the repository root for the viewer and export tests. After rebuilding, open the standalone file offline and check all vehicles, the reference images and night lighting.

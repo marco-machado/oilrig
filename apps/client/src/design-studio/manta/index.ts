@@ -1,10 +1,10 @@
 import { MathUtils, Vector3, type PerspectiveCamera } from 'three/webgpu';
-import { DIMS } from '@oilrig/shared';
+import { dimensions as D } from '@marco.machado/manta/definition';
 
-// How the Design Studio looks at the Manta (the aircraft itself is the game's, world/manta):
+// How the Design Studio looks at the Manta (the airframe is in @marco.machado/manta):
 // the reference pictures it was drawn from, and the camera of each view.
 
-const D = DIMS.DRONE;
+
 
 export const references = {
   aircraft: new URL('./wishbone.webp', import.meta.url).href,

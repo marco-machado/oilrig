@@ -1,12 +1,13 @@
 import {
-  ClippingGroup, Group, MathUtils, Mesh, MeshStandardNodeMaterial, Plane, SpotLight, Vector3,
+  ClippingGroup, Group, MathUtils, Mesh, MeshStandardNodeMaterial, Plane, PointLight, SpotLight, Vector3,
   type Material, type PerspectiveCamera,
 } from 'three/webgpu';
 import { builtinGIContext, color, float, mix, normalWorld, uniform } from 'three/tsl';
 import { createRescueVTOL } from '@marco.machado/rescue-vtol';
 import { DIMS, type DronePose } from '@oilrig/shared';
-import { Drone } from '../world/drone.ts';
-import { LAMPS } from '../world/manta/index.ts';
+import { createManta, LAMPS, definition as mantaSpec, telemetry } from '@marco.machado/manta';
+import { definition as rescueSpec } from '@marco.machado/rescue-vtol/definition';
+import { U } from '../state.ts';
 import { exteriorCamera, interiorCamera, references } from './manta/index.ts';
 import { OR04 } from './or04/dims.ts';
 import { Or04, droneArmGeometry } from './or04/index.ts';
@@ -57,7 +58,7 @@ function rescueCamera(group: Group, view: string, camera: PerspectiveCamera) {
   const p = new Vector3();
   group.updateMatrixWorld();
   group.traverse(node => {
-    if (!(node instanceof Mesh)) return;
+    if (!(node instanceof Mesh) || node.parent?.userData.modelKitHelper) return;
     const positions = node.geometry.attributes.position;
     for (let i = 0; i < positions.count; i++) {
       p.fromBufferAttribute(positions, i).applyMatrix4(node.matrixWorld).sub(target);
@@ -109,12 +110,7 @@ export function createRescueModel(): StudioModel {
   group.add(rescueVTOL.group);
   return {
     group,
-    parameters: {
-      length: { type: 'range', label: 'Fuselage length', min: 6, max: 18, step: 0.1, initial: 12, unit: ' m' },
-      color: { type: 'color', label: 'Hull paint', initial: '#4b5338' },
-      rotorRpm: rotors(900),
-      tilt: { type: 'range', label: 'Nacelle tilt', min: 0, max: 90, step: 1, initial: 0, unit: '°' },
-    },
+    parameters: rescueSpec.parameters,
     inspect: { rescueVTOL },
     reference: () => ({ src: new URL('./rescue-vtol.jpg', import.meta.url).href, title: 'Heavy Rescue VTOL reference' }),
     frame: (view, camera) => rescueCamera(group, view, camera),
@@ -127,12 +123,17 @@ export function createRescueModel(): StudioModel {
   };
 }
 
-/** The Manta: the aircraft the game flies, built by the game's own `Drone`. */
 export function createMantaModel(): StudioModel {
-  const drone = new Drone();
-  const manta = drone.manta;
-  const pose = parked();
-  drone.update(pose, 1, pad.y, true);
+  const manta = createManta();
+  const eyes: Vector3[] = [];
+  manta.group.position.copy(pad);
+  manta.group.rotation.y = yaw;
+  const tail = new PointLight(0xff0501, 0.08, 6, 2);
+  tail.name = 'Tail light spill';
+  tail.position.copy(LAMPS.tail);
+  const cabin = new PointLight(0xbfe6ff, 0.3, 4, 2);
+  cabin.position.set(0, 1.87, -0.54);
+  manta.group.add(tail, cabin);
   // The Studio's own light on what stands in front of it: a beam from each headlamp, which
   // the game leaves to one aimed lamp that comes on to land by.
   const headlights = LAMPS.head.map((lamp, i) => {
@@ -145,8 +146,12 @@ export function createMantaModel(): StudioModel {
   });
   return {
     group: manta.group,
-    parameters: { rotorRpm: rotors(Math.round(DIMS.DRONE.rotorHz * 60)) },
-    inspect: { manta, mantaPose: pose },
+    parameters: mantaSpec.parameters,
+    setLayout(parts) {
+      manta.setLayout(parts);
+      eyes.splice(0, eyes.length, ...parts.filter(p => p.kind === 'camera').map(p => new Vector3(...p.position)));
+    },
+    inspect: { manta },
     reference(view) {
       const angle = view === 'cutaway' ? 'seating' : view;
       return { src: references[angle as keyof typeof references], title: 'Manta · ' + angle + ' reference' };
@@ -158,13 +163,22 @@ export function createMantaModel(): StudioModel {
         return exterior(camera, exteriorCamera(view, camera));
       }
       const { eye, aim } = interiorCamera(view, camera);
+      if (view === 'pilot' || view === 'passenger') {
+        const mount = eyes[view === 'pilot' ? 0 : 1];
+        if (mount) {
+          aim.sub(eye).add(mount);
+          eye.copy(mount);
+        }
+      }
       camera.position.copy(world(eye));
       camera.lookAt(world(aim));
       return null;
     },
-    update(dt, { rotorRpm, exposure, night }) {
-      pose.rotor = rotorRpm / (DIMS.DRONE.rotorHz * 60);
-      drone.update(pose, dt, pad.y, true);
+    update(dt, { rotorRpm, exposure, night, params }) {
+      const readings = telemetry(params);
+      manta.update(dt, { ...readings, rotorRpm, exposure, night: U.nightLights.value, ambient: U.ambient.value.toArray() });
+      tail.intensity = (night ? 0.87 : 0.08) / Math.max(0.07, exposure);
+      cabin.intensity = readings.occupied ? 0.3 : 0;
       // Keep the beams' pools consistent as the sky adapts or the backdrop changes.
       for (const light of headlights) light.intensity = (night ? 34 : 13) / exposure;
     },

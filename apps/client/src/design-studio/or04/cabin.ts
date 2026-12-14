@@ -6,7 +6,8 @@ import {
 import { color, float, texture, uv } from 'three/tsl';
 import type { DronePose, Vec3 } from '@oilrig/shared';
 import { U } from '../../state.ts';
-import { type FlightMode, MONO, attitude } from '../../world/drone.ts';
+import { MONO, attitude } from '@marco.machado/manta';
+import type { FlightMode } from '../../world/drone.ts';
 import { Fittings, piping, surface } from '../../world/fittings.ts';
 import { OR04 } from './dims.ts';
 import { droneCabinEnvelope, halfWidthAt, pearlHighlights, roofAt, section, sillAt, smooth01 } from './shell.ts';

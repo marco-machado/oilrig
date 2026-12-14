@@ -7,6 +7,6 @@ declare module 'three/addons/lighting/LightProbeGridUtils.js' {
 }
 
 declare module 'virtual:studio-exports' {
-  const modules: Record<string, string>;
+  const modules: Record<string, string> & import('@marco.machado/design-studio').Runtime;
   export default modules;
 }

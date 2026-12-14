@@ -16,7 +16,6 @@ export interface StudioModel extends Model<StudioInputs> {
   readonly parameters: Parameters;
   /** Original self-contained file for lossless re-export of imported assets. */
   readonly glb?: ArrayBuffer;
-  dispose?(): void;
   /** Position the camera and return an orbit target, or null for a fixed eye. */
   frame(view: string, camera: PerspectiveCamera): Vector3 | null;
   reference?(view: string): { src: string; title: string };

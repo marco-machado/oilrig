@@ -9,4 +9,4 @@ export interface AgentMotion {
   travelTime: number;
 }
 
-export type AgentModel = Required<Model<AgentMotion>>;
+export type AgentModel = Required<Pick<Model<AgentMotion>, 'group' | 'update'>>;

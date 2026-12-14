@@ -4,9 +4,9 @@ import { build, type Plugin } from 'vite';
 
 const source = resolve(import.meta.dirname, 'src/design-studio');
 const factories: Record<string, string> = {
-  manta: "import { manta as make } from './portable/aircraft.ts';",
+  manta: "import { createModel as make } from '@marco.machado/manta';",
   'or-04': "import { or04 as make } from './portable/aircraft.ts';",
-  'rescue-vtol': "import { rescue as make } from './portable/rescue.ts'; export { createRescueVTOL } from './portable/rescue.ts';",
+  'rescue-vtol': "import { createModel as make } from '@marco.machado/rescue-vtol'; export { createRescueVTOL } from '@marco.machado/rescue-vtol';",
   imported: "import { loadGLB as make } from './portable/glb.ts';",
 };
 for (const agent of ['skipper', 'courier', 'medusa', 'fiddler', 'heron']) {
@@ -21,6 +21,7 @@ function entry(id: string) {
   if (id === 'player') return "export { mount } from './portable/player.ts';";
   const imported = id === 'imported';
   return `${factories[id]}
+    export const preset = __STUDIO_PRESET__;
     export const settings = __STUDIO_SETTINGS__;
     export const parameters = __STUDIO_PARAMETERS__;
     export ${imported ? 'async ' : ''}function createModel(options = {}) {
@@ -30,6 +31,7 @@ function entry(id: string) {
         Object.assign(values, patch);
         model.update(dt, values);
       }
+      model.setLayout?.(preset.parts);
       update(0);
       return { ...model, update };
     }`;

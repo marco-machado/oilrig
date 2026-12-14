@@ -1,3 +1,6 @@
+import { preset, type Definition, type Part } from '@marco.machado/model-api';
+import { layoutEditor } from '@marco.machado/design-studio';
+import { previewModule } from './portable/preview.ts';
 import type { Entry } from './catalog.ts';
 import type { StudioModel } from './model.ts';
 import { defaults, parameterForm, type Values } from './parameters.ts';
@@ -14,7 +17,7 @@ function download(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
 
-export function modelTools(onImport: (item: Entry) => void, changed: (key: string) => void) {
+export function modelTools(onImport: (item: Entry) => void, onPreset: (input: { model?: string }) => void, changed: (key: string) => void) {
   const stage = $('#stage');
   const status = $('#file-status');
   const file = $<HTMLInputElement>('#glb-file');
@@ -22,8 +25,10 @@ export function modelTools(onImport: (item: Entry) => void, changed: (key: strin
   const panels = ['parameters', 'export'];
   let busy = false;
   let timeout = 0;
+  let layout: ReturnType<typeof layoutEditor> | undefined;
   let refresh = () => {};
   function open(active?: string) {
+    if (active !== 'parameters') layout?.hide();
     for (const name of panels) {
       $('#' + name + '-open').setAttribute('aria-expanded', String(name === active));
       $('#' + name + '-panel').hidden = name !== active;
@@ -59,7 +64,12 @@ export function modelTools(onImport: (item: Entry) => void, changed: (key: strin
       for (const button of actions) button.disabled = false;
     }
   }
-  const load = (source: File) => run('Opening local GLB…', async () => {
+  const load = (source: File) => run('Opening local file…', async () => {
+    if (/\.json$/i.test(source.name)) {
+      if (source.size > 1024 * 1024) throw new Error('Expected a preset smaller than 1 MB.');
+      return onPreset(JSON.parse(await source.text()));
+    }
+    if (/\.m?js$/i.test(source.name)) return previewModule(source, download);
     if (!/\.glb$/i.test(source.name)) throw new Error('Choose a self-contained .glb file.');
     onImport(await importedEntry(source));
   });
@@ -83,13 +93,22 @@ export function modelTools(onImport: (item: Entry) => void, changed: (key: strin
   };
   return {
     refresh: () => refresh(),
-    select(item: Entry, model: StudioModel, values: Values) {
+    select(item: Entry, model: StudioModel, values: Values, spec: Definition, parts: Part[]) {
       open();
       $('#remove-glb').hidden = !model.glb;
       $('#parameters-open').hidden = !Object.keys(model.parameters).length;
-      refresh = parameterForm($('#fields'), model.parameters, values, changed);
+      $('[data-export="json"]').hidden = !!model.glb;
+      layout?.dispose();
+      layout = parts.length ? layoutEditor($('#layout-editor'), model.group, parts, () => changed('layout')) : undefined;
+      const controls = parameterForm($('#fields'), model.parameters, values, changed);
+      refresh = () => {
+        controls();
+        layout?.sync(item.id === 'rescue-vtol' ? Number(values.length) / 12 : 1);
+      };
       $('#parameters-reset').onclick = () => {
         Object.assign(values, defaults(model.parameters));
+        parts.splice(0, parts.length, ...preset(spec).parts);
+        layout?.fields();
         changed('reset');
       };
       $('[data-export="glb"] span').textContent = model.glb
@@ -103,9 +122,14 @@ export function modelTools(onImport: (item: Entry) => void, changed: (key: strin
         if (!kind) continue;
         button.onclick = () => run('Preparing ' + kind.toUpperCase() + '…', async () => {
           const base = model.glb ? item.title.replace(/[^\w.-]+/g, '-').slice(0, 90) || 'model' : item.id;
+          if (kind === 'json') {
+            const data = preset(spec, values, parts);
+            download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), base + '.preset.json');
+            return;
+          }
           const blob = kind === 'glb'
             ? new Blob([model.glb ?? await encodeGLB(model.group)], { type: 'model/gltf-binary' })
-            : await portableFile(item, model, { ...values }, kind === 'html');
+            : await portableFile(item, model, { ...values }, kind === 'html', preset(spec, values, parts));
           download(blob, base + '.' + kind);
         });
       }

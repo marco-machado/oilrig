@@ -7,6 +7,8 @@ import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { defaults, parseValue, type Values } from './parameters.ts';
 import { modelTools } from './tools.ts';
+import { fleet } from '@oilrig/shared/layout/aircraft.ts';
+import { preset, readPreset, type Definition, type Part } from '@marco.machado/model-api';
 import { catalog } from './catalog.ts';
 import type { StudioInputs, StudioModel } from './model.ts';
 import { brandMark } from '../ui/components/icons.ts';
@@ -61,6 +63,10 @@ async function boot() {
   let environment: Environment = params.get('environment') === 'studio' || !gpu ? 'studio' : 'helipad';
   let view = params.get('view') ?? entry.views[0];
   const settings = new Map<string, Values>();
+  const layouts = new Map<string, Part[]>();
+  function definition(item: typeof entry, instance: StudioModel): Definition {
+    return fleet.list().find(d => d.id === item.id) ?? { id: item.id, version: '0.1.0', parameters: instance.parameters };
+  }
   let values: Values = {};
   let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const motion = { time: 0, travelTime: 0, movement: 0 };
@@ -160,7 +166,11 @@ async function boot() {
     inputs.params = values;
     inputs.rotorRpm = Number(values.rotorRpm ?? 0);
     motion.movement = Number(values.movement ?? 0);
-    tools.select(entry, model, values);
+    const spec = definition(item, model);
+    const parts = layouts.get(item.id) ?? preset(spec).parts;
+    layouts.set(item.id, parts);
+    model.setLayout?.(parts);
+    tools.select(entry, model, values, spec, parts);
     Object.assign(inspect, model.inspect);
     model.group.visible = true;
     scenes[environment]!.scene.add(model.group);
@@ -262,10 +272,11 @@ async function boot() {
     $('#models').append(button);
   }
   function parametersChanged(key: string) {
+    if (key === 'layout' || key === 'reset') model.setLayout?.(layouts.get(entry.id)!);
     if (key === 'movement') paused = false;
     if (paused || key === 'reset') motion.movement = Number(values.movement ?? 0);
     applyControls();
-    if (!manual && ['tilt', 'length', 'reset'].includes(key)) setView(view, false);
+    if (!manual && ['tilt', 'length', 'layout', 'reset'].includes(key)) setView(view, false);
     // Dragging a slider can exceed browser limits on history.replaceState.
     if (document.activeElement?.matches('#fields input[type="range"], #fields input[type="color"]')) {
       clearTimeout(pendingURL);
@@ -277,6 +288,7 @@ async function boot() {
     instances.get('imported')?.dispose?.();
     instances.delete('imported');
     settings.delete('imported');
+    layouts.delete('imported');
     document.querySelector('[data-model="imported"]')?.remove();
   }
   const tools = modelTools(item => {
@@ -288,6 +300,15 @@ async function boot() {
     $('#models').prepend(button);
     selectModel(item);
     button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, input => {
+    const item = catalog.find(m => m.id === input?.model);
+    if (!item) throw new Error('This preset requires a model outside this catalog.');
+    const instance = instances.get(item.id) ?? item.create();
+    instances.set(item.id, instance);
+    const data = readPreset(definition(item, instance), input);
+    settings.set(item.id, data.parameters);
+    layouts.set(item.id, data.parts);
+    selectModel(item);
   }, parametersChanged);
   $('#remove-glb').onclick = () => {
     clearImport();

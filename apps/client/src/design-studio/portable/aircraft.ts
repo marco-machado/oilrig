@@ -1,6 +1,5 @@
 import { Group } from 'three/webgpu';
-import { DIMS, type DronePose } from '@oilrig/shared';
-import { Drone } from '../../world/drone.ts';
+import type { DronePose } from '@oilrig/shared';
 import { Or04, droneArmGeometry } from '../or04/index.ts';
 import { OR04 } from '../or04/dims.ts';
 import { createOriginalCabin } from '../originalCabin.ts';
@@ -8,7 +7,7 @@ import { U } from '../../state.ts';
 import type { Values } from '../parameters.ts';
 
 // Keep the host's transform on a parent. The aircraft owns its local pose and live display.
-function aircraft(drone: Drone | Or04, rotorHz: number) {
+function aircraft(drone: Or04, rotorHz: number) {
   const group = new Group();
   group.add(drone.group);
   const pose: DronePose = {
@@ -18,13 +17,9 @@ function aircraft(drone: Drone | Or04, rotorHz: number) {
   function update(dt: number, values: Values) {
     U.time.value += dt;
     pose.rotor = Number(values.rotorRpm) / (rotorHz * 60);
-    drone.update(pose, dt, 0, true);
+    drone.update(pose, dt);
   }
   return { group, update };
-}
-
-export function manta() {
-  return aircraft(new Drone(), DIMS.DRONE.rotorHz);
 }
 
 export function or04() {

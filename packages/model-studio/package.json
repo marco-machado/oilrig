@@ -1,0 +1,44 @@
+{
+  "name": "@marco.machado/design-studio",
+  "version": "0.1.0",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./player": "./src/player.ts",
+    "./glb": "./src/glb.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./player": {
+        "types": "./dist/player.d.ts",
+        "default": "./dist/player.js"
+      },
+      "./glb": {
+        "types": "./dist/glb.d.ts",
+        "default": "./dist/glb.js"
+      }
+    }
+  },
+  "scripts": {
+    "prepack": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0",
+    "three": "0.187.0",
+    "typescript": "7.0.2"
+  },
+  "peerDependencies": {
+    "three": "^0.187.0"
+  },
+  "dependencies": {
+    "@marco.machado/model-api": "workspace:*"
+  }
+}

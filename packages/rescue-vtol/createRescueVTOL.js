@@ -1,3 +1,4 @@
+import { definition, dimensions } from './definition.js';
 import * as THREE from 'three';
 
 // L is the sole physical size. The fixed drawing coordinates below run
@@ -445,10 +446,8 @@ function propulsion(parent, trim, m) {
   const rack = assembly(parent, 'Propulsion_Group');
   wings(rack, trim, m);
   const shared = { parent: rack, m, shroud: shroudGeometry(), blade: bladeGeometry() };
-  return [
-    ['FL', -4.08, 2.75, -0.8], ['FR', 4.08, 2.75, -0.8],
-    ['RL', -2.88, 3.05, 4.4], ['RR', 2.88, 3.05, 4.4],
-  ].map(([id, x, y, z]) => createDuctedFan({ ...shared, id, position: v(x, y, z) }));
+  return dimensions.fans.flatMap(({ x, y, z }, i) => sides.map(side =>
+    createDuctedFan({ ...shared, id: (i ? 'R' : 'F') + hand(side), position: v(side * x, y, z) })));
 }
 
 function sensors(parent, m) {
@@ -513,8 +512,8 @@ function landingGear(parent, m) {
       rod(unit, 'Hub_Cap_' + id, m.olive, at(0.31), at(0.389), radius * 0.181, radius * 0.124);
     }
   }
-  pair('Nose_Gear_Assembly', 0, -3.84, 0.025 * drawingLength);
-  for (const side of sides) pair('Main_Gear_' + hand(side), side * 1.56, 1.08, 0.028 * drawingLength);
+  pair('Nose_Gear_Assembly', 0, dimensions.skids.front, 0.025 * drawingLength);
+  for (const side of sides) pair('Main_Gear_' + hand(side), side * dimensions.skids.x, dimensions.skids.back, 0.028 * drawingLength);
 }
 
 /**
@@ -554,5 +553,21 @@ export function createRescueVTOL(options = {}) {
     return { dimensions: box.getSize(v()), minY, isGrounded: Math.abs(minY) < 0.005, nacelleCount, meshCount };
   }
 
-  return { group, update, validate };
+  return { group, update, validate, hull: m.olive };
+}
+
+export { definition };
+export const parameters = definition.parameters;
+export const settings = Object.fromEntries(Object.entries(parameters).map(([key, p]) => [key, p.initial]));
+export function createModel(options = {}) {
+  const values = { ...settings, ...options };
+  const aircraft = createRescueVTOL();
+  function update(dt, patch) {
+    Object.assign(values, patch);
+    aircraft.group.scale.setScalar(values.length / drawingLength);
+    aircraft.hull.color.set(values.color);
+    aircraft.update(dt, { rotorRpm: values.rotorRpm, nacelleTiltRad: values.tilt * PI / 180 });
+  }
+  update(0);
+  return { ...aircraft, update };
 }

@@ -15,6 +15,7 @@ export interface RescueVTOLControls {
 export interface RescueVTOL {
   /** +Y up, −Z forward, wheels resting on y = 0. */
   readonly group: Group;
+  readonly hull: import('three').MeshStandardMaterial;
   /** Apply the tilt and advance the rotors. Zero seconds changes tilt only. */
   update(deltaSeconds: number, controls?: Readonly<RescueVTOLControls>): void;
   /** Measure the current model in its parent's coordinate system. */
@@ -22,3 +23,12 @@ export interface RescueVTOL {
 }
 
 export function createRescueVTOL(options?: RescueVTOLOptions): RescueVTOL;
+
+import { definition } from './definition.js';
+export { definition };
+export const parameters: typeof definition.parameters;
+type Controls = { color?: string; length?: number; tilt?: number; rotorRpm?: number };
+export const settings: Required<Controls>;
+export function createModel(options?: Controls): Omit<RescueVTOL, 'update'> & {
+  update(dt: number, patch?: Controls): void;
+};

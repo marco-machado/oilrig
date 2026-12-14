@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRescueVTOL } from '@oilrig/rescue-vtol';
+import { createRescueVTOL } from '@marco.machado/rescue-vtol';
 
 describe('Heavy Rescue VTOL', () => {
   it('rejects invalid fuselage lengths', () => {

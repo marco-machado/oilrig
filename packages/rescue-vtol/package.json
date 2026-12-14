@@ -1,5 +1,5 @@
 {
-  "name": "@oilrig/rescue-vtol",
+  "name": "@marco.machado/rescue-vtol",
   "version": "0.1.0",
   "private": true,
   "description": "Procedural Three.js rescue VTOL with four tilting fans and counter-rotating rotors.",
@@ -11,11 +11,17 @@
     ".": {
       "types": "./createRescueVTOL.d.ts",
       "default": "./createRescueVTOL.js"
+    },
+    "./definition": {
+      "types": "./definition.d.ts",
+      "default": "./definition.js"
     }
   },
   "files": [
     "createRescueVTOL.js",
-    "createRescueVTOL.d.ts"
+    "createRescueVTOL.d.ts",
+    "definition.js",
+    "definition.d.ts"
   ],
   "peerDependencies": {
     "three": "^0.187.0"

@@ -32,12 +32,17 @@
     "bot": "node scripts/bot.ts",
     "smoke": "node scripts/smoke.ts",
     "sfx": "node scripts/sfx.ts",
-    "ui-page": "node scripts/ui-page.ts"
+    "ui-page": "node scripts/ui-page.ts",
+    "aircraft": "node scripts/aircraft.ts",
+    "pack:models": "pnpm --filter \"@marco.machado/*\" -r pack --pack-destination \"$PWD/output/models\""
   },
   "devDependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",
     "@modelcontextprotocol/client": "2.4.0",
-    "@oilrig/rescue-vtol": "workspace:*",
+    "@marco.machado/design-studio": "workspace:*",
+    "@marco.machado/manta": "workspace:*",
+    "@marco.machado/model-api": "workspace:*",
+    "@marco.machado/rescue-vtol": "workspace:*",
     "@oilrig/shared": "workspace:*",
     "@playwright/test": "1.65.1",
     "@types/node": "^26.6.6",

@@ -1,4 +1,4 @@
-import { createRescueVTOL } from '@oilrig/rescue-vtol';
+import { createRescueVTOL } from '@marco.machado/rescue-vtol';
 import { MeshStandardMaterial, type Mesh } from 'three';
 import type { Values } from '../parameters.ts';
 

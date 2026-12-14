@@ -4,6 +4,9 @@ FROM node:24-slim AS base
 WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY packages/model-api/package.json packages/model-api/
+COPY packages/model-studio/package.json packages/model-studio/
+COPY packages/manta/package.json packages/manta/
 COPY packages/rescue-vtol/package.json packages/rescue-vtol/
 COPY packages/shared/package.json packages/shared/
 COPY apps/server/package.json apps/server/
@@ -35,6 +38,9 @@ COPY --from=deps /app/apps/server/node_modules apps/server/node_modules
 COPY --from=deps /app/packages/shared/node_modules packages/shared/node_modules
 COPY package.json pnpm-workspace.yaml ./
 COPY packages/shared packages/shared
+COPY packages/model-api packages/model-api
+COPY packages/manta packages/manta
+COPY packages/rescue-vtol packages/rescue-vtol
 COPY apps/server/package.json apps/server/
 COPY apps/server/src apps/server/src
 COPY --from=build /app/apps/client/dist/client apps/client/dist/client

@@ -3,7 +3,7 @@ import {
   type Material, type PerspectiveCamera,
 } from 'three/webgpu';
 import { builtinGIContext, color, float, mix, normalWorld, uniform } from 'three/tsl';
-import { createRescueVTOL } from '@oilrig/rescue-vtol';
+import { createRescueVTOL } from '@marco.machado/rescue-vtol';
 import { DIMS, type DronePose } from '@oilrig/shared';
 import { Drone } from '../world/drone.ts';
 import { LAMPS } from '../world/manta/index.ts';

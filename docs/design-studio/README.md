@@ -2,7 +2,9 @@
 
 Design Studio is a standalone tool for building and reviewing Oilrig assets. It shares rendering code with Oilrig and ships separately from the playable game. Models are authored in TypeScript or JavaScript and previewed in the browser.
 
-Inspect the two-seat **Manta**, four-seat **OR-04** or **Heavy Rescue VTOL** concept without joining a game. The Manta is the aircraft the game flies and opens by default: the Studio shows the game's own model, with its live flight display, rotors and lamps. The OR-04 is the air taxi the game flew before it. It is kept here as an archive, with both of its cabins, and is no longer in the game.
+Manta opens by default. The playable game can use either Manta or the Heavy Rescue VTOL. The OR-04 remains an archive with both cabins.
+
+**Building another game?** Read the [architecture, API and deployment guide](architecture.md) and try the [standalone project](../../examples/modelkit/README.md). Run `pnpm pack:models` for the four installable `@marco.machado` packages.
 
 ## Open Design Studio
 
@@ -16,15 +18,25 @@ Choose **Parameters** and drag a slider, select an option or pick a paint color.
 
 | Model | Parameters |
 | --- | --- |
-| Manta | Rotor speed |
+| Manta | Rotor speed, cockpit power, altitude, height above ground, airspeed, vertical speed, heading, pitch and roll |
 | OR-04 | Rotor speed and cabin design |
 | Rescue VTOL | Fuselage length (6–18 m, scaling the entire aircraft), hull paint, rotor speed and nacelle tilt (0–90°) |
 | Agents | Movement from idle to full travel and animation speed |
 | Animated GLB | Play or pause, clip selection and speed |
 
+## Presets, physical layout and live models
+
+Open **Parameters → Physical layout** on Manta or Rescue. Select a marker to edit its position, or choose the hull to edit its full collision dimensions. Coordinates use reference metres. The [layout guide](architecture.md#physical-layout) explains how scale and seat order work.
+
+Choose **Export → Preset JSON** to share values and layout. Use **Import** or drop the file to reopen it. This selects the matching built-in model. URL sharing excludes physical edits.
+
+For an external single-file ES module, choose **Import** and select a `.js` or `.mjs` file. **Isolated preview** runs it in a sandboxed frame with its own controls. Choose **Save JavaScript** to keep the edited settings. Read the [module contract and trust boundaries](architecture.md#external-javascript-and-trust-boundaries) before loading code.
+
+To fly Rescue, run `pnpm dev`, open `/?offline&aircraft=rescue-vtol` on the game server and board at the helipad. [Deployment instructions](architecture.md#oilrig-integration-and-deployment) explain how to validate and select a preset for a shared world.
+
 ## Import a GLB
 
-Choose **Import GLB** or drop a self-contained binary glTF 2.0 file onto the viewport. The Studio reads it locally, centers it and scales it to fit the pad for inspection. Choose **Overview**, **Front**, **Profile** or **Top**. The preview uses the Studio's lighting. The original file keeps its units, origin, lights and embedded assets.
+Choose **Import** or drop a self-contained binary glTF 2.0 file onto the viewport. The Studio reads it locally, centers it and scales it to fit the pad for inspection. Choose **Overview**, **Front**, **Profile** or **Top**. The preview uses the Studio's lighting. The original file keeps its units, origin, lights and embedded assets.
 
 **Local GLB** holds one file at a time. Switch back to any built-in model without losing the import. Opening another valid file replaces it. **Remove** or reloading the page clears it. The address cannot share the local file. Use **Export** to send someone a copy.
 
@@ -36,6 +48,7 @@ Choose **Export** in the viewport. The same choices work in the offline Studio.
 
 | Format | What the recipient gets |
 | --- | --- |
+| **Preset JSON** | Built-in model ID, exact version, values and physical layout. No mesh or executable code. |
 | **GLB** | A static snapshot of the current visible meshes, transforms, instancing and standard materials. For a local import, the original file is returned byte for byte, including animation clips. |
 | **JavaScript** | An ES module with the selected model's factory, parameter definitions and current settings. A local import includes the GLB bytes and an asynchronous loader. |
 | **Standalone HTML** | One file with the live model, Three.js, orbit controls, reset button and the model's parameters. Open it directly in a browser, even offline. It uses its own camera and lighting. |
@@ -119,12 +132,12 @@ In **Aircraft**, orbit overhead to see how each silver Wishbone support branches
 
 Select **Rescue VTOL** for the 12 m search-and-rescue concept. Press **1–5** for **Aircraft**, **Front**, **Profile**, **Top** and **Rear**. Open **Reference** to compare these exterior views with the concept sheet. In **Top**, start the rotors to see the diagonal pairs turn in opposite directions. In **Profile**, select **Tilt 30°** to point all four fans forward or **Hover** to level them. The shared address preserves this setting.
 
-The Studio imports [`@oilrig/rescue-vtol`](../../packages/rescue-vtol/README.md) from the workspace. The package uses the host's Three.js and builds the complete aircraft locally. The Studio adapter supplies the helipad placement, fill lighting, cameras and reference image.
+The Studio imports [`@marco.machado/rescue-vtol`](../../packages/rescue-vtol/README.md) from the workspace. The package uses the host's Three.js and builds the complete aircraft locally. The Studio adapter supplies the helipad placement, fill lighting, cameras and reference image.
 
-To share the model, run `pnpm pack:rescue-vtol` from the repository root. Send `output/models/oilrig-rescue-vtol-0.1.0.tgz` to the other project. Install it there with `npm install three@0.187.0 ./oilrig-rescue-vtol-0.1.0.tgz`.
+To share the model, run `pnpm pack:rescue-vtol` from the repository root. Send `output/models/marco.machado-rescue-vtol-0.1.0.tgz` to the other project. Install it there with `npm install three@0.187.0 ./marco.machado-rescue-vtol-0.1.0.tgz`.
 
 ```js
-import { createRescueVTOL } from '@oilrig/rescue-vtol';
+import { createRescueVTOL } from '@marco.machado/rescue-vtol';
 
 const { group, update, validate } = createRescueVTOL({ length: 12 });
 scene.add(group);
@@ -149,7 +162,7 @@ Select **OR-04** and choose **Cabin**, then switch between **Original** and **Pe
 
 ## Model API
 
-The [`Model<Inputs>` interface](../../apps/client/src/model.ts) depends only on Three.js types. A factory takes construction options such as fuselage length and returns a fresh instance. Static models only need a `group` (any Three.js `Object3D`). A live model also provides `update(deltaSeconds, inputs)`. Each model defines its own inputs, such as RPM and tilt in radians for the Rescue VTOL.
+The [`Model<Inputs>` interface](../../packages/model-api/src/model.ts) depends only on Three.js types. A factory takes construction options such as fuselage length and returns a fresh instance. Static models only need a `group` (any Three.js `Object3D`). A live model also provides `update(deltaSeconds, inputs)`. Each model defines its own inputs, such as RPM and tilt in radians for the Rescue VTOL.
 
 The host supplies elapsed seconds and the current inputs. Treat the inputs as read-only and read them during the call, since the host can reuse the object. Pass zero seconds to apply a new state without advancing the simulation. For example, a host in `apps/client/src/` can pose Heron without opening the Studio.
 
@@ -167,13 +180,13 @@ For [agent motion](../../apps/client/src/design-studio/agents/model.ts), `time` 
 
 1. Build the model in local coordinates. Keep experimental assets in `apps/client/src/design-studio/`. For a model already in the game, reuse the game's factory or class as [Manta does](../../apps/client/src/design-studio/aircraft.ts).
 2. Write a [`StudioModel` adapter](../../apps/client/src/design-studio/model.ts) that places the root on the stage. In `frame(view, camera)`, set the camera position and lens. Return a world-space target for orbit controls, or orient the camera and return `null` for a fixed viewpoint.
-3. Declare a [parameter schema](../../apps/client/src/design-studio/parameters.ts) using `range`, `toggle`, `select` or `color`. For example, `parameters: { speed: { type: 'range', label: 'Speed', min: 0, max: 2, step: 0.1, initial: 1 } }` generates a slider and makes its value available as `inputs.params.speed`. For a static model use `parameters: {}`. The Studio calls `update(0, inputs)` before framing so the camera fits the selected pose. Use `reference` for concept images and import assets through Vite so the offline build embeds them.
+3. Declare a [parameter schema](../../packages/model-api/src/index.ts) using `range`, `toggle`, `select` or `color`. For example, `parameters: { speed: { type: 'range', label: 'Speed', min: 0, max: 2, step: 0.1, initial: 1 } }` generates a slider and makes its value available as `inputs.params.speed`. For a static model use `parameters: {}`. The Studio calls `update(0, inputs)` before framing so the camera fits the selected pose. Use `reference` for concept images and import assets through Vite so the offline build embeds them.
 4. Register the adapter factory in [`catalog.ts`](../../apps/client/src/design-studio/catalog.ts) with a stable ID, display label, title, code and ordered view names. The first view is the default. The viewer creates each model on first selection and reuses it when switching back.
 5. For live exports, register a factory under the same ID in [studio-exports.ts](../../apps/client/studio-exports.ts). Follow the adapters in [portable/](../../apps/client/src/design-studio/portable/). Build at the local origin and implement `update(dt, values)` using the same parameter names and units. The build bundles each model separately and keeps Three.js external to the downloaded JavaScript.
 6. Open `/design-studio.html?model=your-id&environment=studio` and check the framing at desktop and phone widths. Switch models, check the generated controls, re-import the GLB and open the individual HTML file offline.
 
 ## Development
 
-The viewer controls and URL state live in `apps/client/src/design-studio/viewer.ts`. Environment setup lives in `stages.ts`. The Manta is the game's: its airframe, cabin and finishes are in `apps/client/src/world/manta/`, its dimensions in `DIMS.DRONE` (`packages/shared`), and `aircraft.ts` shows the game's `Drone` (`world/drone.ts`), so a change there changes the game. Only the Studio's cameras and reference images for it are in the adjacent `manta/` directory. The OR-04 is the Studio's alone: its geometry, finishes and dimensions are in `or04/` (the original cabin in `originalCabin.ts`), and nothing in the game imports them.
+The viewer controls and URL state live in `apps/client/src/design-studio/viewer.ts`. Environment setup lives in `stages.ts`. The Manta's airframe, cabin, instruments and finishes live in `packages/manta/`. The game and Studio supply independent adapters. The archived OR-04 lives in `or04/` with its original cabin in `originalCabin.ts`.
 
-Run `pnpm exec playwright test tests/e2e/design-studio.spec.ts tests/e2e/studio-files.spec.ts` from the repository root for the viewer and export tests. After rebuilding, open the standalone file offline and check all vehicles, the reference images and night lighting.
+Run `pnpm exec playwright test tests/e2e/design-studio.spec.ts tests/e2e/studio-files.spec.ts tests/e2e/modelkit.spec.ts` from the repository root for the viewer and export tests. After rebuilding, open the standalone file offline and check all vehicles, the reference images and night lighting.

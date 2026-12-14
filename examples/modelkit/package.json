@@ -1,0 +1,14 @@
+{
+  "name": "modelkit-example",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "vite", "build": "vite build" },
+  "dependencies": {
+    "@marco.machado/model-api": "file:./marco.machado-model-api-0.1.0.tgz",
+    "@marco.machado/design-studio": "file:./marco.machado-design-studio-0.1.0.tgz",
+    "@marco.machado/manta": "file:./marco.machado-manta-0.1.0.tgz",
+    "@marco.machado/rescue-vtol": "file:./marco.machado-rescue-vtol-0.1.0.tgz",
+    "three": "0.187.0"
+  },
+  "devDependencies": { "vite": "8.3.8", "@types/three": "0.187.0", "typescript": "7.0.2" }
+}

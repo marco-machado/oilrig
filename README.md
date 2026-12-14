@@ -229,6 +229,11 @@ docker logs oilrig 2>&1 | grep -F '[refused]'
 packages/shared   Shared kernel for client and server: procedural platform layout,
                   Rapier colliders, CharacterMotor, astronomy, seeded weather,
                   Manta flight model & autopilot, elevator timeline, zod schemas.
+packages/model-api
+                  Host-independent model contract, registry and preset validation.
+packages/model-studio
+                  Embeddable Three.js inspector, controls, GLB tools and sandbox.
+packages/manta    Manta geometry, instruments, node materials and physical definition.
 packages/rescue-vtol
                   Portable Three.js rescue aircraft with rotor and nacelle controls.
 apps/server       Single Node 24 process (runs .ts directly):
@@ -245,7 +250,7 @@ apps/client       Three.js WebGPU renderer, TSL FFT ocean & GPU readback, physic
 
 The client predicts local movement with the shared `CharacterMotor`, while the server validates poses against the same Rapier colliders (speed/climb budgets, ground contact, geometry collision) and corrects impossible moves.
 
-Further reading: [Architecture](docs/codebase/ARCHITECTURE.md) • [Tech Stack](docs/codebase/STACK.md) • [Design Studio](docs/design-studio/README.md) • [WebGPU Performance](docs/webgpu-performance.md) • [Third-Party Notices](THIRD_PARTY_NOTICES.md)
+Further reading: [Architecture](docs/codebase/ARCHITECTURE.md) • [Tech Stack](docs/codebase/STACK.md) • [Design Studio](docs/design-studio/README.md) • [Portable model architecture and API](docs/design-studio/architecture.md) • [WebGPU Performance](docs/webgpu-performance.md) • [Third-Party Notices](THIRD_PARTY_NOTICES.md)
 
 ## Development
 
@@ -263,6 +268,8 @@ Further reading: [Architecture](docs/codebase/ARCHITECTURE.md) • [Tech Stack](
 | `pnpm perf` | Benchmark frame rate and profiler breakdown across six viewpoints (`PERF_QUALITY=ultra`) |
 | `pnpm studio` | Launch [Design Studio](docs/design-studio/README.md) to inspect and tune models, import GLBs, and export GLB, JavaScript or offline HTML |
 | `pnpm studio:build` | Build the complete offline Studio, including the model exporters |
+| `pnpm pack:models` | Pack the model API, Design Studio, Manta and Rescue under `@marco.machado` into `output/models/` for the [independent example](examples/modelkit/README.md) |
+| `pnpm aircraft <id-or-json>` | Validate a Manta or Rescue deployment preset. Add `--write` to select it for the next build. Try `/?offline&aircraft=rescue-vtol` in the game first. |
 | `pnpm pack:rescue-vtol` | Package the [Rescue VTOL](packages/rescue-vtol/README.md) in `output/models/` for use in another Three.js project |
 | `pnpm ui-page` | Rebuild and verify the component showcase (`oilrig-ui.html`) |
 | `pnpm sfx` | Regenerate or re-encode audio assets (`--encode`, `--recut`, or `ELEVENLABS_API_KEY=...`) |

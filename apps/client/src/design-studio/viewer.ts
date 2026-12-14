@@ -7,6 +7,7 @@ import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { defaults, parseValue, type Values } from './parameters.ts';
 import { modelTools } from './tools.ts';
+import { DIMS } from '@oilrig/shared';
 import { fleet } from '@oilrig/shared/layout/aircraft.ts';
 import { preset, readPreset, type Definition, type Part } from '@marco.machado/model-api';
 import { catalog } from './catalog.ts';
@@ -183,7 +184,8 @@ async function boot() {
     $('#rotors').hidden = !model.parameters.rotorRpm;
     $('#reference-open').hidden = !model.reference;
     $('h1').textContent = item.title;
-    $('.registration').textContent = item.code;
+    $('.registration').textContent = item.id === DIMS.DRONE.model ? 'IN GAME · TWO SEATS'
+      : item.id === 'manta' ? 'MANTA · TWO SEATS' : item.code;
     document.title = (item.shortTitle ?? item.label) + ' · Oilrig Design Studio';
     stage.setAttribute('aria-label', 'Interactive ' + item.label + ' model');
     canvas.setAttribute('aria-label', item.label + ' view. Drag to rotate, scroll to zoom. R resets the camera.');

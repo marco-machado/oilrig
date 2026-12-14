@@ -1,10 +1,10 @@
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Mesh, MeshBasicNodeMaterial,
-  MeshPhysicalNodeMaterial, PointLight, Sphere, SRGBColorSpace, Vector3,
+  BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshBasicNodeMaterial,
+  PointLight, Sphere, Vector3,
 } from 'three/webgpu';
 import {
   Fn, attribute, cameraPosition, color, cross, float, fract, mix, mx_noise_float, normalize, positionWorld, sin,
-  smoothstep, texture, uniform, vec3,
+  smoothstep, uniform, vec3,
 } from 'three/tsl';
 import {
   type AutopilotStage,
@@ -29,29 +29,18 @@ import type { Controls } from '../player/controls.ts';
 import type { AimedLight } from '../render/stableClusteredLighting.ts';
 import { U } from '../state.ts';
 import { FlightOverlay, type FlightReadout } from './flightOverlay.ts';
-import { LAMPS, createManta, displayAspect } from './manta/index.ts';
+import { LAMPS, createManta } from '@marco.machado/manta';
+import { createRescueVTOL } from '@marco.machado/rescue-vtol';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-// The platform's passenger drone, as the game shows and flies it. The aircraft is the Manta, a
-// two-seat electric multicopter built in world/manta (airframe, cabin, finishes) to the
-// dimensions in DIMS.DRONE. `Drone` here places it at a DronePose, turns its rotors, draws the
-// pilot's flight display, runs its lamps and owns the rotor wash: uniforms the ocean reads
-// (flattening under it) and a spray of particles over whatever deck it hovers above.
-//
-// The rest of the drone's client side is in this file too: the poses a pilot streams, this
-// player's seat (boarding, flying, climbing out), its sound and the flight overlay. What others
-// share stays with them: the schedule, flight model and autopilot (shared sim/drone.ts), the
-// dimensions (DIMS.DRONE), the view from behind (game/chaseCamera.ts), the sea and the rain
-// that make way for it.
-
+// The game owns world placement, clustered lights, spray, sound and the pilot's controls.
+// Both airframes consume local inputs without importing any of these systems.
 const D = DIMS.DRONE;
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 // ================================================================ instruments
-
-export const MONO = '"JetBrains Mono Variable", ui-monospace, Menlo, monospace';
 
 /** The annunciation shared by the cockpit glass and the flight HUD. */
 export function flightMode(pose: DronePose, grounded: boolean, spooling: boolean, autopilot: boolean) {
@@ -65,141 +54,6 @@ export function flightMode(pose: DronePose, grounded: boolean, spooling: boolean
 }
 
 export type FlightMode = ReturnType<typeof flightMode>;
-
-/** An attitude indicator: a round window on the horizon, with the aircraft's wings across it. */
-export function attitude(ctx: CanvasRenderingContext2D, cx: number, cy: number, radius: number, pitch: number, roll: number) {
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-  ctx.clip();
-  ctx.translate(cx, cy);
-  ctx.rotate(roll);
-  ctx.translate(0, pitch * radius * 1.8);
-  const sky = ctx.createLinearGradient(0, -radius, 0, 0);
-  sky.addColorStop(0, '#3581a0');
-  sky.addColorStop(1, '#81c8dd');
-  ctx.fillStyle = sky;
-  ctx.fillRect(-3 * radius, -4 * radius, 6 * radius, 4 * radius);
-  ctx.fillStyle = '#615347';
-  ctx.fillRect(-3 * radius, 0, 6 * radius, 4 * radius);
-  ctx.fillStyle = '#e4ece5';
-  ctx.fillRect(-2 * radius, -1, 4 * radius, 2);
-  for (const tick of [-2, -1, 1, 2]) {
-    const width = Math.abs(tick) === 2 ? 26 : 13;
-    ctx.fillRect(-width / 2, tick * 15, width, 1.7);
-  }
-  ctx.restore();
-  ctx.strokeStyle = '#d4b461';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(cx - 32, cy);
-  ctx.lineTo(cx - 10, cy);
-  ctx.lineTo(cx, cy + 6);
-  ctx.lineTo(cx + 10, cy);
-  ctx.lineTo(cx + 32, cy);
-  ctx.stroke();
-}
-
-/**
- * The pilot's flight display: a canvas drawn from the pose, shown through `material`. Laid out
- * for a glass three times as wide as it is high (the Manta's), on a 768 x 256 grid: the
- * attitude on the left, then two rows of three, the mode over the rotors' speed and five
- * readings. `bar` is where the rotors' speed is drawn, for whoever reads the canvas.
- */
-export function flightDisplay(faceAspect: number) {
-  const W = 768, H = 256;
-  const canvas = document.createElement('canvas');
-  canvas.height = H;
-  canvas.width = Math.round(H * faceAspect);
-  const ctx = canvas.getContext('2d')!;
-  const map = new CanvasTexture(canvas);
-  map.colorSpace = SRGBColorSpace;
-  map.anisotropy = 8;
-  const material = new MeshPhysicalNodeMaterial({
-    name: 'Flight display glass', color: 0x05080a, roughness: 0.42, metalness: 0.015, specularIntensity: 0.24,
-    clearcoat: 0.06, clearcoatRoughness: 0.40, side: DoubleSide,
-  });
-  material.emissiveNode = texture(map).rgb.mul(float(0.92).div(U.exposure.clamp(0.07, 3)));
-  let previous = '';
-  let nextSample = 0;
-  // A late font load only dirties the panel once. A parked aircraft never uploads it every frame.
-  void document.fonts.ready.then(() => { previous = ''; });
-
-  const labels = ['ALT', 'AGL', 'SPD', 'V/S', 'HDG'];
-  const units = ['m', 'm', 'km/h', 'm/s', '°'];
-  /** Where each reading goes: the mode has the first cell of the grid, the readings the other five. */
-  const cell = (i: number) => ({ x: 214 + ((i + 1) % 3) * 168, y: i < 2 ? 30 : 136 });
-  const bar = { x: cell(-1).x, y: cell(-1).y + 50, width: 84, height: 7 };
-
-  function update(pose: DronePose, ground: number | null, occupied: boolean, mode?: FlightMode) {
-    const rotor = Math.round(Math.max(0, pose.rotor) * 100);
-    const power = occupied || rotor > 2;
-    if (!power) {
-      if (previous !== 'off') {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        map.needsUpdate = true;
-        previous = 'off';
-      }
-      return;
-    }
-    // Sample moving instruments at 15 Hz. Boarding and font changes draw immediately.
-    const now = performance.now();
-    if (previous && previous !== 'off' && now < nextSample) return;
-    nextSample = now + 1000 / 15;
-    const altitude = pose.position[1];
-    const state = mode ?? (rotor < 3 ? 'PARKED' : ground !== null && altitude - ground < 0.2 ? 'RUN UP' : 'FLIGHT');
-    const agl = ground === null ? '—' : Math.max(0, altitude - ground).toFixed(1);
-    const heading = (Math.round(-pose.yaw * 180 / Math.PI) % 360 + 360) % 360;
-    const values = [String(Math.round(altitude)), agl, String(Math.round(Math.hypot(pose.velocity[0], pose.velocity[2]) * 3.6)),
-      (pose.velocity[1] >= 0 ? '+' : '') + pose.velocity[1].toFixed(1), String(heading).padStart(3, '0')];
-    const pitch = Math.round(pose.pitch * 100) / 100;
-    const roll = Math.round(pose.roll * 100) / 100;
-    const key = [state, rotor, pitch, roll, ...values].join('/');
-    if (key === previous) return;
-    previous = key;
-    ctx.setTransform(canvas.width / W, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, W, H);
-    attitude(ctx, 122, 128, 66, pitch, roll);
-    ctx.textBaseline = 'alphabetic';
-    // The mode, and the rotors' speed under it.
-    const first = cell(-1);
-    ctx.fillStyle = '#e0ebe8';
-    ctx.font = '500 27px ' + MONO;
-    ctx.letterSpacing = '3px';
-    ctx.fillText(state, first.x, first.y + 28);
-    ctx.letterSpacing = '0px';
-    ctx.fillStyle = '#435458';
-    ctx.fillRect(bar.x, bar.y, bar.width, bar.height);
-    ctx.fillStyle = '#84e5ed';
-    ctx.fillRect(bar.x, bar.y, 8 + (bar.width - 8) * Math.min(1, rotor / 100), bar.height);
-    ctx.fillStyle = '#b4c9cd';
-    ctx.font = '500 19px ' + MONO;
-    ctx.fillText('RPM', first.x + 94, first.y + 61);
-    ctx.fillStyle = '#33464c';
-    ctx.fillRect(first.x - 14, 125, 3 * 168 - 8, 2);
-    for (let i = 0; i < labels.length; i++) {
-      const { x, y } = cell(i);
-      if ((i + 1) % 3) ctx.fillRect(x - 14, y + 4, 2, 80);
-    }
-    for (let i = 0; i < labels.length; i++) {
-      const { x, y } = cell(i);
-      ctx.fillStyle = '#7de3ed';
-      ctx.font = '500 24px ' + MONO;
-      ctx.letterSpacing = '3px';
-      ctx.fillText(labels[i], x, y + 24);
-      ctx.letterSpacing = '0px';
-      ctx.fillStyle = '#f2f3e9';
-      ctx.font = '400 46px ' + MONO;
-      ctx.fillText(values[i], x - 2, y + 76);
-      const width = ctx.measureText(values[i]).width;
-      ctx.fillStyle = '#c5d2d2';
-      ctx.font = '400 20px ' + MONO;
-      ctx.fillText(units[i], x + 3 + width, i === 4 ? y + 52 : y + 75);
-    }
-    map.needsUpdate = true;
-  }
-  return { material, update, bar };
-}
 
 /** Spray kicked up from a deck: camera-facing quads flowing outward along the surface. */
 function deckSpray(count: number) {
@@ -326,11 +180,9 @@ const HEAD_AIM = new Vector3(0, -0.45, -0.89).normalize();
 
 export class Drone {
   readonly spray = deckSpray(700);
-  private readonly display = flightDisplay(displayAspect);
-  /** The aircraft itself: `canopy`, `cabin`, `rotor` and `displayFits` are what others ask it for. */
-  readonly manta = createManta(this.display.material);
-  /** What the scene holds: the aircraft with its lamps, placed at the pose. */
-  readonly group = this.manta.group;
+  readonly manta = D.model === 'manta' ? createManta() : undefined;
+  readonly rescue = D.model === 'rescue-vtol' ? createRescueVTOL({ length: Number(D.parameters.length) }) : undefined;
+  readonly group = this.manta?.group ?? new Group();
   // Three lamps, all clustered point lights that only ever change intensity (CLAUDE.md,
   // "Rendering rules"): the headlamps' beam, aimed; the tail lamp's red spill; the cabin's glow.
   private readonly headLight = new PointLight(0xddefff, 0, 40, 2);
@@ -343,6 +195,11 @@ export class Drone {
   pose: DronePose | null = null;
 
   constructor() {
+    this.manta?.setLayout(D.parts);
+    if (this.rescue) {
+      this.rescue.hull.color.set(String(D.parameters.color));
+      this.group.add(this.rescue.group);
+    }
     // One beam for the pair of headlamps, from between them and a little ahead of the nose, so
     // it lights what is in front and below and not the nose itself.
     const [left, right] = LAMPS.head;
@@ -350,6 +207,10 @@ export class Drone {
     Object.assign(this.headLight.userData, { aim: HEAD_AIM.clone(), cone: 0.5 } satisfies AimedLight);
     this.headLight.name = 'Headlamp beam';
     this.tailLight.position.copy(LAMPS.tail);
+    if (this.rescue) {
+      this.headLight.position.set(0, 1.4 * D.scale, D.body.nose - 0.12);
+      this.tailLight.position.set(0, 2 * D.scale, D.body.tail);
+    }
     this.tailLight.name = 'Tail light spill';
     this.cabinLight.position.set(0, D.body.roof - 0.35, D.seats[0][2] + 0.15);
     this.cabinLight.name = 'Cabin light';
@@ -383,8 +244,18 @@ export class Drone {
     U.droneCabin.value.copy(this.group.matrixWorld).invert();
 
     const rpm = Math.max(0, pose.rotor);
-    this.manta.rotor.update(dt, rpm);
-    if (this.manta.cabin.visible) this.display.update(pose, ground, occupied, mode);
+    const [vx, climb, vz] = pose.velocity;
+    const speed = Math.hypot(vx, vz);
+    this.manta?.update(dt, {
+      rotorRpm: rpm * D.rotorHz * 60, altitude: y, agl: ground === null ? null : y - ground,
+      speed, climb, heading: -pose.yaw * 180 / Math.PI, pitch: pose.pitch, roll: pose.roll,
+      occupied, mode, exposure: U.exposure.value, night: U.nightLights.value, ambient: U.ambient.value.toArray(),
+    });
+    if (this.rescue) {
+      const forward = -vx * Math.sin(pose.yaw) - vz * Math.cos(pose.yaw);
+      this.rescue.update(dt, { rotorRpm: rpm * D.rotorHz * 60,
+        nacelleTiltRad: clamp01(forward / D.maxSpeed) * Math.PI / 8 });
+    }
     // Dim: night exposure runs up to 6×, and anything brighter washes the cabin out.
     this.cabinLight.intensity = occupied ? 0.3 : 0;
 
@@ -397,8 +268,6 @@ export class Drone {
     const blink = running && (bc < 0.07 || (bc > 0.2 && bc < 0.27)) ? 1 : 0;
     const height = ground === null ? y : y - ground;
     const low = height < 60 && rpm > 0.5 && height > 0.4;
-    this.manta.lamps.head.value = 1 + 2.5 * flash + (low ? 0.8 * night : 0);
-    this.manta.lamps.tail.value = 1 + 5 * blink;
     this.headLight.intensity = flash * (2 + 25 * night) + (low ? 30 * night : 0);
     // The tail lamp's own glow follows the exposure (as its lens does), so its pool on the hull
     // and the deck looks the same by day and by night; the beacon flashes over it.

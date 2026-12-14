@@ -432,11 +432,11 @@ export function exitSpots(pose: { position: Vec3; yaw: number }, seat: number): 
   /** Room for a body beside something solid, with a step to spare. */
   const room = PLAYER.radius + 0.25;
   const beside = B.halfWidth + room;
-  const fore = E.fanFront - 0.15;
+  const fore = DRONE.boarding[2];
   const aft = E.fanBack;
   const body: Array<[number, number]> = [
-    [side * beside, fore],
-    [-side * beside, fore],
+    [side * Math.abs(DRONE.boarding[0]), fore],
+    [-side * Math.abs(DRONE.boarding[0]), fore],
     [0, B.nose - room - 0.25],
     [side * beside, aft],
     [-side * beside, aft],
@@ -760,7 +760,8 @@ export interface DroneInput {
 }
 
 /** Skids to roof, out to the fans' rims, nose to tail: the box a route must have clear (droneClearPath). */
-const BODY_HALF = { x: DRONE_EXTENT.halfSpan + 0.2, y: DRONE.body.roof / 2, z: Math.max(-DRONE.body.nose, DRONE.body.tail) + 0.2 };
+const BODY_HALF = { x: DRONE_EXTENT.halfSpan + 0.2, y: Math.max(DRONE.body.roof, DRONE_EXTENT.fanTop) / 2,
+  z: Math.max(-DRONE.body.nose, DRONE.body.tail, -DRONE_EXTENT.fanFront, DRONE_EXTENT.fanBack) + 0.2 };
 /**
  * What the flown drone collides with, in the body frame (heights above the skids): the hull
  * from the skids to the roof, and the fans' plane from under their hubs to the top of their
@@ -787,18 +788,15 @@ const SKID_REACH = 0.25;
  */
 export function skidsSupported(sw: StaticWorld, p: Vec3, yaw: number): boolean {
   const { R, world, info } = sw;
-  const { x, front, back } = DRONE.skids;
   const c = Math.cos(yaw);
   const s = Math.sin(yaw);
-  for (const side of [-x, x]) {
-    for (const z of [front, back]) {
-      const ray = new R.Ray({ x: p[0] + side * c + z * s, y: p[1] + 0.3, z: p[2] - side * s + z * c }, { x: 0, y: -1, z: 0 });
-      const hit = world.castRay(ray, 0.3 + SKID_REACH, true, undefined, undefined, undefined, undefined, (col) => {
-        const i = info.get(col.handle);
-        return !!i && i.kind !== 'drone';
-      });
-      if (!hit) return false;
-    }
+  for (const [side, , z] of DRONE.landing) {
+    const ray = new R.Ray({ x: p[0] + side * c + z * s, y: p[1] + 0.3, z: p[2] - side * s + z * c }, { x: 0, y: -1, z: 0 });
+    const hit = world.castRay(ray, 0.3 + SKID_REACH, true, undefined, undefined, undefined, undefined, (col) => {
+      const i = info.get(col.handle);
+      return !!i && i.kind !== 'drone';
+    });
+    if (!hit) return false;
   }
   return true;
 }

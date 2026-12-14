@@ -357,7 +357,7 @@ export class World extends Emitter<WorldEvents> {
         return null;
       }
       // Pages already open show this sentence as it is, with nothing around it.
-      if (m.version !== PROTOCOL_VERSION) {
+      if (m.version !== PROTOCOL_VERSION || (m.aircraft !== undefined && m.aircraft !== DIMS.DRONE.signature)) {
         conn.send({ type: 'error', code: 'outdated', message: 'This page is out of date. Reload it to come aboard.' });
         return null;
       }
@@ -731,7 +731,7 @@ export class World extends Emitter<WorldEvents> {
     if (!this.droneGrounded) return { ok: false, code: 'airborne', message: 'The drone is in the air.' };
     const d = this.dronePose(now);
     const [x, y, z] = p.pose.p;
-    if (Math.hypot(x - d.position[0], z - d.position[2]) > 6 || Math.abs(y - d.position[1]) > 2.5) return { ok: false, code: 'too-far', message: 'Too far from the drone.' };
+    if (Math.hypot(x - d.position[0], z - d.position[2]) > DIMS.DRONE.boardReach || Math.abs(y - d.position[1]) > 2.5) return { ok: false, code: 'too-far', message: 'Too far from the drone.' };
     const seat = this.crew.board(p.info.id, o);
     if (seat === null) return { ok: false, code: 'full', message: 'The drone is full.' };
     if (seat === 0 && s.phase === 'landed') {
@@ -750,7 +750,7 @@ export class World extends Emitter<WorldEvents> {
     if (this.crew.seatOf(p.info.id) === null) return { ok: false, code: 'not-aboard', message: 'Not aboard the drone.' };
     if (!this.droneGrounded) return { ok: false, code: 'airborne', message: 'Land first.' };
     const d = this.dronePose(now);
-    const near = at !== null && Math.hypot(at[0] - d.position[0], at[2] - d.position[2]) < 8 && Math.abs(at[1] - d.position[1]) < 3;
+    const near = at !== null && Math.hypot(at[0] - d.position[0], at[2] - d.position[2]) < DIMS.DRONE.boardReach + 2 && Math.abs(at[1] - d.position[1]) < 3;
     const spot = near && this.validator.standable(at) ? at : null;
     this.leaveDrone(p, now);
     const out = spot ?? this.layout.spawn.position;

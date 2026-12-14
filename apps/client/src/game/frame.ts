@@ -1,5 +1,5 @@
 import { Euler, Quaternion, type Scene, Timer, Vector3 } from 'three/webgpu';
-import { DIMS, PLAYER, type Vec3, type WeatherState, carPanel, celestialAt, elevatorPanels, elevatorPose, gateOpen, inCar, seatPosition, seatedFeet } from '@oilrig/shared';
+import { bodyToWorld, DIMS, PLAYER, type Vec3, type WeatherState, carPanel, celestialAt, elevatorPanels, elevatorPose, gateOpen, inCar, seatPosition, seatedFeet } from '@oilrig/shared';
 import { hideLoading } from '../loading.ts';
 import type { Interactable } from '../player/player.ts';
 import { lampLightAt } from '../render/localLight.ts';
@@ -143,7 +143,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
         // is a share of the real lean (cabinPose), the same one the drone is drawn with below.
         const swayed = swayPose(pose, simTime, weather.windSpeed);
         const shown = chase.on ? swayed : cabinPose(swayed);
-        const eye = seatPosition(shown, seat.mine, DIMS.DRONE.seatedEye);
+        const eye = bodyToWorld(shown.position, DIMS.DRONE.cameras[seat.mine], shown);
         const speed = Math.hypot(shown.velocity[0], shown.velocity[2]);
         player.teleport(seatedFeet(shown, seat.mine));
         if (chase.on) {
@@ -172,7 +172,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
       const targets = [...liftTargets];
       if (inCar(liftNow.y, player.position)) targets.push({ id: 'lift-car', point: carPanel(liftNow.y), reach: 2.4, facing: 0.35 });
       const dp = seat.last;
-      if (dp && dp.visible && dp.grounded && g.crew.some((c) => c === null)) targets.push({ id: 'drone', point: [dp.position[0], dp.position[1] + 1.6, dp.position[2]], reach: 8, facing: 0.45 });
+      if (dp && dp.visible && dp.grounded && g.crew.some((c) => c === null)) targets.push({ id: 'drone', point: [dp.position[0], dp.position[1] + 1.6, dp.position[2]], reach: DIMS.DRONE.boardReach + 2, facing: 0.45 });
       player.targets = targets;
       if (controls.takeView()) chase.toggle();
       player.update(dt);
@@ -223,7 +223,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
     g.touch?.setSeat(seatIndex === null ? 'foot' : seatIndex === 0 ? 'pilot' : 'passenger');
     const summary = aboard && !chase.on && Math.abs(seat.viewPitch()) < 0.45
       && Math.cos(seat.viewYaw(dpose) - dpose.yaw) > 0.8
-      && !drone.manta.displayFits(camera);
+      && !drone.manta?.displayFits(camera);
     seat.overlay.set(aboard && (chase.on || summary) ? flightReadout(g, dpose, under, mode) : null, summary);
     prof.end('drone');
 

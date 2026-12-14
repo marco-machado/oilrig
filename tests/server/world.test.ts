@@ -205,6 +205,8 @@ describe('world socket', () => {
     const c = await Player.connect(m.cookie);
     c.send({ type: 'hello', version: PROTOCOL_VERSION - 1, name: 'Old client' });
     expect(await c.next('error')).toEqual({ type: 'error', code: 'outdated', message: 'This page is out of date. Reload it to come aboard.' });
+    c.send({ type: 'hello', version: PROTOCOL_VERSION, aircraft: 'mismatch' });
+    expect((await c.next('error')).code).toBe('outdated');
     // Not aboard: anything else is answered as from a socket that has not said hello.
     c.send({ type: 'ping', t: 1 });
     await c.next('error', (e) => e.code === 'not-joined');

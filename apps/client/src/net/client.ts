@@ -1,5 +1,6 @@
 import {
   CLOSE,
+  DIMS,
   type ClientMessage,
   NET,
   PROTOCOL_VERSION,
@@ -67,7 +68,7 @@ export class NetClient {
     this.welcomed = false;
     this.ended = null;
     ws.addEventListener('open', () => {
-      this.send({ type: 'hello', version: PROTOCOL_VERSION, sparsePoses: true });
+      this.send({ type: 'hello', version: PROTOCOL_VERSION, aircraft: DIMS.DRONE.signature, sparsePoses: true });
     });
     ws.addEventListener('message', (ev) => {
       let data: unknown;

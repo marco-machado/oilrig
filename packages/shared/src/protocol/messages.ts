@@ -15,6 +15,8 @@ export const PROTOCOL_VERSION = 6;
 export const HelloMsg = z.object({
   type: z.literal('hello'),
   version: z.number().int(),
+  /** Browser builds advertise the model and physical preset they were built with. */
+  aircraft: z.string().max(8).optional(),
   /** This client can hold unchanged players between sparse snapshots. */
   sparsePoses: z.literal(true).optional(),
 });

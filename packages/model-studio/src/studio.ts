@@ -73,10 +73,15 @@ export async function mountStudio(container: HTMLElement, entries: readonly Stud
       cleanup();
       current = next;
       model = instance;
-      model.setLayout?.(current.parts);
       chooser.value = current.model;
       const sync = () => editor?.sync(definition.layoutScale?.(current.parameters) ?? 1);
-      view = await mount(model, definition.parameters, current.parameters, { viewport, reset, fields, onChange: sync });
+      try {
+        model.setLayout?.(current.parts);
+        view = await mount(model, definition.parameters, current.parameters, { viewport, reset, fields, onChange: sync });
+      } catch (error) {
+        if (model.dispose) model.dispose(); else release(model.group);
+        throw error;
+      }
       if (disposed) { cleanup(); return; }
       if (current.parts.length) {
         editor = layoutEditor(dom.querySelector('#layout')!, model.group, current.parts, () => {
@@ -109,6 +114,7 @@ export async function mountStudio(container: HTMLElement, entries: readonly Stud
   file.onchange = async () => {
     try {
       const source = file.files?.[0];
+      if (source && source.size > 1024 * 1024) throw new Error('Choose a preset smaller than 1 MB.');
       if (source) await load(JSON.parse(await source.text()));
     } catch (error) { report(error); }
     file.value = '';

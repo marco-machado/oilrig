@@ -7,7 +7,7 @@ import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 
 // GLTFExporter flips the normal map's green channel using drawImage. The OR-04
 // upholstery is generated as raw RGBA bytes, which need a canvas for that step.
-function normalMap(map: Texture | null) {
+function normalMap(map: Texture | null, owned: Set<Texture>) {
   if (!(map instanceof DataTexture)) return map;
   const { width, height, data } = map.image;
   if (!data) return null;
@@ -16,6 +16,7 @@ function normalMap(map: Texture | null) {
   canvas.height = height;
   canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(data), width, height), 0, 0);
   const normal = new CanvasTexture(canvas);
+  owned.add(normal);
   normal.flipY = map.flipY;
   normal.wrapS = map.wrapS;
   normal.wrapT = map.wrapT;
@@ -24,7 +25,7 @@ function normalMap(map: Texture | null) {
 }
 
 // Preserve the standard finish and freeze any canvas-driven instrument at export time.
-function finish(source: MeshStandardMaterial | MeshStandardNodeMaterial | MeshBasicMaterial) {
+function finish(source: MeshStandardMaterial | MeshStandardNodeMaterial | MeshBasicMaterial, owned: Set<Texture>) {
   const common = {
     name: source.name, color: source.color, map: source.map, vertexColors: source.vertexColors,
     transparent: source.transparent, opacity: source.opacity, alphaTest: source.alphaTest, side: source.side,
@@ -38,7 +39,7 @@ function finish(source: MeshStandardMaterial | MeshStandardNodeMaterial | MeshBa
   }
   const result = new MeshStandardMaterial({
     ...common, metalness: source.metalness, roughness: source.roughness,
-    normalMap: normalMap(source.normalMap), normalScale: source.normalScale,
+    normalMap: normalMap(source.normalMap, owned), normalScale: source.normalScale,
     emissive: source.emissive, emissiveIntensity: source.emissive.getHex() ? source.emissiveIntensity : 1, emissiveMap: source.emissiveMap,
     roughnessMap: source.roughnessMap, metalnessMap: source.metalnessMap,
   });
@@ -54,6 +55,7 @@ function finish(source: MeshStandardMaterial | MeshStandardNodeMaterial | MeshBa
       copy.getContext('2d')!.drawImage(image, 0, 0);
       result.emissive.set(0xffffff);
       result.emissiveMap = new CanvasTexture(copy);
+      owned.add(result.emissiveMap);
       result.emissiveMap.colorSpace = node.value.colorSpace;
     });
   }
@@ -91,11 +93,11 @@ function copyGeometry(node: Mesh) {
 }
 
 /** Copy a single instant before asynchronous encoding. Omit stage transforms, lights and live userData. */
-export function snapshot(root: Object3D) {
+export function snapshot(root: Object3D, owned = new Set<Texture>()) {
   const materials = new Map<Material, Material>();
   const geometries = new Map<BufferGeometry, BufferGeometry>();
   function material(source: MeshStandardMaterial) {
-    if (!materials.has(source)) materials.set(source, finish(source));
+    if (!materials.has(source)) materials.set(source, finish(source, owned));
     return materials.get(source)!;
   }
   function copy(node: Object3D) {
@@ -131,7 +133,21 @@ export function snapshot(root: Object3D) {
 }
 
 export async function encodeGLB(group: Object3D) {
-  const result = await new GLTFExporter().parseAsync(snapshot(group), { binary: true });
-  if (!(result instanceof ArrayBuffer)) throw new Error('Unable to encode this model as GLB.');
-  return result;
+  const owned = new Set<Texture>();
+  const copy = snapshot(group, owned);
+  try {
+    const result = await new GLTFExporter().parseAsync(copy, { binary: true });
+    if (!(result instanceof ArrayBuffer)) throw new Error('Unable to encode this model as GLB.');
+    return result;
+  } finally {
+    // Most texture maps still belong to the live model.
+    const resources = new Set<Material | BufferGeometry | Texture>(owned);
+    copy.traverse(node => {
+      if (!(node instanceof Mesh)) return;
+      if (node instanceof InstancedMesh) node.dispose();
+      resources.add(node.geometry);
+      for (const material of [node.material].flat()) resources.add(material);
+    });
+    for (const resource of resources) resource.dispose();
+  }
 }

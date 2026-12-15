@@ -21,6 +21,19 @@ export function importMap(runtime: Runtime, source: string) {
   return JSON.stringify({ imports });
 }
 
+/** Decode only flat controls. Keep the guard independent of browser APIs for testing. */
+export function previewSettings(message: unknown): Values | undefined {
+  if (typeof message !== 'string' || message.length > 32768) return;
+  let data;
+  try { data = JSON.parse(message); } catch { return; }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+  for (const [key, value] of Object.entries(data)) {
+    if (!/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key) || key === 'constructor' ||
+        !(typeof value === 'boolean' || typeof value === 'string' || Number.isFinite(value))) return;
+  }
+  return data;
+}
+
 /** The parent accepts bounded primitive settings only. It never runs the module or
  * interprets HTML, filesystem requests, download commands or URLs from the child. */
 export function sandboxPreview(host: HTMLElement, source: string, runtime: Runtime, ready: (values: Values) => void) {
@@ -30,16 +43,9 @@ export function sandboxPreview(host: HTMLElement, source: string, runtime: Runti
   frame.setAttribute('sandbox', 'allow-scripts');
   const nonce = crypto.getRandomValues(new Uint32Array(4)).join('');
   function receive(event: MessageEvent) {
-    if (event.source !== frame.contentWindow || event.origin !== 'null' ||
-        typeof event.data !== 'string' || event.data.length > 32768) return;
-    let data;
-    try { data = JSON.parse(event.data); } catch { return; }
-    if (!data || typeof data !== 'object' || Array.isArray(data)) return;
-    for (const [key, value] of Object.entries(data)) {
-      if (!/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key) || key === 'constructor' ||
-          !(typeof value === 'boolean' || typeof value === 'string' || Number.isFinite(value))) return;
-    }
-    ready(data);
+    if (!frame.contentWindow || event.source !== frame.contentWindow || event.origin !== 'null') return;
+    const settings = previewSettings(event.data);
+    if (settings) ready(settings);
   }
   window.addEventListener('message', receive);
   frame.srcdoc = `<!doctype html><meta charset="utf-8">

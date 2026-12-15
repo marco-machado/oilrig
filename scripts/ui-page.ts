@@ -12,6 +12,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from '@playwright/test';
 import { build } from 'vite';
+import { catalog } from '../apps/design-studio/src/catalog.ts';
 
 const repo = resolve(import.meta.dirname, '..');
 const client = join(repo, 'apps/client');
@@ -21,6 +22,21 @@ const target = resolve(args.find((a) => !a.startsWith('--')) ?? join(repo, 'oilr
 
 const result = await build({
   configFile: false,
+  // Only the gallery build collects UI samples from both applications.
+  plugins: [{
+    name: 'oilrig:studio-gallery',
+    resolveId(id) { if (id === 'virtual:studio-gallery') return '\0' + id; },
+    load(id) {
+      if (id !== '\0virtual:studio-gallery') return;
+      const models = catalog.map(({ id, label, title, code, views }) => ({ id, label, title, code, views }));
+      const asset = (file: string) => JSON.stringify(join(repo, 'apps/design-studio', file));
+      return [
+        'export { default as studioHtml } from ' + asset('index.html?raw') + ';',
+        'export { default as studioCss } from ' + asset('src/viewer.css?inline') + ';',
+        'export const studioCatalog = ' + JSON.stringify(models) + ';',
+      ].join('\n');
+    },
+  }],
   root: client,
   base: './',
   publicDir: false,

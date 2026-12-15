@@ -1,9 +1,10 @@
+import { studioURL } from './studio.ts';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
 async function start(page: Page, model = 'rescue-vtol') {
-  await page.goto('/design-studio.html?environment=studio&inspect&model=' + model);
+  await page.goto(studioURL + '/?inspect&model=' + model);
   await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
 }
 
@@ -102,4 +103,23 @@ test('the OR-04 GLB contains embedded fabric normals and a frozen instrument dis
   expect(gltf.materials.some((m: any) => m.normalTexture)).toBe(true);
   expect(gltf.materials.find((m: any) => m.name === 'Curved instrument glass').emissiveTexture).toBeDefined();
   expect(gltf.images.every((image: any) => image.bufferView !== undefined && !image.uri)).toBe(true);
+});
+
+test('every built-in model exports a working module with its own controls', async ({ page }, info) => {
+  await start(page, 'manta');
+  const catalog = page.locator('#models [data-model]');
+  await expect(catalog).toHaveCount(8);
+  for (const button of await catalog.all()) {
+    await button.click();
+    const id = await button.getAttribute('data-model');
+    const module = await save(page, info, 'js');
+    const source = await readFile(module, 'utf8');
+    expect(source, id!).not.toMatch(/__STUDIO_|from ['"]@oilrig/);
+    await page.locator('#glb-file').setInputFiles(module);
+    const frame = page.frameLocator('.live-preview iframe');
+    await expect(frame.locator('body'), id!).toHaveAttribute('data-ready', 'true', { timeout: 15000 });
+    await expect(frame.locator('#fields input').first(), id!).toBeVisible();
+    await page.locator('.live-preview').getByText('Close').click();
+    await expect(page.locator('.live-preview')).toHaveCount(0);
+  }
 });

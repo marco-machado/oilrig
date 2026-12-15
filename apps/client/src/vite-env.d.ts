@@ -6,7 +6,7 @@ declare module 'three/addons/lighting/LightProbeGridUtils.js' {
   export function restoreSunLights(scene: Scene, replacements: object[]): void;
 }
 
-declare module 'virtual:studio-exports' {
-  const modules: Record<string, string> & import('@oilrig/model-studio').Runtime;
-  export default modules;
+declare module 'virtual:studio-gallery' {
+  export const studioHtml: string, studioCss: string;
+  export const studioCatalog: { id: string; label: string; title: string; code: string; views: string[] }[];
 }

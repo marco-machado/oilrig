@@ -25,5 +25,12 @@ export default defineConfig({
       args: ['--enable-unsafe-webgpu', '--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal'],
     },
   },
-  webServer: process.env.PW_BASE_URL ? undefined : [devServer(5174, 8774, true), devServer(5175, 8775, false)],
+  webServer: [
+    ...process.env.PW_BASE_URL ? [] : [devServer(5174, 8774, true), devServer(5175, 8775, false)],
+    ...process.env.PW_STUDIO_URL ? [] : [{
+      command: 'pnpm --filter @oilrig/design-studio exec vite --strictPort',
+      url: 'http://127.0.0.1:5186',
+      reuseExistingServer: true,
+    }],
+  ],
 });

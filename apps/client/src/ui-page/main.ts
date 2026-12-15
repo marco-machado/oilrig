@@ -13,12 +13,9 @@ import './page.css';
 import gameHtml from '../../index.html?raw';
 import mapHtml from '../../map.html?raw';
 import viewerHtml from '../../viewer.html?raw';
-import studioHtml from '../../design-studio.html?raw';
 import mapCss from '../map/map.css?inline';
 import viewerCss from '../viewer/viewer.css?inline';
-import studioCss from '../design-studio/viewer.css?inline';
-import studioCatalog from '../design-studio/catalog.ts?raw';
-import studioScript from '../design-studio/viewer.ts?raw';
+import { studioHtml, studioCss, studioCatalog as models } from 'virtual:studio-gallery';
 import bridgePicture from '../../../../docs/screenshots/bridge.webp';
 import firepitPicture from '../../../../docs/screenshots/firepit-lounge.webp';
 import dronePicture from '../../../../docs/screenshots/drone-landing.webp';
@@ -794,23 +791,12 @@ page.append(
     spin.addEventListener('click', () => spin.setAttribute('aria-pressed', String(spin.getAttribute('aria-pressed') !== 'true')));
   });
 
-  // Design Studio's script needs three.js; its model list and two icons are read from its sources.
-  const models = [...studioCatalog.matchAll(/\{ id: '([^']+)', label: '([^']+)', title: '([^']+)', code: '([^']+)'[\s\S]*?views: \[([^\]]+)\]/g)]
-    .map(([, id, label, title, code, views]) => ({ id, label, title, code, views: [...views.matchAll(/'(\w+)'/g)].map((m) => m[1]) }));
-  const studioIcon = (id: string) => {
-    const m = new RegExp(`\\$\\('#${id}'\\)\\.innerHTML = '([^']+)'`).exec(studioScript);
-    if (!m) throw new Error(`design-studio/viewer.ts: no #${id} icon`);
-    return m[1];
-  };
-  if (!models.length) throw new Error('design-studio/catalog.ts: no models');
+  // The gallery build supplies plain catalog data from the Studio.
   const studio = (title: string, caption: string, night: boolean) =>
     board(e, title, caption, { css: studioCss, htmlClass: night ? 'night' : '' }, (html, body) => {
       body.innerHTML = bodyOf(studioHtml);
       const $ = pick(html);
       const [model] = models;
-      $('#mark').append(brandMark(30));
-      $('#rotors').innerHTML = studioIcon('rotors');
-      $('#reset').innerHTML = studioIcon('reset');
       for (const m of models) $('#models').append(el('button', { type: 'button', 'data-model': m.id, 'aria-pressed': String(m === model) }, m.label));
       $('h1').textContent = model.title;
       $('.registration').textContent = model.code;
@@ -829,8 +815,8 @@ page.append(
         $<HTMLDialogElement>('#reference').showModal();
       });
     });
-  studio('Design Studio · day', 'pnpm studio: the aircraft on their own, with the lighting, cabin design and camera views.', false);
-  studio('Design Studio · night', 'The same page under the night lighting.', true);
+  studio('Design Studio · bright', 'pnpm studio: the aircraft on their own, with the lighting, cabin design and camera views.', false);
+  studio('Design Studio · dim', 'The same page under dim lighting.', true);
 }
 
 page.append(el('footer', { class: 'g-foot' },

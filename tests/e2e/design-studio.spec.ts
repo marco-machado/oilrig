@@ -1,6 +1,7 @@
+import { studioURL } from './studio.ts';
 import { expect, test } from '@playwright/test';
 import { DIMS } from '@oilrig/shared';
-import { OR04 } from '../../apps/client/src/design-studio/or04/dims.ts';
+import { OR04 } from '@oilrig/or-04/definition';
 
 // The Studio shows the game's Manta alongside the archived OR-04 and the Heavy Rescue VTOL.
 
@@ -12,7 +13,7 @@ test('compares the OR-04\'s cabins in place and runs its rotors without a game s
   page.on('websocket', socket => { if (new URL(socket.url()).pathname === '/ws') gameRequests.push(socket.url()); });
   page.on('request', request => { if (/^\/(auth|api)\//.test(new URL(request.url()).pathname)) gameRequests.push(request.url()); });
 
-  await page.goto('/design-studio.html?inspect&model=or-04&view=cabin');
+  await page.goto(studioURL + '/?inspect&model=or-04&view=cabin');
   await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
   const poseAndLens = () => page.evaluate(() => {
     const { drone, camera } = (window as any).__designStudio;
@@ -46,7 +47,9 @@ test('compares the OR-04\'s cabins in place and runs its rotors without a game s
     const { clipped, pearl } = (window as any).__designStudio;
     return [clipped.enabled, pearl.canopy.visible, pearl.group.getObjectByName('Glacier blue bouclé').count];
   })).toEqual([true, false, OR04.seats.length]);
-  await page.getByLabel('Design Studio environment').selectOption('studio');
+  await expect(page.locator('#environment')).toHaveCount(0);
+  await page.getByLabel('Exposure').fill('0.92');
+  await expect.poll(() => page.evaluate(() => (window as any).__designStudio.renderer.toneMappingExposure)).toBe(0.92);
   await page.getByRole('button', { name: 'Pilot', exact: true }).click();
   const eye = await page.evaluate(() => {
     const { drone, camera } = (window as any).__designStudio;
@@ -62,17 +65,17 @@ test('compares the OR-04\'s cabins in place and runs its rotors without a game s
   await page.reload();
   await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true');
   await expect(page.getByRole('button', { name: 'Pilot', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByLabel('Design Studio environment')).toHaveValue('studio');
+  await expect(page.getByLabel('Exposure')).toHaveValue('0.92');
+  expect(await page.evaluate(() => (window as any).__designStudio.drone.group.position.toArray())).toEqual([0, 0, 0]);
   expect(errors).toEqual([]);
   expect(gameRequests).toEqual([]);
 });
 
 test('the OR-04\'s glazing meets the nose and the interior fittings stay inside the shell', async ({ page }) => {
-  await page.goto('/design-studio.html?inspect&model=or-04&environment=studio');
+  await page.goto(studioURL + '/?inspect&model=or-04');
   await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
   const fit = await page.evaluate(async ({ body }) => {
-    const source = '/src/design-studio/or04/shell.ts';
-    const { section, droneCabinEnvelope: hull } = await import(source);
+    const { section, droneCabinEnvelope: hull } = (window as any).__designStudio;
     const { pearl, drone } = (window as any).__designStudio;
     let clearance = Infinity;
     for (let z = body.nose + 0.001; z < hull.glass.aPillar; z += 0.005) {
@@ -110,7 +113,7 @@ test('the OR-04\'s glazing meets the nose and the interior fittings stay inside 
 
 test('frames every duct of the OR-04 on a portrait screen and restores the camera after orbiting', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/design-studio.html?inspect&model=or-04&environment=studio');
+  await page.goto(studioURL + '/?inspect&model=or-04');
   await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
   const upholsteryLevel = () => page.evaluate(() =>
     (window as any).__designStudio.pearl.group.getObjectByName('Four moulded passenger seats').getCurrentLevel());
@@ -142,7 +145,7 @@ test('frames every duct of the OR-04 on a portrait screen and restores the camer
 });
 
 test('fits the OR-04\'s flight graphics to the physical dimensions of the central insert', async ({ page }) => {
-  await page.goto('/design-studio.html?inspect&model=or-04&environment=studio&view=pilot');
+  await page.goto(studioURL + '/?inspect&model=or-04&view=pilot');
   await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
   const panel = await page.evaluate(() => {
     const { camera, pearl } = (window as any).__designStudio;
@@ -180,12 +183,11 @@ test('fits the OR-04\'s flight graphics to the physical dimensions of the centra
 });
 
 test('the OR-04 clears the pilot sightline and control space with all four seats pointing forward', async ({ page }) => {
-  await page.goto('/design-studio.html?inspect&model=or-04&environment=studio&view=pilot');
+  await page.goto(studioURL + '/?inspect&model=or-04&view=pilot');
   await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
   const fit = await page.evaluate(async () => {
     const { camera, drone, pearl } = (window as any).__designStudio;
-    const source = '/src/design-studio/or04/shell.ts';
-    const { droneCabinEnvelope } = await import(source);
+    const { droneCabinEnvelope } = (window as any).__designStudio;
     const direction = camera.getWorldDirection(camera.position.clone()).applyQuaternion(drone.group.quaternion.clone().invert());
     const levels = pearl.group.getObjectByName('Four moulded passenger seats').levels;
     const mounts = levels.map((level: any) => {
@@ -228,7 +230,7 @@ test('the OR-04 clears the pilot sightline and control space with all four seats
 });
 
 test('interior cameras look in the direction of the drag', async ({ page }) => {
-  await page.goto('/design-studio.html?inspect&environment=studio&model=manta&view=pilot');
+  await page.goto(studioURL + '/?inspect&model=manta&view=pilot');
   await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
   const angles = () => page.evaluate(() => {
     const { camera } = (window as any).__designStudio;
@@ -252,18 +254,17 @@ test('interior cameras look in the direction of the drag', async ({ page }) => {
 test('opens on the Manta, the game\'s two-seater, and keeps the OR-04 with both of its cabins', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto('/design-studio.html?inspect&environment=studio');
+  await page.goto(studioURL + '/?inspect');
   await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await expect(button('Manta')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('heading', { name: 'Manta' })).toBeVisible();
-  await expect(page.locator('.registration')).toHaveText(/IN GAME/);
+  await expect(page.locator('.registration')).toHaveText(/TWO SEATS/);
   await expect(button('Original')).toBeHidden();
   await expect(button('Passenger')).toBeVisible();
   const fit = await page.evaluate(async () => {
     const { drone, manta, camera } = (window as any).__designStudio;
-    const source = '/src/world/manta/airframe.ts';
-    const { sill, halfWidthAt } = await import(source);
+    const { sill, halfWidthAt } = (window as any).__designStudio;
     const cockpit = manta.group.getObjectByName('Manta cabin');
     const screen = cockpit.getObjectByName('Pilot flight display');
     screen.geometry.computeBoundingBox();
@@ -372,7 +373,7 @@ test('opens on the Manta, the game\'s two-seater, and keeps the OR-04 with both 
 
 test('frames every fan of the Manta on a portrait screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/design-studio.html?inspect&environment=studio');
+  await page.goto(studioURL + '/?inspect');
   await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
   for (const view of ['Aircraft', 'Aft']) {
     await page.getByRole('button', { name: view, exact: true }).click();
@@ -395,7 +396,7 @@ test('frames every fan of the Manta on a portrait screen', async ({ page }) => {
 });
 
 test('Manta has four separate Wishbone rings with clearance for the spinning blades', async ({ page }) => {
-  await page.goto('/design-studio.html?inspect&model=manta&environment=studio');
+  await page.goto(studioURL + '/?inspect&model=manta');
   await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
   const rings = await page.evaluate(() => {
     const { manta } = (window as any).__designStudio;
@@ -440,10 +441,10 @@ test('Manta has four separate Wishbone rings with clearance for the spinning bla
   await expect(page.locator('#reference-image')).toHaveAttribute('src', /wishbone\.webp/);
 });
 
-test('Design Studio keeps the same camera and lighting across day, night and reload', async ({ page }) => {
+test('Design Studio keeps the same camera and lighting across bright and dim lighting and reload', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
-  await page.goto('/design-studio.html?inspect&model=manta');
+  await page.goto(studioURL + '/?inspect&model=manta');
   const ready = () => expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const cameraPose = () => page.evaluate(() => {
@@ -453,20 +454,22 @@ test('Design Studio keeps the same camera and lighting across day, night and rel
   await ready();
   await expect(page).toHaveTitle('Manta · Oilrig Design Studio');
   await expect(page.locator('.section-name')).toHaveText('Design Studio');
-  await expect(button('Day')).toHaveAttribute('aria-pressed', 'true');
+  await expect(button('Bright')).toHaveAttribute('aria-pressed', 'true');
   const initial = await cameraPose();
-  await button('Night').click();
+  await button('Dim').click();
   await expect(page).toHaveURL(/time=night/);
-  await expect(button('Night')).toHaveAttribute('aria-pressed', 'true');
+  await expect(button('Dim')).toHaveAttribute('aria-pressed', 'true');
   expect(await cameraPose()).toEqual(initial);
-  await page.getByLabel('Design Studio environment').selectOption('studio');
+  await expect(page.locator('#environment')).toHaveCount(0);
+  await page.getByLabel('Exposure').fill('0.92');
+  await expect.poll(() => page.evaluate(() => (window as any).__designStudio.renderer.toneMappingExposure)).toBe(0.92);
   await button('Aft').click();
   await page.reload();
   await ready();
-  await expect(button('Night')).toHaveAttribute('aria-pressed', 'true');
+  await expect(button('Dim')).toHaveAttribute('aria-pressed', 'true');
   await expect(button('Aft')).toHaveAttribute('aria-pressed', 'true');
   const light = await page.evaluate(() => {
-    const { manta, scenes } = (window as any).__designStudio;
+    const { manta, scene } = (window as any).__designStudio;
     const headlights = manta.group.getObjectsByProperty('isSpotLight', true);
     const rear = manta.group.getObjectByName('Tail light spill');
     return {
@@ -474,20 +477,20 @@ test('Design Studio keeps the same camera and lighting across day, night and rel
       beams: headlights.every((l: any) => l.intensity > 0 && l.target.position.z < l.position.z &&
         l.target.position.y < l.position.y && l.target.parent === l.parent),
       red: rear.intensity > 0 && rear.color.r > 10 * rear.color.g,
-      room: scenes.studio.scene.environmentIntensity,
+      room: scene.environmentIntensity,
     };
   });
   expect(light).toMatchObject({ lights: 2, beams: true, red: true });
-  await button('Day').click();
+  await button('Bright').click();
   await expect(page).not.toHaveURL(/time=night/);
-  await expect.poll(() => page.evaluate(() => (window as any).__designStudio.scenes.studio.scene.environmentIntensity))
+  await expect.poll(() => page.evaluate(() => (window as any).__designStudio.scene.environmentIntensity))
     .toBeGreaterThan(light.room);
   await button('OR-04').click();
   await expect(page).toHaveTitle('OR-04 · Oilrig Design Studio');
   expect(await page.evaluate(() => {
-    const { scenes, manta } = (window as any).__designStudio;
+    const { scene, manta } = (window as any).__designStudio;
     const lamps: string[] = [];
-    scenes.studio.scene.traverseVisible((o: any) => {
+    scene.traverseVisible((o: any) => {
       if (o.isLight && manta.group.getObjectById(o.id)) lamps.push(o.name);
     });
     return lamps;
@@ -496,7 +499,7 @@ test('Design Studio keeps the same camera and lighting across day, night and rel
 });
 
 test('Manta glazing meets the hull at every sill vertex and the red lens spans the tail', async ({ page }) => {
-  await page.goto('/design-studio.html?inspect&environment=studio&model=manta');
+  await page.goto(studioURL + '/?inspect&model=manta');
   await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
   const fit = await page.evaluate(() => {
     const { manta } = (window as any).__designStudio;
@@ -537,7 +540,7 @@ test('Manta glazing meets the hull at every sill vertex and the red lens spans t
 
 test('frames the Rescue VTOL on six tires and runs its rotors in the studio', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/design-studio.html?inspect&model=rescue-vtol&environment=studio');
+  await page.goto(studioURL + '/?inspect&model=rescue-vtol');
   await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
   await expect(page.locator('[data-model="rescue-vtol"]')).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
@@ -590,13 +593,12 @@ test('frames the Rescue VTOL on six tires and runs its rotors in the studio', as
 });
 
 test('Rescue VTOL fill follows world up and stays off the stage', async ({ page }) => {
-  await page.goto('/design-studio.html?inspect&model=rescue-vtol&environment=studio');
+  await page.goto(studioURL + '/?inspect&model=rescue-vtol');
   await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
   const sample = () => page.evaluate(() => {
-    const { rescueVTOL, scenes, camera, renderer } = (window as any).__designStudio;
-    const stage = scenes.studio.scene;
+    const { rescueVTOL, scene: stage, camera, renderer } = (window as any).__designStudio;
     // Isolate the fill from reflections, shadows and stage lights. Use the floor as
-    // a flat test card at the pad, with a neutral copy of the shroud's olive paint.
+    // a flat test card at the origin, with a neutral copy of the shroud's olive paint.
     const scene = new stage.constructor();
     const card = stage.children.find((o: any) => o.geometry?.type === 'CircleGeometry').clone();
     const floor = card.material;
@@ -624,7 +626,7 @@ test('Rescue VTOL fill follows world up and stays off the stage', async ({ page 
   });
   const day = await sample();
   await page.locator('[data-time="night"]').click();
-  await page.waitForFunction(() => (window as any).__designStudio.scenes.studio.scene.environmentIntensity < 0.5);
+  await page.waitForFunction(() => (window as any).__designStudio.scene.environmentIntensity < 0.5);
   const night = await sample();
   for (const { sky, ground, left, right, floor, lights } of [day, night]) {
     expect(sky[2]).toBeGreaterThan(sky[0]);
@@ -636,13 +638,14 @@ test('Rescue VTOL fill follows world up and stays off the stage', async ({ page 
   expect(night.sky[2]).toBeLessThan(day.sky[2]);
 });
 
-test('reviews each agent body with independent camera presets on a portrait screen', async ({ page }) => {
+test('reviews each character with independent camera presets on a portrait screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/design-studio.html?environment=studio&model=skipper');
+  await page.goto(studioURL + '/?model=skipper');
   await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
   for (const name of ['Skipper', 'Fiddler', 'Courier', 'Medusa', 'Heron']) {
     await page.getByRole('button', { name, exact: true }).click();
     await expect(page.locator('h1')).toHaveText(name);
+    await expect(page.locator('#models [aria-pressed=true]')).toBeInViewport({ ratio: 1 });
     await expect(page.locator('#rotors')).toBeHidden();
     await expect(page.locator('#reference-open')).toBeHidden();
     for (const view of ['body', 'front', 'profile', 'rear']) {
@@ -660,9 +663,9 @@ test('reviews each agent body with independent camera presets on a portrait scre
   await expect(page.locator('#rotors')).toBeVisible();
 });
 
-test('agent motion blends, pauses, resumes and survives reload independently of aircraft rotors', async ({ page }) => {
+test('character motion blends, pauses, resumes and survives reload independently of aircraft rotors', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/design-studio.html?inspect&model=skipper&environment=studio');
+  await page.goto(studioURL + '/?inspect&model=skipper');
   await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
   const playback = page.locator('#playback');
   const idle = page.locator('[data-motion="idle"]');
@@ -671,7 +674,7 @@ test('agent motion blends, pauses, resumes and survives reload independently of 
   await expect(idle).toHaveAttribute('aria-pressed', 'true');
   const pose = () => page.evaluate(() => {
     const matrices: number[] = [];
-    (window as any).__designStudio.scenes.studio.scene.traverseVisible((node: any) => {
+    (window as any).__designStudio.scene.traverseVisible((node: any) => {
       if (node.isMesh && node.castShadow) matrices.push(...node.matrixWorld.elements);
     });
     return matrices;

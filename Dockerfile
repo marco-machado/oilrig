@@ -5,11 +5,13 @@ WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/client/package.json apps/client/
+COPY apps/design-studio/package.json apps/design-studio/
 COPY apps/server/package.json apps/server/
 COPY examples/modelkit/package.json examples/modelkit/
 COPY packages/model-api/package.json packages/model-api/
 COPY packages/model-studio/package.json packages/model-studio/
 COPY packages/models/aircraft/manta/package.json packages/models/aircraft/manta/
+COPY packages/models/aircraft/or-04/package.json packages/models/aircraft/or-04/
 COPY packages/models/aircraft/rescue-vtol/package.json packages/models/aircraft/rescue-vtol/
 COPY packages/models/characters/courier/package.json packages/models/characters/courier/
 COPY packages/models/characters/fiddler/package.json packages/models/characters/fiddler/

@@ -8,15 +8,15 @@
   },
   "scripts": {
     "dev": "node scripts/dev.ts",
-    "studio": "pnpm --filter @oilrig/client exec vite --config vite.studio.config.ts --open /design-studio.html",
-    "studio:build": "pnpm --filter @oilrig/client exec vite build --config vite.studio.config.ts",
+    "studio": "pnpm --filter @oilrig/design-studio dev",
+    "studio:build": "pnpm --filter @oilrig/design-studio build",
     "build": "pnpm --filter @oilrig/client build",
     "start": "node apps/server/src/main.ts",
     "preview": "pnpm build && pnpm start",
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:server": "vitest run --project server",
-    "typecheck": "tsc -p tsconfig.json && tsc -p apps/client && tsc -p apps/server && tsc -p tests/unit && tsc -p tests/server && tsc -p examples/modelkit",
+    "typecheck": "tsc -p tsconfig.json && tsc -p apps/client && tsc -p apps/design-studio && tsc -p apps/server && tsc -p tests/unit && tsc -p tests/server && tsc -p examples/modelkit",
     "check": "node scripts/check.ts && pnpm typecheck && pnpm test && pnpm verify:auth",
     "verify:auth": "node scripts/verify-auth.ts",
     "test:render": "playwright test tests/e2e/render.spec.ts",
@@ -32,7 +32,8 @@
     "smoke": "node scripts/smoke.ts",
     "sfx": "node scripts/sfx.ts",
     "ui-page": "node scripts/ui-page.ts",
-    "aircraft": "node scripts/aircraft.ts"
+    "aircraft": "node scripts/aircraft.ts",
+    "test:studio": "playwright test tests/e2e/design-studio.spec.ts tests/e2e/studio-files.spec.ts tests/e2e/modelkit.spec.ts"
   },
   "devDependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",
@@ -44,6 +45,7 @@
     "@oilrig/medusa": "workspace:*",
     "@oilrig/model-api": "workspace:*",
     "@oilrig/model-studio": "workspace:*",
+    "@oilrig/or-04": "workspace:*",
     "@oilrig/rescue-vtol": "workspace:*",
     "@oilrig/shared": "workspace:*",
     "@oilrig/skipper": "workspace:*",

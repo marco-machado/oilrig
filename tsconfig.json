@@ -6,5 +6,5 @@
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "types": ["node"]
   },
-  "include": ["*.ts", "scripts", "tests/e2e", "apps/client/vite.config.ts"]
+  "include": ["*.ts", "scripts", "tests/e2e", "apps/*/vite.config.ts", "apps/design-studio/studio-exports.ts"]
 }

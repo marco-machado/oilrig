@@ -1,9 +1,10 @@
+import { studioURL } from './studio.ts';
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { DIMS } from '@oilrig/shared';
 
 test('restores a complete preset, rejects incompatible files and leaves markers out of GLB', async ({ page }, info) => {
-  await page.goto('/design-studio.html?model=rescue-vtol&environment=studio');
+  await page.goto(studioURL + '/?model=rescue-vtol');
   await page.locator('#parameters-open').click();
   await page.getByText('Physical layout', { exact: true }).click();
   await page.getByLabel('Position X').fill('-0.63');
@@ -35,7 +36,7 @@ test('restores a complete preset, rejects incompatible files and leaves markers 
 });
 
 test('runs a downloaded module in an opaque frame and reopens the configured copy', async ({ page }, info) => {
-  await page.goto('/design-studio.html?model=rescue-vtol&environment=studio');
+  await page.goto(studioURL + '/?model=rescue-vtol');
   await page.locator('#export-open').click();
   const download = page.waitForEvent('download');
   await page.locator('[data-export=js]').click();
@@ -94,7 +95,7 @@ test('flies and lands the Rescue VTOL using the existing Oilrig controls', async
 });
 
 test('edits Manta seat and camera mounts and previews telemetry without moving the airframe', async ({ page }) => {
-  await page.goto('/design-studio.html?inspect&environment=studio&view=pilot');
+  await page.goto(studioURL + '/?inspect&view=pilot');
   await page.locator('#parameters-open').click();
   const read = () => page.evaluate(() => {
     const { manta, camera } = (window as any).__designStudio;

@@ -1,0 +1,1 @@
+export const studioURL = process.env.PW_STUDIO_URL ?? 'http://127.0.0.1:5186';

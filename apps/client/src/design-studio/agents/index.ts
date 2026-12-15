@@ -1,14 +1,14 @@
 import { Box3, Group, Mesh, Vector3 } from 'three/webgpu';
 import { DIMS } from '@oilrig/shared';
 import type { StudioModel } from '../model.ts';
-import type { AgentModel } from './model.ts';
-import { heron } from './heron.ts';
-import { medusa } from './medusa.ts';
-import { skipper } from './skipper.ts';
-import { courier } from './courier.ts';
-import { fiddler } from './fiddler.ts';
+import type { CharacterModel } from '@oilrig/model-api';
+import { createHeron as heron } from '@oilrig/heron';
+import { createMedusa as medusa } from '@oilrig/medusa';
+import { createSkipper as skipper } from '@oilrig/skipper';
+import { createCourier as courier } from '@oilrig/courier';
+import { createFiddler as fiddler } from '@oilrig/fiddler';
 
-function agent(model: AgentModel, angle: number): StudioModel {
+function agent(model: CharacterModel, angle: number): StudioModel {
   const group = new Group();
   model.group.traverse(part => {
     if (part instanceof Mesh) part.castShadow = part.receiveShadow = true;
@@ -54,9 +54,9 @@ function agent(model: AgentModel, angle: number): StudioModel {
   };
 }
 
-function entry(label: string, number: string, build: () => AgentModel, angle: number) {
+function entry(label: string, number: string, build: () => CharacterModel, angle: number) {
   return {
-    id: label.toLowerCase(), label, title: label, code: 'AI AGENT · ' + number,
+    id: label.toLowerCase(), label, title: label, code: 'CHARACTER · ' + number,
     views: ['body', 'front', 'profile', 'rear'],
     create: () => agent(build(), angle),
   };

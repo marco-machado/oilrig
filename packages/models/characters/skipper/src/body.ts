@@ -4,12 +4,12 @@ import {
 } from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { AgentModel } from './model.ts';
+import type { CharacterModel } from '@oilrig/model-api';
 
 type Point = [number, number, number];
 
 /** A one-atmosphere diving suit. Dimensions in millimetres, face toward +Z. */
-export function skipper() {
+export function createSkipper() {
   const body = new Group();
   body.name = 'Skipper';
   body.scale.setScalar(0.001);
@@ -185,7 +185,7 @@ export function skipper() {
   }
   const down = new Vector3(0, -1, 0);
   const axis = new Vector3(), bend = new Vector3();
-  const update: AgentModel['update'] = (_dt, { time, movement }) => {
+  const update: CharacterModel['update'] = (_dt, { time, movement }) => {
     const slow = time * Math.PI / 2;
     const cycle = time * 5 / 8;
     const phase = cycle * 2 * Math.PI;
@@ -225,5 +225,6 @@ export function skipper() {
       shin.quaternion.setFromUnitVectors(down, axis.subVectors(boot.position, shin.position).normalize());
     }
   };
-  return { group: body, update };
+  // Keep host placement independent of the animated local transform.
+  return { group: new Group().add(body), update };
 }

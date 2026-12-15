@@ -11,6 +11,11 @@ COPY packages/model-api/package.json packages/model-api/
 COPY packages/model-studio/package.json packages/model-studio/
 COPY packages/models/aircraft/manta/package.json packages/models/aircraft/manta/
 COPY packages/models/aircraft/rescue-vtol/package.json packages/models/aircraft/rescue-vtol/
+COPY packages/models/characters/courier/package.json packages/models/characters/courier/
+COPY packages/models/characters/fiddler/package.json packages/models/characters/fiddler/
+COPY packages/models/characters/heron/package.json packages/models/characters/heron/
+COPY packages/models/characters/medusa/package.json packages/models/characters/medusa/
+COPY packages/models/characters/skipper/package.json packages/models/characters/skipper/
 COPY packages/shared/geometry/package.json packages/shared/geometry/
 COPY packages/shared/package.json packages/shared/
 

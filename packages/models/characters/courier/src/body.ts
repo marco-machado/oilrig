@@ -3,10 +3,10 @@ import {
   SphereGeometry, TorusGeometry, Vector2, Vector3,
 } from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import type { AgentModel } from './model.ts';
+import type { CharacterModel } from '@oilrig/model-api';
 
 /** A self-balancing dispatch rider. Local dimensions are millimetres, with the axle along X. */
-export function courier() {
+export function createCourier() {
   const root = new Group();
   root.name = 'Courier';
   root.scale.setScalar(0.001);
@@ -149,7 +149,7 @@ export function courier() {
   rod(aerial, black, [0,0,0], [-16,56,-8], 15);
   put(aerial, new SphereGeometry(32,24,16), orange, -60,213,-30);
 
-  const update: AgentModel['update'] = (_dt, { time, movement, travelTime }) => {
+  const update: CharacterModel['update'] = (_dt, { time, movement, travelTime }) => {
     const phase = time * Math.PI / 4;
     const idle = 1 - movement;
     const balance = Math.sin(phase * 3);
@@ -181,5 +181,6 @@ export function courier() {
     }
     smile.scale.setScalar(1 + 0.16 * idle * turn);
   };
-  return { group: root, update };
+  // Keep host placement independent of the animated local transform.
+  return { group: new Group().add(root), update };
 }

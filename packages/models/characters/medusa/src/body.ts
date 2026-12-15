@@ -1,8 +1,8 @@
 import { DoubleSide, Group, LatheGeometry, Vector2 } from 'three/webgpu';
-import { finish, lamp, parts, pivot, type Point } from './parts.ts';
-import type { AgentModel } from './model.ts';
+import { finish, lamp, parts, pivot, type Point } from '@oilrig/geometry';
+import type { CharacterModel } from '@oilrig/model-api';
 
-export function medusa() {
+export function createMedusa() {
   const body = new Group();
   const { add, oval, shaft, hoop, tube } = parts(body);
   const ink = finish(0x171732, 0.52, 0.22);
@@ -83,7 +83,7 @@ export function medusa() {
     probes.push({ a, base, elbow, wrist });
   }
 
-  const update: AgentModel['update'] = (_dt, { time, movement }) => {
+  const update: CharacterModel['update'] = (_dt, { time, movement }) => {
     const t = time * pi / 4;
     const drift = Math.sin(2 * t);
     const thrust = Math.sin(8 * t);
@@ -104,5 +104,6 @@ export function medusa() {
       wrist.rotation.set(-1.9 * Math.cos(a) * wave(2), 0, 1.9 * Math.sin(a) * wave(2));
     }
   };
-  return { group: body, update };
+  // Keep host placement independent of the animated local transform.
+  return { group: new Group().add(body), update };
 }

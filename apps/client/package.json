@@ -14,12 +14,17 @@
     "@fontsource-variable/instrument-sans": "5.3.0",
     "@fontsource-variable/jetbrains-mono": "5.3.0",
     "@fontsource/instrument-serif": "5.3.0",
+    "@oilrig/courier": "workspace:*",
+    "@oilrig/fiddler": "workspace:*",
     "@oilrig/geometry": "workspace:*",
+    "@oilrig/heron": "workspace:*",
     "@oilrig/manta": "workspace:*",
+    "@oilrig/medusa": "workspace:*",
     "@oilrig/model-api": "workspace:*",
     "@oilrig/model-studio": "workspace:*",
     "@oilrig/rescue-vtol": "workspace:*",
     "@oilrig/shared": "workspace:*",
+    "@oilrig/skipper": "workspace:*",
     "three": "0.187.0",
     "zod": "4.6.7"
   }

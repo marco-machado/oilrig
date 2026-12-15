@@ -2,12 +2,12 @@ import {
   ExtrudeGeometry, Group, LatheGeometry, Mesh, MeshStandardNodeMaterial, Shape,
   SphereGeometry, TorusGeometry, Vector2, Vector3,
 } from 'three/webgpu';
-import type { Vec3 } from '@oilrig/shared';
+import type { Vec3 } from '@oilrig/geometry';
 import { Fittings, taperedTube } from '@oilrig/geometry';
-import type { AgentModel } from './model.ts';
+import type { CharacterModel } from '@oilrig/model-api';
 
 /** A deck crawler with one oversized lifting claw and a smaller precision claw. */
-export function fiddler() {
+export function createFiddler() {
   const body = new Group();
   body.name = 'Fiddler';
   const chassis = new Group();
@@ -220,12 +220,13 @@ export function fiddler() {
       hand.add(pin);
     }
   }
-  const update: AgentModel['update'] = (_dt, { time, movement }) => {
+  const update: CharacterModel['update'] = (_dt, { time, movement }) => {
     const phase = time * Math.PI / 4;
     const step = phase * 14;
     chassis.position.x = .018 * movement * Math.sin(step);
     chassis.position.y = .009 * Math.sin(phase * 3) - .018 * movement * Math.cos(step * 2);
     for (const pose of poses) pose(phase, step, movement);
   };
-  return { group: body, update };
+  // Keep host placement independent of the animated local transform.
+  return { group: new Group().add(body), update };
 }

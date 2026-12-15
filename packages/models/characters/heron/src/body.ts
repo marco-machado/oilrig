@@ -1,8 +1,8 @@
 import { Group } from 'three/webgpu';
-import { finish, lamp, parts, pivot, type Point } from './parts.ts';
-import type { AgentModel } from './model.ts';
+import { finish, lamp, parts, pivot, type Point } from '@oilrig/geometry';
+import type { CharacterModel } from '@oilrig/model-api';
 
-export function heron() {
+export function createHeron() {
   const body = new Group();
   const { oval, shaft, tube, hoop } = parts(body);
   const pearl = finish(0xf7f3df, 0.19, 0.26);
@@ -102,7 +102,7 @@ export function heron() {
     if (child !== trunk && !(child instanceof Group && joints.has(child))) trunk.attach(child);
   }
 
-  const update: AgentModel['update'] = (_dt, { time, movement }) => {
+  const update: CharacterModel['update'] = (_dt, { time, movement }) => {
     const t = time * Math.PI / 4;
     const gait = 5 * t;
     const peck = Math.pow(Math.max(0, Math.sin(2 * t)), 6) * (1 - movement);
@@ -137,5 +137,6 @@ export function heron() {
       lower.rotation.x = Math.atan2(kz - z, ky - foot.position.y) + Math.atan2(0.17 - s * 0.055, 0.46);
     }
   };
-  return { group: body, update };
+  // Keep host placement independent of the animated local transform.
+  return { group: new Group().add(body), update };
 }

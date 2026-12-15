@@ -1,3 +1,4 @@
+export * from './character.ts';
 export type { Model } from './model.ts';
 
 type Choice = { value: string; label: string };

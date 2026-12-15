@@ -9,10 +9,8 @@ const factories: Record<string, string> = {
   'rescue-vtol': "import { createModel as make } from '@oilrig/rescue-vtol'; export { createRescueVTOL } from '@oilrig/rescue-vtol';",
   imported: "import { loadGLB as make } from './portable/glb.ts';",
 };
-for (const agent of ['skipper', 'courier', 'medusa', 'fiddler', 'heron']) {
-  factories[agent] = `import { ${agent} } from './agents/${agent}.ts';
-    import { animated } from './portable/agent.ts';
-    const make = () => animated(${agent}());`;
+for (const id of ['skipper', 'courier', 'medusa', 'fiddler', 'heron']) {
+  factories[id] = "import { createModel as make } from '@oilrig/" + id + "';";
 }
 
 // Generate actual single-model ES modules. Only the host's Three.js stays external.

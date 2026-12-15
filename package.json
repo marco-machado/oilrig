@@ -17,7 +17,7 @@
     "test:unit": "vitest run --project unit",
     "test:server": "vitest run --project server",
     "typecheck": "tsc -p tsconfig.json && tsc -p apps/client && tsc -p apps/design-studio && tsc -p apps/server && tsc -p tests/unit && tsc -p tests/server && tsc -p examples/modelkit",
-    "check": "node scripts/check.ts && pnpm typecheck && pnpm test && pnpm verify:auth",
+    "check": "node scripts/check.ts && pnpm check:boundaries && pnpm typecheck && pnpm test && pnpm verify:auth && pnpm verify:models && pnpm verify:studio",
     "verify:auth": "node scripts/verify-auth.ts",
     "test:render": "playwright test tests/e2e/render.spec.ts",
     "test:auth": "playwright test tests/e2e/auth.spec.ts",
@@ -33,7 +33,10 @@
     "sfx": "node scripts/sfx.ts",
     "ui-page": "node scripts/ui-page.ts",
     "aircraft": "node scripts/aircraft.ts",
-    "test:studio": "playwright test tests/e2e/design-studio.spec.ts tests/e2e/studio-files.spec.ts tests/e2e/modelkit.spec.ts"
+    "verify:models": "node scripts/verify-models.ts",
+    "check:boundaries": "node scripts/check-boundaries.ts",
+    "test:studio": "playwright test tests/e2e/design-studio.spec.ts tests/e2e/studio-files.spec.ts tests/e2e/modelkit.spec.ts",
+    "verify:studio": "node scripts/verify-studio.ts"
   },
   "devDependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",

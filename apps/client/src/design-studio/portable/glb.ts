@@ -1,1 +1,1 @@
-export { loadGLB } from '@marco.machado/design-studio/glb';
+export { loadGLB } from '@oilrig/model-studio/glb';

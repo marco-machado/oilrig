@@ -23,7 +23,7 @@ import { DIMS, type VesselDef } from '@oilrig/shared';
 import type { MaterialSet } from './materials/index.ts';
 import type { Ocean } from '../env/ocean/ocean.ts';
 import { WaveSampler } from '../env/ocean/waveSampler.ts';
-import { tubeGeometry } from './structure.ts';
+import { tubeGeometry } from '@oilrig/geometry';
 
 // A rigid-inflatable tender moored at the boat landing. Its heave, pitch and roll follow
 // the ocean heights read back from the GPU at five points around the hull.

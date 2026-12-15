@@ -4,9 +4,9 @@ import { build, type Plugin } from 'vite';
 
 const source = resolve(import.meta.dirname, 'src/design-studio');
 const factories: Record<string, string> = {
-  manta: "import { createModel as make } from '@marco.machado/manta';",
+  manta: "import { createModel as make } from '@oilrig/manta';",
   'or-04': "import { or04 as make } from './portable/aircraft.ts';",
-  'rescue-vtol': "import { createModel as make } from '@marco.machado/rescue-vtol'; export { createRescueVTOL } from '@marco.machado/rescue-vtol';",
+  'rescue-vtol': "import { createModel as make } from '@oilrig/rescue-vtol'; export { createRescueVTOL } from '@oilrig/rescue-vtol';",
   imported: "import { loadGLB as make } from './portable/glb.ts';",
 };
 for (const agent of ['skipper', 'courier', 'medusa', 'fiddler', 'heron']) {

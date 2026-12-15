@@ -1,4 +1,4 @@
-import { preset, Registry, type Definition, type Preset, type Values } from '@marco.machado/model-api';
+import { preset, Registry, type Definition, type Preset, type Values } from '@oilrig/model-api';
 import { mount, type Instance } from './player.ts';
 import { encodeGLB } from './snapshot.ts';
 import { release } from './release.ts';

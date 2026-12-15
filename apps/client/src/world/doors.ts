@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { DoorDef, Layout, StaticWorld } from '@oilrig/shared';
 import { U } from '../state.ts';
 import type { MaterialSet } from './materials/index.ts';
-import { tubeGeometry } from './structure.ts';
+import { tubeGeometry } from '@oilrig/geometry';
 
 interface DoorView {
   def: DoorDef;

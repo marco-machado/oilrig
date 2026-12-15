@@ -1,5 +1,5 @@
 import { readFile, writeFile } from 'node:fs/promises';
-import { preset } from '@marco.machado/model-api';
+import { preset } from '@oilrig/model-api';
 import { fleet, configureAircraft } from '@oilrig/shared/layout/aircraft.ts';
 
 // This command is for the developer preparing a build. No running game accepts

@@ -1,6 +1,6 @@
-import { Registry, preset, type Definition, type Part, type XYZ } from '@marco.machado/model-api';
-import { definition as manta, dimensions as pod } from '@marco.machado/manta/definition';
-import { definition as rescue, dimensions as vtol } from '@marco.machado/rescue-vtol/definition';
+import { Registry, preset, type Definition, type Part, type XYZ } from '@oilrig/model-api';
+import { definition as manta, dimensions as pod } from '@oilrig/manta/definition';
+import { definition as rescue, dimensions as vtol } from '@oilrig/rescue-vtol/definition';
 import selected from './aircraft.json' with { type: 'json' };
 
 /** Only reviewed airframes can participate in the simulation. No renderer imports here. */

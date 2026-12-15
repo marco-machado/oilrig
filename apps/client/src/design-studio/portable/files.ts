@@ -1,5 +1,5 @@
-import { importMap } from '@marco.machado/design-studio';
-import type { Preset } from '@marco.machado/model-api';
+import { importMap } from '@oilrig/model-studio';
+import type { Preset } from '@oilrig/model-api';
 import type { Entry } from '../catalog.ts';
 import type { StudioModel } from '../model.ts';
 import type { Values } from '../parameters.ts';

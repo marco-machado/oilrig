@@ -1,7 +1,7 @@
+import { tubeGeometry } from '@oilrig/geometry';
 import {
   BoxGeometry,
   type BufferGeometry,
-  CylinderGeometry,
   Group,
   Matrix4,
   Mesh,
@@ -40,25 +40,6 @@ class GeometryBins {
     }
     return group;
   }
-}
-
-function segmentsFor(radius: number) {
-  if (radius >= 1) return 48;
-  if (radius >= 0.3) return 28;
-  if (radius >= 0.1) return 14;
-  return 8;
-}
-
-export function tubeGeometry(a: Vec3, b: Vec3, radius: number, segments = segmentsFor(radius)): BufferGeometry {
-  const va = new Vector3(...a);
-  const vb = new Vector3(...b);
-  const dir = vb.clone().sub(va);
-  const len = dir.length();
-  const g = new CylinderGeometry(radius, radius, len, segments, 1, false);
-  tmpQ.setFromUnitVectors(UP, dir.normalize());
-  tmpM.compose(va.add(vb).multiplyScalar(0.5), tmpQ, tmpS);
-  g.applyMatrix4(tmpM);
-  return g;
 }
 
 export function boxGeometry(center: Vec3, size: Vec3, rotation?: BoxElement['rotation']): BufferGeometry {

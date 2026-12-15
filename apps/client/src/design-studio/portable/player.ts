@@ -1,1 +1,1 @@
-export { mount } from '@marco.machado/design-studio/player';
+export { mount } from '@oilrig/model-studio/player';

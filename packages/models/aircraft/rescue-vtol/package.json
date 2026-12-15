@@ -1,0 +1,22 @@
+{
+  "name": "@oilrig/rescue-vtol",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./createRescueVTOL.d.ts",
+      "default": "./createRescueVTOL.js"
+    },
+    "./definition": {
+      "types": "./definition.d.ts",
+      "default": "./definition.js"
+    }
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0"
+  }
+}

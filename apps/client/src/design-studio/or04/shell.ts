@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, type MeshPhysicalNodeMaterial, Vector3 } from 'three/webgpu';
 import { output, vec4 } from 'three/tsl';
 import { U } from '../../state.ts';
-import { piping } from '../../world/fittings.ts';
+import { piping } from '@oilrig/geometry';
 import { OR04 } from './dims.ts';
 
 // The OR-04's fuselage as a loft: its cross-sections, the shell and glass cut from them, and

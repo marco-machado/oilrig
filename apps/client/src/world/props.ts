@@ -26,7 +26,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type Layout, type PropDef, mulberry32 } from '@oilrig/shared';
 import { U } from '../state.ts';
 import type { MaterialSet } from './materials/index.ts';
-import { boxGeometry, tubeGeometry } from './structure.ts';
+import { boxGeometry } from './structure.ts';
+import { tubeGeometry } from '@oilrig/geometry';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 

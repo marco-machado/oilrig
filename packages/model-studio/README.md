@@ -1,10 +1,10 @@
-# @marco.machado/design-studio
+# @oilrig/model-studio
 
-Embeddable Three.js model inspector. Install the matching `@marco.machado/model-api` package and Three.js 0.187.0 alongside this archive. It requires a browser with WebGPU or WebGL2. The renderer and UI are created only when mounted.
+Embeddable Three.js model inspector. This private workspace uses `@oilrig/model-api` and Three.js 0.187.0. It requires a browser with WebGPU or WebGL2. The renderer and UI are created only when mounted.
 
 ```ts
-import { mountStudio } from '@marco.machado/design-studio';
-import { definition, createModel } from '@marco.machado/manta';
+import { mountStudio } from '@oilrig/model-studio';
+import { definition, createModel } from '@oilrig/manta';
 
 const studio = await mountStudio(document.querySelector<HTMLElement>('#studio')!, [
   { ...definition, createModel },

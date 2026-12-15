@@ -9,7 +9,7 @@ import { defaults, parseValue, type Values } from './parameters.ts';
 import { modelTools } from './tools.ts';
 import { DIMS } from '@oilrig/shared';
 import { fleet } from '@oilrig/shared/layout/aircraft.ts';
-import { preset, readPreset, type Definition, type Part } from '@marco.machado/model-api';
+import { preset, readPreset, type Definition, type Part } from '@oilrig/model-api';
 import { catalog } from './catalog.ts';
 import type { StudioInputs, StudioModel } from './model.ts';
 import { brandMark } from '../ui/components/icons.ts';

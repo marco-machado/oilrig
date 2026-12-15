@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRescueVTOL, type RescueVTOLControls } from '@marco.machado/rescue-vtol';
+import { createRescueVTOL, type RescueVTOLControls } from '@oilrig/rescue-vtol';
 import type { Model } from '../../apps/client/src/model.ts';
 import type { AgentMotion } from '../../apps/client/src/design-studio/agents/model.ts';
 import { courier } from '../../apps/client/src/design-studio/agents/courier.ts';

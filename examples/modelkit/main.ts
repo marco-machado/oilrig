@@ -1,6 +1,6 @@
-import { mountStudio } from '@marco.machado/design-studio';
-import * as manta from '@marco.machado/manta';
-import * as rescue from '@marco.machado/rescue-vtol';
+import { mountStudio } from '@oilrig/model-studio';
+import * as manta from '@oilrig/manta';
+import * as rescue from '@oilrig/rescue-vtol';
 import { Group, Mesh, MeshStandardMaterial, TorusKnotGeometry } from 'three';
 
 const studio = await mountStudio(document.querySelector<HTMLElement>('#studio')!, [

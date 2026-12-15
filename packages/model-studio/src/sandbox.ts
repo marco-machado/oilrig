@@ -1,4 +1,4 @@
-import type { Values } from '@marco.machado/model-api';
+import type { Values } from '@oilrig/model-api';
 
 /** Already bundled ES modules. All imports must resolve through the supplied map. */
 export interface Runtime {

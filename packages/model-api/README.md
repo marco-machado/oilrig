@@ -1,9 +1,9 @@
-# @marco.machado/model-api
+# @oilrig/model-api
 
 Portable data contracts for procedural Three.js models. The runtime has no dependency on a DOM, renderer or game. TypeScript applications using `Model<T>` need matching Three.js declarations.
 
 ```ts
-import { Registry, preset, type Definition } from '@marco.machado/model-api';
+import { Registry, preset, type Definition } from '@oilrig/model-api';
 
 const catalog = new Registry<Definition>();
 catalog.register({

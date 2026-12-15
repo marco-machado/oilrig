@@ -1,6 +1,6 @@
 import { Box3, Group, Vector3 } from 'three/webgpu';
-import { release } from '@marco.machado/design-studio';
-export { encodeGLB } from '@marco.machado/design-studio';
+import { release } from '@oilrig/model-studio';
+export { encodeGLB } from '@oilrig/model-studio';
 import { DIMS } from '@oilrig/shared';
 import type { Entry } from './catalog.ts';
 import { loadGLB } from './portable/glb.ts';

@@ -3,7 +3,7 @@ import {
   InstancedMesh, type Material, Matrix4, Mesh, Quaternion, TubeGeometry, Vector3,
 } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-type Vec3 = readonly [number, number, number];
+export type Vec3 = readonly [number, number, number];
 
 const tmpQ = new Quaternion();
 const tmpM = new Matrix4();
@@ -26,6 +26,11 @@ export function taperedTube(a: Vec3, b: Vec3, ra: number, rb: number, segments =
   tmpM.compose(va.add(vb).multiplyScalar(0.5), tmpQ, new Vector3(1, 1, 1));
   g.applyMatrix4(tmpM);
   return g;
+}
+
+/** A straight capped cylinder between two points. */
+export function tubeGeometry(a: Vec3, b: Vec3, radius: number, segments = radius >= 1 ? 48 : radius >= 0.3 ? 28 : radius >= 0.1 ? 14 : 8) {
+  return taperedTube(a, b, radius, radius, segments);
 }
 
 export type Surface = (u: number, v: number) => Vector3;

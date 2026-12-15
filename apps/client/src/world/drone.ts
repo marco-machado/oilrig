@@ -29,8 +29,8 @@ import type { Controls } from '../player/controls.ts';
 import type { AimedLight } from '../render/stableClusteredLighting.ts';
 import { U } from '../state.ts';
 import { FlightOverlay, type FlightReadout } from './flightOverlay.ts';
-import { LAMPS, createManta } from '@marco.machado/manta';
-import { createRescueVTOL } from '@marco.machado/rescue-vtol';
+import { LAMPS, createManta } from '@oilrig/manta';
+import { createRescueVTOL } from '@oilrig/rescue-vtol';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 

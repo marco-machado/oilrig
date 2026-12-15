@@ -1,7 +1,7 @@
 import { MathUtils, Vector3, type PerspectiveCamera } from 'three/webgpu';
-import { dimensions as D } from '@marco.machado/manta/definition';
+import { dimensions as D } from '@oilrig/manta/definition';
 
-// How the Design Studio looks at the Manta (the airframe is in @marco.machado/manta):
+// How the Design Studio looks at the Manta (the airframe is in @oilrig/manta):
 // the reference pictures it was drawn from, and the camera of each view.
 
 

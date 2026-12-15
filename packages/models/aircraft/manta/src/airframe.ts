@@ -5,7 +5,7 @@ import {
 import { color, positionLocal, rand, screenCoordinate, smoothstep, uniform } from 'three/tsl';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dimensions as D } from './definition.ts';
-import { Fittings, piping, surface } from './fittings.ts';
+import { Fittings, piping, surface } from '@oilrig/geometry';
 import { canopyGlass, type Finishes } from './finishes.ts';
 
 // The Manta's airframe in its body frame (x right, y up from the skids, nose towards -z): the

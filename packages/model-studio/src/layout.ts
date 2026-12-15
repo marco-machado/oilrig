@@ -1,5 +1,5 @@
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, SphereGeometry, type Object3D } from 'three/webgpu';
-import type { Part, XYZ } from '@marco.machado/model-api';
+import type { Part, XYZ } from '@oilrig/model-api';
 
 /** Edits the caller's working copy, in reference metres. Helpers stay out of GLB snapshots. */
 export function layoutEditor(container: HTMLElement, root: Object3D, parts: Part[], changed: () => void) {

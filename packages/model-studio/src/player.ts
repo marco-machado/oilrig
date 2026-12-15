@@ -4,7 +4,7 @@ import {
 } from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import type { Model } from '@marco.machado/model-api';
+import type { Model } from '@oilrig/model-api';
 import { parameterForm, type Parameters, type Values } from './parameters.ts';
 
 export type Instance = Model<Values>;

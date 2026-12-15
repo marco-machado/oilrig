@@ -10,3 +10,5 @@ docs
 tests
 *.md
 .env
+output
+oilrig-ui.html

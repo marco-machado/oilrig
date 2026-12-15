@@ -1,6 +1,6 @@
 import { CylinderGeometry, Group, type Material, Mesh, Vector3 } from 'three/webgpu';
 import { dimensions as D } from './definition.ts';
-import { Fittings, piping, surface } from './fittings.ts';
+import { Fittings, piping, surface } from '@oilrig/geometry';
 import { beam, crown, halfWidthAt, nose, shell, sill } from './airframe.ts';
 import type { Finishes } from './finishes.ts';
 

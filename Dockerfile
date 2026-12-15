@@ -4,20 +4,26 @@ FROM node:24-slim AS base
 WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY apps/client/package.json apps/client/
+COPY apps/server/package.json apps/server/
+COPY examples/modelkit/package.json examples/modelkit/
 COPY packages/model-api/package.json packages/model-api/
 COPY packages/model-studio/package.json packages/model-studio/
-COPY packages/manta/package.json packages/manta/
-COPY packages/rescue-vtol/package.json packages/rescue-vtol/
+COPY packages/models/aircraft/manta/package.json packages/models/aircraft/manta/
+COPY packages/models/aircraft/rescue-vtol/package.json packages/models/aircraft/rescue-vtol/
+COPY packages/shared/geometry/package.json packages/shared/geometry/
 COPY packages/shared/package.json packages/shared/
-COPY apps/server/package.json apps/server/
-COPY apps/client/package.json apps/client/
 
 # The client, built with Vite.
 FROM base AS build
 RUN pnpm install --frozen-lockfile
 COPY tsconfig.base.json ./
-COPY packages packages
-COPY apps apps
+COPY packages/shared/src packages/shared/src
+COPY packages/shared/geometry packages/shared/geometry
+COPY packages/model-api packages/model-api
+COPY packages/models/aircraft/manta packages/models/aircraft/manta
+COPY packages/models/aircraft/rescue-vtol packages/models/aircraft/rescue-vtol
+COPY apps/client apps/client
 RUN pnpm build
 
 # What the server needs to run, without the build and test tools.
@@ -37,10 +43,14 @@ COPY --from=deps /app/node_modules node_modules
 COPY --from=deps /app/apps/server/node_modules apps/server/node_modules
 COPY --from=deps /app/packages/shared/node_modules packages/shared/node_modules
 COPY package.json pnpm-workspace.yaml ./
-COPY packages/shared packages/shared
+COPY packages/shared/package.json packages/shared/
+COPY packages/shared/src packages/shared/src
 COPY packages/model-api packages/model-api
-COPY packages/manta packages/manta
-COPY packages/rescue-vtol packages/rescue-vtol
+# Only data entry points are needed in the server. No Studio assets or model renderer.
+COPY packages/models/aircraft/manta/package.json packages/models/aircraft/manta/
+COPY packages/models/aircraft/manta/src/definition.ts packages/models/aircraft/manta/src/
+COPY packages/models/aircraft/rescue-vtol/package.json packages/models/aircraft/rescue-vtol/
+COPY packages/models/aircraft/rescue-vtol/definition.js packages/models/aircraft/rescue-vtol/
 COPY apps/server/package.json apps/server/
 COPY apps/server/src apps/server/src
 COPY --from=build /app/apps/client/dist/client apps/client/dist/client

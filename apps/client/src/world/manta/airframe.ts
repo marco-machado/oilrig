@@ -1,1 +1,1 @@
-export * from '@marco.machado/manta/airframe';
+export { sill, halfWidthAt } from '@oilrig/manta';

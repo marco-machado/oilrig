@@ -45,7 +45,7 @@ function build(display: Material, light: Lighting) {
   return { group, canopy, cabin: interior.group, rotor, lamps: m.lamps, displayFits, setLayout };
 }
 
-export { attitude, MONO, type Telemetry } from './display.ts';
+export type { Telemetry } from './display.ts';
 export { definition, dimensions } from './definition.ts';
 export const parameters = definition.parameters;
 
@@ -102,3 +102,5 @@ export function createModel(options: Controls = {}) {
   update(0);
   return { ...model, update };
 }
+
+export { sill, halfWidthAt } from './airframe.ts';

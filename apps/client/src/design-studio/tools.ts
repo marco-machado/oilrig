@@ -1,5 +1,5 @@
-import { preset, type Definition, type Part } from '@marco.machado/model-api';
-import { layoutEditor } from '@marco.machado/design-studio';
+import { preset, type Definition, type Part } from '@oilrig/model-api';
+import { layoutEditor } from '@oilrig/model-studio';
 import { previewModule } from './portable/preview.ts';
 import type { Entry } from './catalog.ts';
 import type { StudioModel } from './model.ts';

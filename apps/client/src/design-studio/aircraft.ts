@@ -3,10 +3,10 @@ import {
   type Material, type PerspectiveCamera,
 } from 'three/webgpu';
 import { builtinGIContext, color, float, mix, normalWorld, uniform } from 'three/tsl';
-import { createRescueVTOL } from '@marco.machado/rescue-vtol';
+import { createRescueVTOL } from '@oilrig/rescue-vtol';
 import { DIMS, type DronePose } from '@oilrig/shared';
-import { createManta, LAMPS, definition as mantaSpec, telemetry } from '@marco.machado/manta';
-import { definition as rescueSpec } from '@marco.machado/rescue-vtol/definition';
+import { createManta, LAMPS, definition as mantaSpec, telemetry } from '@oilrig/manta';
+import { definition as rescueSpec } from '@oilrig/rescue-vtol/definition';
 import { U } from '../state.ts';
 import { exteriorCamera, interiorCamera, references } from './manta/index.ts';
 import { OR04 } from './or04/dims.ts';

@@ -3,7 +3,7 @@ import {
   SphereGeometry, TorusGeometry, Vector2, Vector3,
 } from 'three/webgpu';
 import type { Vec3 } from '@oilrig/shared';
-import { Fittings, taperedTube } from '../../world/fittings.ts';
+import { Fittings, taperedTube } from '@oilrig/geometry';
 import type { AgentModel } from './model.ts';
 
 /** A deck crawler with one oversized lifting claw and a smaller precision claw. */

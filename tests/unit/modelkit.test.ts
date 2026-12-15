@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { Registry, preset, type Definition } from '@marco.machado/model-api';
-import { definition as manta } from '@marco.machado/manta/definition';
-import { definition as rescue } from '@marco.machado/rescue-vtol/definition';
-import { createModel } from '@marco.machado/rescue-vtol';
+import { Registry, preset, type Definition } from '@oilrig/model-api';
+import { definition as manta } from '@oilrig/manta/definition';
+import { definition as rescue } from '@oilrig/rescue-vtol/definition';
+import { createModel } from '@oilrig/rescue-vtol';
 import { configureAircraft } from '@oilrig/shared/layout/aircraft.ts';
 
 describe('portable model definitions', () => {

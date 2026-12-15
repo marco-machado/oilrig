@@ -1,1 +1,1 @@
-export type { Model } from '@marco.machado/model-api/model';
+export type { Model } from '@oilrig/model-api';

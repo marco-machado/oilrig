@@ -5,8 +5,8 @@ import {
 import { attribute, color, float, fract, max, mix, sin, smoothstep, vec2 } from 'three/tsl';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { U } from '../state.ts';
-import { mergeAll } from '../world/fittings.ts';
-import { tubeGeometry } from '../world/structure.ts';
+import { mergeAll } from '@oilrig/geometry';
+import { tubeGeometry } from '@oilrig/geometry';
 import { OR04 as D } from './or04/dims.ts';
 import { halfWidthAt, roofAt } from './or04/shell.ts';
 

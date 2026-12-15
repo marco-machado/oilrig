@@ -9,8 +9,8 @@ import {
 } from 'three/tsl';
 import type { DronePose, Vec3 } from '@oilrig/shared';
 import { U } from '../../state.ts';
-import { mergeAll, taperedTube } from '../../world/fittings.ts';
-import { tubeGeometry } from '../../world/structure.ts';
+import { mergeAll, taperedTube } from '@oilrig/geometry';
+import { tubeGeometry } from '@oilrig/geometry';
 import { createPearlCabin, forwardMount } from './cabin.ts';
 import { OR04 } from './dims.ts';
 import { GLASS, hoop, loft, pearlHighlights, phiAtHeight, roofAt, section, smooth01 } from './shell.ts';

@@ -10,10 +10,10 @@ Verified on 2026-12-06 at commit `81739b3`.
 |------|-------|----------|
 | Primary language | TypeScript 7.0.2, ES modules (`"type": "module"`), target ES2024 | `package.json`, `tsconfig.base.json` |
 | Runtime + version | Node >= 24 (`engines`); image `node:24-slim`; CI Node 24. The server runs its `.ts` sources directly, with no build step | `package.json`, `Dockerfile`, `.github/workflows/check.yml` |
-| Package manager | pnpm 12.11.2 (`packageManager`), workspace of `packages/*` and `apps/*` | `package.json`, `pnpm-workspace.yaml` |
-| Module/build system | Vite 8.3.8 builds the client only (`apps/client/dist/client`, four HTML entries, Brotli copies written beside text files). `tsc` is used with `noEmit` for type checking only | `apps/client/vite.config.ts`, `tsconfig.base.json` |
+| Package manager | pnpm 12.11.2 (`packageManager`), private workspaces for apps, shared libraries, grouped models and examples | `package.json`, `pnpm-workspace.yaml` |
+| Module/build system | Vite 8.3.8 builds the Studio separately from the game client (`apps/client/dist/client`, four HTML entries, Brotli copies written beside text files). `tsc` is used with `noEmit` for type checking only | `apps/client/vite.config.ts`, `tsconfig.base.json` |
 
-Workspace packages: `@oilrig/client` (`apps/client`), `@oilrig/server` (`apps/server`), `@oilrig/shared` (`packages/shared`, exported as source `.ts`: `"." -> ./src/index.ts`).
+See the [workspace map](STRUCTURE.md) and [model architecture](../design-studio/architecture.md) for dependencies.
 
 ### 2) Production Frameworks and Dependencies
 
@@ -38,7 +38,7 @@ Workspace packages: `@oilrig/client` (`apps/client`), `@oilrig/server` (`apps/se
 | `typescript` 7.0.2 | Type check (five `tsc -p` projects) | `package.json` `typecheck` |
 | `vitest` 5.1.1 | Test runner, projects `unit` and `server` | `vitest.config.ts` |
 | `@playwright/test` 1.65.1 | Browser suites with installed Chrome + WebGPU flags | `playwright.config.ts` |
-| `vite` 8.3.8 | Client dev server and build; second config for Design Studio | `apps/client/vite.config.ts`, `apps/client/vite.studio.config.ts` |
+| `vite` 8.3.8 | Client dev server and build; second config for Design Studio | `apps/client/vite.config.ts`, `apps/design-studio/vite.config.ts` |
 | `@modelcontextprotocol/client` 2.4.0 | MCP client used by tests and `scripts/smoke.ts` | `package.json`, `scripts/smoke.ts` |
 | `scripts/check.ts` | Repo rules types cannot express (one rule: `name-case`) | `scripts/check.ts` |
 | `scripts/verify-auth.ts` | Interleaving checker for the `/auth` code | `scripts/verify-auth.ts` |

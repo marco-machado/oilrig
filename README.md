@@ -226,16 +226,22 @@ docker logs oilrig 2>&1 | grep -F '[refused]'
 ## Architecture
 
 ```text
-packages/shared   Shared kernel for client and server: procedural platform layout,
+packages/shared/src
+                  Shared kernel for client and server: procedural platform layout,
                   Rapier colliders, CharacterMotor, astronomy, seeded weather,
                   Manta flight model & autopilot, elevator timeline, zod schemas.
 packages/model-api
                   Host-independent model contract, registry and preset validation.
 packages/model-studio
                   Embeddable Three.js inspector, controls, GLB tools and sandbox.
-packages/manta    Manta geometry, instruments, node materials and physical definition.
-packages/rescue-vtol
-                  Portable Three.js rescue aircraft with rotor and nacelle controls.
+packages/shared/geometry
+                  Three.js geometry and instrument helpers shared by models and client.
+packages/models/aircraft
+                  Private workspaces for Manta, Rescue VTOL and the archived OR-04.
+packages/models/characters
+                  Skipper, Fiddler, Courier, Medusa and Heron, one workspace per body.
+apps/design-studio
+                  Independent Vite app with a neutral stage, catalog, editor and offline exports.
 apps/server       Single Node 24 process (runs .ts directly):
   src/server.ts   Hono HTTP app, /ws upgrade & heartbeat, static files, lazy world lifecycle.
   src/auth        /auth routes, PBKDF2-SHA256 hashing, origin checks, session cookies.
@@ -245,8 +251,10 @@ apps/server       Single Node 24 process (runs .ts directly):
   src/api         REST + OpenAPI 3.1, SSE event log, MCP endpoint, API keys & rate limiter.
 apps/client       Three.js WebGPU renderer, TSL FFT ocean & GPU readback, physical sky,
                   procedural materials, clustered lighting, post-processing, audio, UI,
-                  Platform Map (map.html), and Design Studio (design-studio.html).
+                  Platform Map (map.html) and Object Viewer (viewer.html).
 ```
+
+All workspaces are private to this repository. The game and Studio import the same model factories. The server reads only approved aircraft definitions. Run `pnpm studio` for the neutral editor or `pnpm dev` for the game.
 
 The client predicts local movement with the shared `CharacterMotor`, while the server validates poses against the same Rapier colliders (speed/climb budgets, ground contact, geometry collision) and corrects impossible moves.
 
@@ -258,19 +266,20 @@ Further reading: [Architecture](docs/codebase/ARCHITECTURE.md) • [Tech Stack](
 
 | Command | Description |
 |---|---|
-| `pnpm check` | Full CI gate: repo rules, typecheck, Vitest unit & server suites, auth race verifier |
+| `pnpm check` | Check repository rules, workspace boundaries, types, unit and server tests, auth races and isolated builds |
 | `pnpm test` | Run Vitest behaviour suites (`test:unit` and `test:server`, no mocks) |
-| `pnpm typecheck` | Type-check all five TypeScript projects |
+| `pnpm typecheck` | Type-check scripts, apps, tests and the embedded inspector example |
 | `pnpm test:render` | Playwright WebGPU render & interaction suite (requires GPU) |
 | `pnpm test:auth` | End-to-end Playwright account and session flow |
 | `pnpm test:refused` | Playwright verification of non-WebGPU fallback reporting |
 | `pnpm test:touch` | Playwright mobile/touch gameplay and HUD layout suite |
 | `pnpm perf` | Benchmark frame rate and profiler breakdown across six viewpoints (`PERF_QUALITY=ultra`) |
 | `pnpm studio` | Launch [Design Studio](docs/design-studio/README.md) to inspect and tune models, import GLBs, and export GLB, JavaScript or offline HTML |
-| `pnpm studio:build` | Build the complete offline Studio, including the model exporters |
-| `pnpm pack:models` | Pack the model API, Design Studio, Manta and Rescue under `@marco.machado` into `output/models/` for the [independent example](examples/modelkit/README.md) |
+| `pnpm studio:build` | Build `apps/design-studio/dist/design-studio.html` with all exporters embedded |
+| `pnpm test:studio` | Test cameras, controls, sandboxed files, exports and an Oilrig flight in Chrome |
+| `pnpm verify:models` | Load renderer-free definitions and import all eight JavaScript exports with only Three.js installed |
+| `pnpm verify:studio` | Build the Studio and [embedded example](examples/modelkit/README.md) without game sources |
 | `pnpm aircraft <id-or-json>` | Validate a Manta or Rescue deployment preset. Add `--write` to select it for the next build. Try `/?offline&aircraft=rescue-vtol` in the game first. |
-| `pnpm pack:rescue-vtol` | Package the [Rescue VTOL](packages/rescue-vtol/README.md) in `output/models/` for use in another Three.js project |
 | `pnpm ui-page` | Rebuild and verify the component showcase (`oilrig-ui.html`) |
 | `pnpm sfx` | Regenerate or re-encode audio assets (`--encode`, `--recut`, or `ELEVENLABS_API_KEY=...`) |
 | `pnpm screenshots` | Capture verification screenshots to `docs/screenshots/` |

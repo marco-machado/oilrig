@@ -11,9 +11,12 @@ Oilrig: a first-person multiplayer WebGPU world (an offshore platform; the glass
 ```bash
 pnpm dev                          # scripts/dev.ts: the Node server (8787, restarts on change) + Vite on http://localhost:5173
 ALLOW_SIGNUPS=true pnpm dev       # sign-ups are closed by default; open them to make a local account at /signup
+pnpm studio                       # independent Studio at http://127.0.0.1:5186/
+pnpm studio:build                 # apps/design-studio/dist/design-studio.html
+pnpm test:studio                  # Studio and game integration in Chrome
 pnpm preview                      # production build, served by the Node server alone on http://localhost:8787
-pnpm check                        # what CI runs: scripts/check.ts, typecheck, unit + server tests, account race checker (~1 min)
-pnpm typecheck                    # tsc for root, client, server and both test projects
+pnpm check                        # repo rules, types, unit + server tests, auth races, boundaries and isolated builds
+pnpm typecheck                    # tsc for scripts, apps, tests and the inspector example
 pnpm test                         # all Vitest projects
 pnpm test:unit                    # shared code and the world, driven directly (tests/unit)
 pnpm test:server                  # the real server over HTTP and WebSockets (tests/server)
@@ -36,7 +39,7 @@ pnpm vitest run --project unit tests/unit/weather.test.ts -t "physical bounds"
 pnpm exec playwright test tests/e2e/render.spec.ts -g "tender"
 ```
 
-There is no linter: `pnpm typecheck` and `scripts/check.ts` (repo rules types cannot express) are the static checks. `.github/workflows/check.yml` runs `pnpm check` on pull requests and pushes to main.
+Static checks run through `pnpm typecheck`, `scripts/check.ts` and `scripts/check-boundaries.ts`. `.github/workflows/check.yml` runs `pnpm check` and `pnpm build` on pull requests and pushes to main.
 
 - The server reads its settings from the environment (`apps/server/src/config.ts`): the world's variables (`DRONE_STAY_MINUTES=4 pnpm dev`), plus `PORT`, `HOST`, `DATA_DIR`, `STATIC_DIR` and `PUBLIC_ORIGIN`. The README's "Configuration" lists them.
 - The dev database is `apps/server/data/oilrig.db` (`DATA_DIR`; `:memory:` keeps nothing).
@@ -68,7 +71,13 @@ Client and server both import `@oilrig/shared` (source `.ts`, no build step). Th
 - `sim/` holds deterministic models evaluated identically on both sides from the shared clock: astronomy, seeded weather, the drone (schedule, flight model, autopilot), the elevator timeline, the automatic doors' sensors (`sim/doors.ts`: the server decides for everyone, the browser applies the same rule to its own player at once).
 - `protocol/` is the zod schemas for the WebSocket messages (`PROTOCOL_VERSION`) and accounts.
 
-So a change to geometry or movement belongs in `shared`, not in the client or server; dimensions live in `layout/dims.ts`.
+World layout and simulation live in `packages/shared/src`. Aircraft geometry and physical definitions live with their model. The shared aircraft adapter reads the selected preset from `packages/shared/src/layout/aircraft.json`.
+
+### Private models and Design Studio
+
+Keep all local workspaces private under `@oilrig/` with `workspace:*` dependencies. Each model lives under `packages/models/aircraft/<id>` or `packages/models/characters/<id>`. Put reusable drawing code in `packages/shared/geometry` (`@oilrig/geometry`). Use `@oilrig/model-api` for contracts and presets, and `@oilrig/model-studio` for the generic editor. The simulation can only consume the aircraft models’ renderer-free `/definition` entries and the model API. The server owns agent behavior.
+
+`apps/design-studio` owns the neutral stage, catalog, reference views and export plugin. Keep the environment and all game state in `apps/client`. Models never import a host or another model. Registration in the Studio is independent of the playable fleet. See [architecture and workflow](docs/design-studio/architecture.md) and run `pnpm check` after workspace changes. The isolation checks build the Studio without any game sources and load single-model exports outside the workspace.
 
 ### Server (`apps/server`)
 
@@ -88,7 +97,8 @@ So a change to geometry or movement belongs in `shared`, not in the client or se
 
 ### Client (`apps/client`)
 
-Vite app with three entries: the game (`index.html` → `src/main.ts`), the sign-up page and a standalone object viewer (`viewer.html`). `src/ui-page/` is not one of them: it is the interface page, which `pnpm ui-page` builds into `oilrig-ui.html` from the game's own UI code, so a module it imports must not need three.js. In dev, Vite proxies `/auth`, `/ws`, `/api`, `/mcp`, `/healthz` and `/refused` to the Node server (`changeOrigin: false`, or the server's origin check fails). `main.ts` only wires the game together; its parts are in `src/game/`: `stage.ts` builds the renderer, the scene and the world, `game.ts` (`Game`) holds the state they share (what the server last said, and the local stand-ins offline), `session.ts` is coming aboard, leaving and the UI's handlers, `messages.ts` the server's messages, `interact.ts` the E key, `precompile.ts` the startup precompile and `frame.ts` the frame loop; `state.ts` exports `U`, the global TSL uniforms shared by materials, sky, ocean and weather; `render/pipeline.ts` is the post-processing chain; `debug.ts` parses the debug URL parameters. The drone is the two-seat Manta, and `DIMS.DRONE` is the one description of it (seats, the `fans` table, the hull's stations): colliders, exit spots, the navmesh, cameras and the model all read it, so a fan's position is written nowhere else. Its client side is `src/world/drone.ts`, which holds what it does: the model as the game drives it (`Drone`: rotors, lamps, spray, the flight display), the poses a pilot streams (`DronePoses`), boarding and flying (`DroneSeat`), its sound (`DroneSound`) and the overlay's readout (`flightReadout`). What it looks like is in `src/world/manta/` (airframe, cabin, finishes), built with the geometry helpers in `src/world/fittings.ts`; only what others share is elsewhere (the shared `sim/drone.ts`, `game/chaseCamera.ts`, the flight overlay `FlightOverlay` in `src/world/flightOverlay.ts`, which the interface page draws too, and its styles in `ui/screens.css`). The Design Studio shows that same `Drone`, and keeps the four-seat OR-04 the game flew before in `src/design-studio/or04/`, with its own dimensions, which the game does not import.
+Vite app with four entries: the map, the game (`index.html` → `src/main.ts`), the sign-up page and a standalone object viewer (`viewer.html`). `src/ui-page/` is not one of them: it is the interface page, which `pnpm ui-page` builds into `oilrig-ui.html` from the game's own UI code, so a module it imports must not need three.js. In dev, Vite proxies `/auth`, `/ws`, `/api`, `/mcp`, `/healthz` and `/refused` to the Node server (`changeOrigin: false`, or the server's origin check fails). `main.ts` only wires the game together; its parts are in `src/game/`: `stage.ts` builds the renderer, the scene and the world, `game.ts` (`Game`) holds the state they share (what the server last said, and the local stand-ins offline), `session.ts` is coming aboard, leaving and the UI's handlers, `messages.ts` the server's messages, `interact.ts` the E key, `precompile.ts` the startup precompile and `frame.ts` the frame loop; `state.ts` exports `U`, the global TSL uniforms shared by materials, sky, ocean and weather; `render/pipeline.ts` is the post-processing chain; `debug.ts` parses the debug URL parameters. The game adapter in `apps/client/src/world/drone.ts` supplies simulation telemetry, lights, audio, spray and world placement to Manta or Rescue VTOL. Both use the same definitions as the shared simulation. Validate a deployment with `pnpm aircraft <model-or-preset>`. Only `--write` changes the configuration. Rebuild the client and restart the server together.
+
 
 ## Rules and what enforces them
 

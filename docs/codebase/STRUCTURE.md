@@ -9,15 +9,20 @@ Verified on 2026-12-06 at commit `81739b3`. 391 tracked files.
 | Path | Purpose | Evidence |
 |------|---------|----------|
 | `packages/shared/` | `@oilrig/shared`: world layout as data, Rapier colliders, character motor, deterministic sims, zod protocol, snapshot interpolation. Imported as source by client, server and tests | `packages/shared/src/index.ts` |
+| `packages/shared/geometry/` | Shared Three.js helpers, independent of the simulation | `packages/shared/geometry/index.ts` |
+| `packages/models/` | Private aircraft and character workspaces | `packages/models/aircraft/`, `packages/models/characters/` |
+| `packages/model-api/` | Model contract, presets and registry | `packages/model-api/src/index.ts` |
+| `packages/model-studio/` | Reusable inspector, player and file support | `packages/model-studio/src/index.ts` |
+| `apps/design-studio/` | Independent neutral viewer and editor | `apps/design-studio/src/main.ts` |
 | `apps/server/` | `@oilrig/server`: the one Node process (HTTP, `/ws`, `/auth`, `/api/v1`, `/mcp`, static files, SQLite) | `apps/server/src/server.ts` |
-| `apps/client/` | `@oilrig/client`: Vite app (game, sign-up, map, object viewer, Design Studio) | `apps/client/vite.config.ts` |
+| `apps/client/` | `@oilrig/client`: Vite app (game, sign-up, map, object viewer) | `apps/client/vite.config.ts` |
 | `tests/unit/` | Vitest project `unit`: shared code and the world driven directly | `vitest.config.ts` |
 | `tests/server/` | Vitest project `server`: the real server over HTTP and WebSockets | `tests/server/helpers.ts` |
 | `tests/e2e/` | Playwright specs (render, auth, map, design-studio, perf, trace, screenshots) | `playwright.config.ts` |
 | `scripts/` | Node-run TypeScript tools: `dev`, `check`, `verify-auth`, `bench`, `smoke`, `bot`, `sfx`, `trace-report` | `package.json` scripts |
 | `docs/` | Performance notes, postmortems, cloud-session setup, Design Studio guide, place pictures, UI design reference | `docs/*.md` |
 | `assets/` | Sound masters (`assets/sfx`), encoded by `pnpm sfx --encode` into `apps/client/public/sfx` | `README.md`, `scripts/sfx.ts` |
-| `.github/workflows/check.yml` | CI: `pnpm check` on PRs and pushes to main | the file |
+| `.github/workflows/check.yml` | CI runs `pnpm check` and `pnpm build` on PRs and pushes to main | the file |
 | `.claude/` | Agent settings, the dev-server guard hook, launch configs, skills (ten `threejs-*` skills pinned in `skills-lock.json`, plus `verify-auth-races`) | `.claude/settings.json`, `skills-lock.json` |
 | `Dockerfile` | The container image | the file |
 | `CLAUDE.md`, `AGENTS.md`, `README.md` | Agent rules; Codex browser-test notes; features, API, deploy | the files |
@@ -27,7 +32,8 @@ Not source (gitignored): `node_modules`, `dist`, `bench-results/` (1.1 GB), `out
 ### 2) Entry Points
 
 - Main runtime entry: `apps/server/src/main.ts` (reads env, calls `startServer`, handles SIGINT/SIGTERM).
-- Client entries (Vite `rolldownOptions.input`): `index.html` -> `src/main.ts` (game), `signup.html` -> `src/signup.ts`, `map.html` -> `src/map/`, `viewer.html` -> `src/viewer/`. `design-studio.html` -> `src/design-studio/` is built by the separate `vite.studio.config.ts`.
+- Client entries (Vite `rolldownOptions.input`): `index.html` -> `src/main.ts` (game), `signup.html` -> `src/signup.ts`, `map.html` -> `src/map/`, `viewer.html` -> `src/viewer/`.
+- Studio entry at `apps/design-studio/index.html` loads `src/main.ts` and builds to `apps/design-studio/dist/design-studio.html`.
 - Secondary entry points: `scripts/dev.ts` (spawns the server under `node --watch-path` plus Vite), `scripts/check.ts`, `scripts/verify-auth.ts`, `scripts/bench.ts`, `scripts/smoke.ts`, `scripts/bot.ts`, `scripts/sfx.ts`, `scripts/trace-report.ts`.
 - How entry is selected: `package.json` scripts (`start`, `dev`, `build`, `studio`); the Docker `CMD` is `node apps/server/src/main.ts`.
 
@@ -56,7 +62,7 @@ Not source (gitignored): `node_modules`, `dist`, `bench-results/` (1.1 GB), `out
 ### 5) Evidence
 
 - scan.py output ("DIRECTORY TREE", "MONOREPO SIGNALS"), `git ls-files`, `git worktree list`, `git check-ignore -v`, `du -sh`
-- `package.json`, `apps/client/vite.config.ts`, `apps/client/vite.studio.config.ts`, `.gitignore`
+- `package.json`, `apps/client/vite.config.ts`, `apps/design-studio/vite.config.ts`, `.gitignore`
 - `packages/shared/src/index.ts`, `packages/shared/package.json`
 - `apps/server/src/main.ts`, `apps/server/src/server.ts`, `apps/server/src/world/runtime.ts`
 - `CLAUDE.md` (stated boundaries, cross-checked against the imports in the files above)

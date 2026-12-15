@@ -16,11 +16,11 @@ pnpm test:unit               # vitest run --project unit
 pnpm test:server             # vitest run --project server
 pnpm vitest run --project unit tests/unit/weather.test.ts -t "physical bounds"   # one test
 pnpm verify:auth             # scripts/verify-auth.ts: every interleaving of the /auth code
-pnpm check                   # check.ts + typecheck + test + verify:auth (CI)
+pnpm check                   # rules, boundaries, types, tests, auth and isolated model and Studio checks
 pnpm test:render             # Playwright: every quality preset renders without errors
 pnpm test:auth               # Playwright: accounts end to end
 pnpm exec playwright test tests/e2e/map.spec.ts            # no package script
-pnpm exec playwright test tests/e2e/design-studio.spec.ts  # no package script
+pnpm test:studio             # independent editor and game integration
 pnpm perf | pnpm trace | pnpm screenshots | pnpm bench     # measurement, not pass/fail suites
 # coverage: [TODO] not configured
 ```
@@ -56,10 +56,10 @@ pnpm perf | pnpm trace | pnpm screenshots | pnpm bench     # measurement, not pa
 
 - Coverage tool + threshold: [TODO] none configured (no `coverage` key in `vitest.config.ts`, no coverage script).
 - Current reported coverage: [TODO] never measured in the repo.
-- CI: `.github/workflows/check.yml` runs `pnpm check` on PRs and pushes to main (20-minute timeout). Playwright suites are not in CI.
+- CI: `.github/workflows/check.yml` runs `pnpm check` and `pnpm build` on PRs and pushes to main (20-minute timeout). Playwright suites are not in CI.
 - Known gaps/flaky areas:
   - Browser suites run only by hand on a GPU machine; a rendering regression cannot fail CI.
-  - `tests/e2e/map.spec.ts` and `design-studio.spec.ts` have no package script and are absent from the README's test section.
+  - `tests/e2e/map.spec.ts` has no package script and is absent from the README's test section.
   - The client's rendering code has no Node-side tests apart from `tests/unit/audio.test.ts`, `drone-view.test.ts`, `gait.test.ts`, `chat-command.test.ts` and `environment.test.ts`; it is covered by Playwright.
   - Timeouts are long (unit 120 s, server 60 s, Playwright 120 s), so a hang is slow to surface.
 

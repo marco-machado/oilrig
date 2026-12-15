@@ -2,6 +2,8 @@
 
 Verified on 2026-12-06 at commit `81739b3`.
 
+The [Studio and model architecture](../design-studio/architecture.md) covers the private model workspaces, data entry points, shared geometry and independent Studio app.
+
 ## Core Sections (Required)
 
 ### 1) Architectural Style

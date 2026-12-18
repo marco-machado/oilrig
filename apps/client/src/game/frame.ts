@@ -234,7 +234,8 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
       net.send({ type: 'pose', seq: g.poseSeq++, p: [...s.position], v: [player.velocity.x, s.velocity[1], player.velocity.z], yaw: controls.yaw, pitch: controls.pitch, grounded: s.grounded });
       if (seat.flight) {
         const fp = seat.flight.pose;
-        net.send({ type: 'drone', p: fp.position, v: fp.velocity, yaw: fp.yaw, pitch: fp.pitch, roll: fp.roll, rotor: fp.rotor, grounded: seat.flight.grounded });
+        net.send({ type: 'drone', p: fp.position, v: fp.velocity, yaw: fp.yaw, pitch: fp.pitch, roll: fp.roll, rotor: fp.rotor,
+          motorRpm: fp.motorRpm, skidCompression: fp.skidCompression, grounded: seat.flight.grounded });
       }
     }
     prof.end('net');

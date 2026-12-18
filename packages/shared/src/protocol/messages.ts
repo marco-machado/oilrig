@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { NET } from '../config.ts';
 import { DRONE } from '../layout/dims.ts';
+import { MANTA_COMFORT_CONFIG } from '../sim/manta.ts';
 import { WEATHER_KINDS } from '../sim/weather.ts';
 
 const finite = z.number().finite();
@@ -52,6 +53,7 @@ export const BoardMsg = z.object({ type: z.literal('board') });
 /** Climb out of the drone at `p` (feet), next to it. */
 export const UnboardMsg = z.object({ type: z.literal('unboard'), p: vec3 });
 
+const motorRpm = finite.min(0).max(MANTA_COMFORT_CONFIG.maxRpm);
 export const DronePoseSchema = z.object({
   p: vec3,
   v: vec3,
@@ -59,6 +61,8 @@ export const DronePoseSchema = z.object({
   pitch: finite,
   roll: finite,
   rotor: finite,
+  motorRpm: z.tuple([motorRpm, motorRpm, motorRpm, motorRpm]).optional(),
+  skidCompression: finite.min(0).max(0.08).optional(),
   grounded: z.boolean(),
 });
 export type DronePoseMsg = z.infer<typeof DronePoseSchema>;

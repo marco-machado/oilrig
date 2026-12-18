@@ -18,7 +18,7 @@ function build(display: Material, light: Lighting) {
   const group = new Group();
   group.name = 'Manta';
   const m = finishes(light);
-  const { body, canopy, rotor } = airframe(m);
+  const { body, canopy, rotor, gear } = airframe(m);
   const interior = cabin(m, display);
   group.add(body, canopy, interior.group);
 
@@ -42,7 +42,7 @@ function build(display: Material, light: Lighting) {
       seat.position.set(x, y - baseY, z - baseZ);
     });
   }
-  return { group, canopy, cabin: interior.group, rotor, lamps: m.lamps, displayFits, setLayout };
+  return { group, canopy, cabin: interior.group, rotor, gear, lamps: m.lamps, displayFits, setLayout };
 }
 
 export type { Telemetry } from './display.ts';
@@ -50,6 +50,7 @@ export { definition, dimensions } from './definition.ts';
 export const parameters = definition.parameters;
 
 export interface Inputs extends Telemetry {
+  skidCompression?: number;
   exposure?: number;
   night?: number;
   ambient?: readonly [number, number, number];
@@ -68,7 +69,11 @@ export function createManta() {
     if (input.ambient) light.ambient.value.set(...input.ambient);
     else light.ambient.value.set(1, 1, 1);
     const rpm = input.rotorRpm / (dimensions.rotorHz * 60);
-    visual.rotor.update(dt, rpm);
+    visual.rotor.update(dt, input.rotorRpm, input.motorRpm);
+    // The host lowers the cabin. Shorten the struts around their upper mounts.
+    const compression = input.skidCompression ?? 0;
+    visual.gear.position.y = compression;
+    visual.gear.scale.y = 1 - compression / 0.7;
     if (visual.cabin.visible) display.update(dt, input);
     const running = rpm > 0.05;
     const low = input.agl !== null && input.agl < 60 && input.agl > 0.4 && rpm > 0.5;

@@ -11,8 +11,9 @@ export const dimensions = {
   /** The ring round each fan: how far it stands out beyond the blades, and its height above and below their plane. */
   fanRim: { width: 0.112, height: 0.134 } as const,
   blades: 4,
-  /** Revolutions per second the fans are drawn turning at, at hover rpm. */
-  rotorHz: 4.14,
+  /** Physical rates. Only the renderer slows the apparent rotation. */
+  rotorHz: 1600 / 60,
+  maxRpm: 2250,
   /** Hull: nose and tail tips along z, widest half-width, roof and keel heights above the skids, the cabin floor. */
   body: { nose: -3.32, tail: 3.34, halfWidth: 1.18, roof: 2.22, belly: 0.4, floor: 0.611 } as const,
   /**
@@ -38,12 +39,12 @@ export const dimensions = {
 const range = (label: string, unit: string, min: number, max: number, initial = 0) =>
   ({ type: 'range' as const, label, unit, min, max, initial, step: 1 });
 
-const { body, skids, seats, seatedEye, rotorHz } = dimensions;
+const { body, skids, seats, seatedEye, maxRpm } = dimensions;
 const point = (x: number, y: number, z: number): [number, number, number] => [x, y, z];
 export const definition = {
   id: 'manta', version: '0.1.0',
   parameters: {
-    rotorRpm: range('Rotor speed', ' rpm', 0, Math.round(rotorHz * 60)),
+    rotorRpm: range('Rotor speed', ' rpm', 0, maxRpm),
     altitude: range('Altitude', ' m', 0, 10000, 20),
     agl: range('Height above ground', ' m', 0, 10000),
     speed: range('Airspeed', ' m/s', 0, 150),

@@ -3,6 +3,7 @@ import { PLAYER } from '../config.ts';
 import { DRONE } from '../layout/dims.ts';
 import type { Vec3 } from '../layout/types.ts';
 import type { StaticWorld } from '../physics/colliders.ts';
+import { MANTA_COMFORT_CONFIG as comfort, MantaController, type MotorRpm } from './manta.ts';
 import { mulberry32 } from './weather.ts';
 
 // The platform's passenger drone. When nobody flies it, the server runs its schedule
@@ -48,8 +49,10 @@ export interface DronePose {
   yaw: number;
   pitch: number;
   roll: number;
-  /** Rotor speed as a fraction of hover rpm, 0..1. */
+  /** Mean rotor speed as a fraction of hover rpm. Can exceed one in a climb. */
   rotor: number;
+  motorRpm?: MotorRpm;
+  skidCompression?: number;
   /** Height of the skids above the pad when over it, else above the sea. */
   altitude: number;
 }
@@ -269,7 +272,7 @@ function placeAt(s: DroneState, now: number): { p: Vec3; yaw: number } {
 function rotorAt(s: DroneState, now: number): number {
   const e = now - s.t0;
   if (s.phase === 'away') return 0;
-  if (s.phase === 'piloted') return ROTOR_IDLE;
+  if (s.phase === 'piloted') return DRONE.model === 'manta' ? 0 : ROTOR_IDLE;
   if (s.phase !== 'landed') return 1;
   const down = 1 - smooth(e / DRONE_TIMING.spinDownMs);
   const up = smooth(1 - (s.until - now) / DRONE_TIMING.spinUpMs);
@@ -844,9 +847,8 @@ const SPEED_GAIN = 30;
 const LEAN_GAIN = 5;
 
 /**
- * Arcade multicopter flown by its pilot's browser: velocity follows the stick with limited
- * acceleration, it holds position when the stick is released, turns towards where the pilot
- * looks, and collides with the platform through Rapier's character controller.
+ * Piloted flight. The Manta and Rescue VTOL share Rapier contact resolution,
+ * with separate guidance and propulsion models.
  */
 export class DroneFlight {
   /** The hull, then the fans' plane (VOLUMES). */
@@ -858,6 +860,7 @@ export class DroneFlight {
   yaw = 0;
   pitch = 0;
   roll = 0;
+  private manta?: MantaController;
   rotor = ROTOR_IDLE;
   grounded = true;
   /** The acceleration it is flying with now: what it leans by. */
@@ -868,7 +871,7 @@ export class DroneFlight {
 
   /** Whether the rotors are still coming up to speed for a lift-off the pilot has asked for. */
   get spooling() {
-    return this.grounded && this.asking && this.rotor < ROTOR_LIFT;
+    return this.grounded && this.asking && (this.manta !== undefined || this.rotor < ROTOR_LIFT);
   }
 
   constructor(sw: StaticWorld, start: Vec3, yaw: number) {
@@ -893,6 +896,13 @@ export class DroneFlight {
     this.accel.x = this.accel.y = this.accel.z = 0;
     this.yawRate = 0;
     this.yaw = yaw;
+    if (DRONE.model === 'manta') {
+      this.pitch = this.roll = 0;
+      this.asking = false;
+      this.grounded = skidsSupported(this.sw, p, yaw);
+      this.manta = new MantaController(!this.grounded);
+      this.rotor = this.manta.rotor;
+    }
     this.sync();
   }
 
@@ -934,6 +944,29 @@ export class DroneFlight {
   }
 
   step(input: DroneInput, dt: number) {
+    if (!this.manta) return this.stepRescue(input, dt);
+    const m = this.manta;
+    this.asking = input.up > 0.05;
+    if (this.grounded) {
+      const ready = m.spool(this, this.asking, dt);
+      this.rotor = m.rotor;
+      if (!ready) return;
+      this.grounded = false;
+    }
+    const below = this.groundBelow(Math.max(8, this.position.y + 2));
+    m.fly(this, input, dt, below ?? Infinity, below === null ? DRONE.minSeaAltitude : null, DRONE.maxAltitude);
+    this.rotor = m.rotor;
+    const sink = this.velocity.y;
+    // Rapier can report proximity during the flare before the runners touch.
+    const stillDescending = below !== null && below > 0.03 && sink < -0.05;
+    this.integrate(dt, this.asking || stillDescending);
+    if (this.grounded) {
+      m.land(sink);
+      this.velocity.x = this.velocity.y = this.velocity.z = 0;
+    }
+  }
+
+  private stepRescue(input: DroneInput, dt: number) {
     const fx = -Math.sin(input.yaw);
     const fz = -Math.cos(input.yaw);
     const rx = -fz;
@@ -1020,6 +1053,27 @@ export class DroneFlight {
       this.yawRate = 0;
     }
 
+    this.integrate(dt, lifting);
+
+    // It leans by the acceleration it flies with; on its skids it stands level.
+    if (this.grounded) {
+      const settle = Math.min(1, 12 * dt);
+      this.pitch -= this.pitch * settle;
+      this.roll -= this.roll * settle;
+    } else {
+      const tilt = tiltFrom([acc.x, 0, acc.z], [this.velocity.x, 0, this.velocity.z], this.yaw);
+      this.pitch = tilt.pitch;
+      this.roll = tilt.roll;
+    }
+    // On the ground the rotors idle, or spool up for a lift-off the pilot asks for; in the air
+    // they work harder for a climb and for speed.
+    const effort = this.grounded ? (asking ? 1.0 : ROTOR_IDLE) : 0.85 + 0.1 * Math.max(0, up) + (0.1 * speed) / DRONE.maxSpeed;
+    const rate = this.grounded ? (asking ? 2.2 : 1.6) : 2.5;
+    this.rotor += (Math.min(1.1, effort) - this.rotor) * Math.min(1, rate * dt);
+  }
+
+  private integrate(dt: number, keepFlying: boolean) {
+    const acc = this.accel;
     const desired = { x: this.velocity.x * dt, y: this.velocity.y * dt, z: this.velocity.z * dt };
     this.sync();
     const { moved, onSkids } = this.move(desired);
@@ -1037,31 +1091,18 @@ export class DroneFlight {
       this.velocity.z *= 0.3;
       acc.z = 0;
     }
-    if (stopped(moved.y, desired.y)) this.velocity.y = acc.y = 0;
+    if (stopped(moved.y, desired.y)) {
+      this.velocity.y = acc.y = 0;
+      this.manta?.verticalContact();
+    }
     // Landed takes a floor under the skids: stopped by a rail or a deck's edge under the hull, it hovers there.
     this.grounded =
-      onSkids && !lifting && Math.hypot(this.velocity.x, this.velocity.z) < 2.5 && skidsSupported(this.sw, [this.position.x, this.position.y, this.position.z], this.yaw);
+      onSkids && !keepFlying && Math.hypot(this.velocity.x, this.velocity.z) < 2.5 && skidsSupported(this.sw, [this.position.x, this.position.y, this.position.z], this.yaw);
     if (this.grounded) {
       this.velocity.x *= Math.max(0, 1 - 6 * dt);
       this.velocity.z *= Math.max(0, 1 - 6 * dt);
     }
     this.sync();
-
-    // It leans by the acceleration it flies with; on its skids it stands level.
-    if (this.grounded) {
-      const settle = Math.min(1, 12 * dt);
-      this.pitch -= this.pitch * settle;
-      this.roll -= this.roll * settle;
-    } else {
-      const tilt = tiltFrom([acc.x, 0, acc.z], [this.velocity.x, 0, this.velocity.z], this.yaw);
-      this.pitch = tilt.pitch;
-      this.roll = tilt.roll;
-    }
-    // On the ground the rotors idle, or spool up for a lift-off the pilot asks for; in the air
-    // they work harder for a climb and for speed.
-    const effort = this.grounded ? (asking ? 1.0 : ROTOR_IDLE) : 0.85 + 0.1 * Math.max(0, up) + (0.1 * speed) / DRONE.maxSpeed;
-    const rate = this.grounded ? (asking ? 2.2 : 1.6) : 2.5;
-    this.rotor += (Math.min(1.1, effort) - this.rotor) * Math.min(1, rate * dt);
   }
 
   /** Clearance under the skids, if anything solid is within `max` metres. */
@@ -1085,6 +1126,8 @@ export class DroneFlight {
       pitch: this.pitch,
       roll: this.roll,
       rotor: this.rotor,
+      motorRpm: this.manta && [...this.manta.rpm],
+      skidCompression: this.manta?.skidCompression,
       altitude: altitudeOf(p),
     };
   }
@@ -1102,8 +1145,8 @@ export type AutopilotStage = 'climb' | 'cruise' | 'hold' | 'descend' | 'landed' 
 /** Heading the drone parks with on the pad: nose towards the platform. */
 export const PAD_YAW = yawFacing(-1, 0);
 /** Comfortable accelerations the autopilot plans with, well inside the flight model's limits. */
-const AP_ACCEL = 3.5;
-const AP_VACCEL = 2.5;
+const AP_ACCEL = DRONE.model === 'manta' ? 0.8 : 3.5;
+const AP_VACCEL = DRONE.model === 'manta' ? 0.45 : 2.5;
 /** Within this of an intermediate waypoint, it carries on to the next one without stopping. */
 const AP_PASS = 3;
 /** Over the pad: how close (m) and slow (m/s) before it starts down. */
@@ -1159,7 +1202,8 @@ export class DroneAutopilot {
       yaw = PAD_YAW;
       const lined = Math.abs(angleDiff(flight.yaw, PAD_YAW)) < 0.25 && Math.hypot(dx, dz) < AP_OVER_PAD;
       this.stage = padOccupied && p[1] - PAD[1] > 2.5 ? 'hold' : 'descend';
-      want = [dx * 1.2 * k, this.stage === 'descend' && lined ? -DRONE.maxDescent : 0, dz * 1.2 * k];
+      const gain = DRONE.model === 'manta' ? 0.36 : 1.2;
+      want = [dx * gain * k, this.stage === 'descend' && lined ? -DRONE.maxDescent : 0, dz * gain * k];
       if (flight.grounded) {
         this.stage = 'landed';
         return hold;
@@ -1180,9 +1224,13 @@ export class DroneAutopilot {
       // Speed along the leg: as fast as the envelope allows, braking in time to stop at the
       // end of the last leg (intermediate waypoints are flown through).
       const dh = Math.hypot(d[0], d[2]);
-      const brakeH = last ? Math.sqrt(2 * AP_ACCEL * dh) : DRONE.maxSpeed;
+      // The passenger preset must also slow before a corner. Otherwise the
+      // long stopping distance carries it well past the start of a climb.
+      const slow = last || DRONE.model === 'manta';
+      const brakeH = slow ? Math.sqrt(2 * AP_ACCEL * dh) : DRONE.maxSpeed;
       const brakeV = Math.sqrt(2 * AP_VACCEL * Math.abs(d[1]));
       let vh = Math.min(DRONE.maxSpeed, brakeH);
+      if (DRONE.model === 'manta') vh = Math.min(vh, dh * 0.34);
       let vy = Math.sign(d[1]) * Math.min(d[1] > 0 ? DRONE.maxClimb : DRONE.maxDescent, brakeV);
       // Keep to the straight line between waypoints: scale both so neither runs ahead.
       if (dh > 1e-3 && Math.abs(d[1]) > 1e-3) {
@@ -1222,9 +1270,11 @@ function toStick(v: Vec3, yaw: number): DroneInput {
   const fz = -Math.cos(yaw);
   const rx = -fz;
   const rz = fx;
+  const forward = v[0] * fx + v[2] * fz;
+  const manta = DRONE.model === 'manta';
   return {
-    forward: (v[0] * fx + v[2] * fz) / DRONE.maxSpeed,
-    right: (v[0] * rx + v[2] * rz) / DRONE.maxSpeed,
+    forward: forward / (manta && forward < 0 ? comfort.maxSpeedBack : DRONE.maxSpeed),
+    right: (v[0] * rx + v[2] * rz) / (manta ? comfort.maxSpeedLat : DRONE.maxSpeed),
     up: v[1] > 0 ? v[1] / DRONE.maxClimb : v[1] / DRONE.maxDescent,
     yaw,
   };

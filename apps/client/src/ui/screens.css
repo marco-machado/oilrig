@@ -663,21 +663,16 @@
 }
 
 .oh-rotor__track {
-  position: relative;
-  width: 44px;
-  height: 4px;
-  border-radius: 2px;
-  background: rgba(232, 239, 242, 0.12);
-  overflow: hidden;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  width: 35px;
 }
 
 .oh-rotor__track i {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 0;
+  height: 4px;
   border-radius: 2px;
-  background: var(--oh-sea);
-  transition: width 120ms linear;
+  background: linear-gradient(to right, var(--oh-sea) var(--level), rgba(232, 239, 242, 0.12) var(--level));
 }
 
 .oh-rotor__label {
@@ -833,8 +828,13 @@
     min-width: 0;
   }
 
+  .oh-rotor {
+    grid-auto-flow: row;
+    gap: 3px;
+  }
+
   .oh-rotor__track {
-    width: 25px;
+    width: 40px;
   }
 
   .oh-flight--summary .oh-gauges {

@@ -75,7 +75,7 @@ describe('an agent in the drone', () => {
       agents.remove(a);
     }
   });
-  // Last of these: a failure in mid-flight leaves the drone in the air, flying itself home.
+
   it('sits in the passenger seat, never the pilot’s, and goes where a person flies the drone', async () => {
     const a = agents.spawn(KEY, 'Rider', 'helipad');
     let pilot: ReturnType<typeof person> | null = null;
@@ -110,7 +110,12 @@ describe('an agent in the drone', () => {
       world.handle(pilot.conn, pilot.p, { type: 'board' });
       expect(world.crew.seats).toEqual([pilot.p.info.id, a.id]);
       expect(world.drone.state.phase).toBe('piloted');
+      // The server limits travel by elapsed time. Space the three pilot
+      // snapshots out to allow for spin-up, a five-metre climb, a turn and a landing.
+      const start = Date.now();
+      vi.useFakeTimers({ toFake: ['Date'], now: start });
       const up: Vec3 = [PAD[0], PAD[1] + 5, PAD[2]];
+      vi.setSystemTime(start + 8_000);
       world.handle(pilot.conn, pilot.p, { type: 'drone', p: up, v: [0, 0, 0], yaw: 0.3, pitch: 0, roll: 0, rotor: 1, grounded: false });
       tick();
       const [, y] = a.player.pose.p;
@@ -125,6 +130,7 @@ describe('an agent in the drone', () => {
       expect(seen.drone).toMatchObject({ phase: 'piloted', passengers: 1 });
       // Its view turns with the drone: what it faces, and the field of view look reports from.
       expect(seen.self.heading).toBe(Math.round(headingOf(0.3)));
+      vi.setSystemTime(start + 12_000);
       world.handle(pilot.conn, pilot.p, { type: 'drone', p: up, v: [0, 0, 0], yaw: 1.3, pitch: 0, roll: 0, rotor: 1, grounded: false });
       tick();
       expect(service.status(KEY, a.id).heading).toBe(Math.round(headingOf(1.3)));
@@ -137,7 +143,9 @@ describe('an agent in the drone', () => {
       // Back on the pad, turned half round from where it took off, it climbs out beside its
       // seat as the drone now stands, onto the deck: not back where it climbed in.
       const yaw = 0.3 + Math.PI;
+      vi.setSystemTime(start + 20_000);
       world.handle(pilot.conn, pilot.p, { type: 'drone', p: [...PAD], v: [0, 0, 0], yaw, pitch: 0, roll: 0, rotor: 0.4, grounded: true });
+      expect(world.droneGrounded).toBe(true);
       const left = await act(a, { type: 'interact', target: 'drone' });
       expect(left.status).toBe('left');
       expect(left.avatar.body).toEqual({ kind: 'walking' });
@@ -158,6 +166,7 @@ describe('an agent in the drone', () => {
       world.handle(pilot.conn, pilot.p, { type: 'unboard', p: [PAD[0] - 5, PAD[1], PAD[2] + 2] });
       expect(world.drone.state.phase).toBe('landed');
     } finally {
+      vi.useRealTimers();
       if (pilot) world.disconnect(pilot.p, pilot.conn);
       agents.remove(a);
     }

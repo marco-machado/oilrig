@@ -6,6 +6,8 @@ import { dimensions } from './definition.ts';
 
 export interface Telemetry {
   rotorRpm: number;
+  /** Physical rpm in FL, FR, RL, RR order. Standalone previews may supply only the mean. */
+  motorRpm?: readonly [number, number, number, number];
   altitude: number;
   agl: number | null;
   speed: number;
@@ -69,7 +71,7 @@ export function flightDisplay(faceAspect: number, U: Lighting) {
     const values = [String(Math.round(altitude)), agl === null ? '—' : Math.max(0, agl).toFixed(1),
       String(Math.round(speed * 3.6)), (climb >= 0 ? '+' : '') + climb.toFixed(1),
       String((Math.round(heading) % 360 + 360) % 360).padStart(3, '0')];
-    const key = [state, rotor, pitch.toFixed(2), roll.toFixed(2), ...values].join('/');
+    const key = [state, Math.round(pose.rotorRpm), pose.motorRpm?.map(Math.round), pitch.toFixed(2), roll.toFixed(2), ...values].join('/');
     if (key === previous) return;
     previous = key;
     ctx.setTransform(canvas.width / W, 0, 0, 1, 0, 0);
@@ -90,6 +92,16 @@ export function flightDisplay(faceAspect: number, U: Lighting) {
     ctx.fillStyle = '#b4c9cd';
     ctx.font = '500 19px ' + MONO;
     ctx.fillText('RPM', first.x + 94, first.y + 61);
+    ctx.fillText(String(Math.round(pose.rotorRpm)), first.x + 94, first.y + 84);
+    if (pose.motorRpm) {
+      pose.motorRpm.forEach((rpm, i) => {
+        const x = bar.x + (i % 2) * 45, y = bar.y + 13 + Math.floor(i / 2) * 9;
+        ctx.fillStyle = '#435458';
+        ctx.fillRect(x, y, 39, 5);
+        ctx.fillStyle = '#84e5ed';
+        ctx.fillRect(x, y, 39 * rpm / dimensions.maxRpm, 5);
+      });
+    }
     ctx.fillStyle = '#33464c';
     ctx.fillRect(first.x - 14, 125, 3 * 168 - 8, 2);
     for (let i = 0; i < labels.length; i++) {

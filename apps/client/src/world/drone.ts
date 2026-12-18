@@ -13,6 +13,7 @@ import {
   DroneFlight,
   type DronePose,
   type DronePoseMsg,
+  type MotorRpm,
   type DroneState,
   PLAYER,
   type Vec3,
@@ -136,13 +137,19 @@ const SWAY_FULL_WIND = 17;
  * follow it.
  */
 export function swayPose<T extends DronePose & { grounded?: boolean }>(pose: T, t: number, wind = 0): T {
+  // The collision pose stays at skid level. Move the cabin and everyone
+  // riding in it together, while the renderer keeps the runners on the pad.
+  if (pose.skidCompression) {
+    const [x, y, z] = pose.position;
+    pose = { ...pose, position: [x, y - pose.skidCompression, z] };
+  }
   if (!pose.visible || pose.grounded || pose.rotor < 0.5) return pose;
   const speed = Math.hypot(pose.velocity[0], pose.velocity[2]);
   const k = (0.45 + 0.55 * Math.max(0, 1 - speed / 12)) * Math.max(0, Math.min(1, pose.altitude / 4));
   if (k <= 0) return pose;
   const w = Math.max(0, Math.min(1, wind / SWAY_FULL_WIND));
   // Gusts come and go over ten seconds or so; in still air the sway stays slight.
-  const rough = k * (1 + 3 * w * (0.6 + 0.4 * wander(t, 0.31, 1)));
+  const rough = k * ((pose.motorRpm ? 0 : 1) + 3 * w * (0.6 + 0.4 * wander(t, 0.31, 1)));
   const push = 0.07 * w * rough;
   return {
     ...pose,
@@ -166,11 +173,17 @@ export function cabinPose<T extends DronePose>(pose: T): T {
   return { ...pose, pitch: pose.pitch * CABIN_LEAN.pitch, roll: pose.roll * CABIN_LEAN.roll };
 }
 
+function blendMotors(a: Pick<DronePose, 'motorRpm' | 'skidCompression'>, b: typeof a, lerp: (x: number, y: number) => number) {
+  const previous = a.motorRpm;
+  const motorRpm = previous && b.motorRpm ? b.motorRpm.map((v, i) => lerp(previous[i], v)) as MotorRpm : b.motorRpm;
+  return { motorRpm, skidCompression: lerp(a.skidCompression ?? 0, b.skidCompression ?? 0) };
+}
+
 /** The drone between two poses, `u` of the way from `a` to `b`: what moves is blended, the rest is `b`'s. */
 export function blendPose<T extends DronePose>(a: DronePose, b: T, u: number): T {
   const lerp = (x: number, y: number) => x + (y - x) * u;
   const position: Vec3 = [lerp(a.position[0], b.position[0]), lerp(a.position[1], b.position[1]), lerp(a.position[2], b.position[2])];
-  return { ...b, position, yaw: lerpAngle(a.yaw, b.yaw, u), pitch: lerp(a.pitch, b.pitch), roll: lerp(a.roll, b.roll), rotor: lerp(a.rotor, b.rotor), altitude: altitudeOf(position) };
+  return { ...b, ...blendMotors(a, b, lerp), position, yaw: lerpAngle(a.yaw, b.yaw, u), pitch: lerp(a.pitch, b.pitch), roll: lerp(a.roll, b.roll), rotor: lerp(a.rotor, b.rotor), altitude: altitudeOf(position) };
 }
 
 // ---------------------------------------------------------------- the drone
@@ -247,7 +260,8 @@ export class Drone {
     const [vx, climb, vz] = pose.velocity;
     const speed = Math.hypot(vx, vz);
     this.manta?.update(dt, {
-      rotorRpm: rpm * D.rotorHz * 60, altitude: y, agl: ground === null ? null : y - ground,
+      rotorRpm: rpm * D.rotorHz * 60, motorRpm: pose.motorRpm, skidCompression: pose.skidCompression,
+      altitude: y, agl: ground === null ? null : Math.max(0, y - ground),
       speed, climb, heading: -pose.yaw * 180 / Math.PI, pitch: pose.pitch, roll: pose.roll,
       occupied, mode, exposure: U.exposure.value, night: U.nightLights.value, ambient: U.ambient.value.toArray(),
     });
@@ -340,6 +354,7 @@ export class DronePoses {
       pitch: lerp(a.pose.pitch, b.pose.pitch),
       roll: lerp(a.pose.roll, b.pose.roll),
       rotor: lerp(a.pose.rotor, b.pose.rotor),
+      ...blendMotors(a.pose, b.pose, lerp),
       altitude: altitudeOf(p),
       grounded: b.pose.grounded,
     };
@@ -686,6 +701,7 @@ export function flightReadout(g: Game, pose: ShownDrone, under: number | null, m
     pitch: pose.pitch,
     roll: pose.roll,
     rotor: pose.rotor,
+    motorRpm: pose.motorRpm,
     grounded: pose.grounded,
     spooling: !!seat.flight?.spooling,
     seats: `Pilot: ${g.nameOf(g.crew[0]) ?? 'nobody'} · ${g.crew.filter(Boolean).length} aboard`,

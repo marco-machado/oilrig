@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Vec3 } from '@oilrig/shared';
+import type { DronePose, Vec3 } from '@oilrig/shared';
 import { CameraLag } from '../../apps/client/src/game/chaseCamera.ts';
 import { blendPose, swayPose } from '../../apps/client/src/world/drone.ts';
 
@@ -42,6 +42,16 @@ describe('the drone as a browser shows it', () => {
     expect(mid.velocity).toEqual([30, 0, 0]);
     expect(mid.grounded).toBe(false);
     expect(blendPose(a, b, 1).position).toEqual(b.position);
+  });
+
+  it('interpolates each fan and lowers the cabin without moving the skid contact pose', () => {
+    const a: DronePose = { ...hovering, motorRpm: [1500, 1700, 1700, 1500], skidCompression: 0 };
+    const b: DronePose = { ...hovering, motorRpm: [1400, 1400, 1400, 1400], skidCompression: 0.04 };
+    const mid = blendPose(a, b, 0.5);
+    expect(mid.motorRpm).toEqual([1450, 1550, 1550, 1450]);
+    expect(mid.skidCompression).toBeCloseTo(0.02);
+    expect(swayPose({ ...mid, grounded: true }, 2).position[1]).toBeCloseTo(59.98);
+    expect(mid.position[1]).toBe(60);
   });
 
   it('seen from behind, it draws ahead of the camera as it speeds up and the camera catches up at a steady speed', () => {

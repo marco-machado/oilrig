@@ -1,3 +1,4 @@
+import { DIMS, MANTA_COMFORT_CONFIG, type MotorRpm } from '@oilrig/shared';
 import { el, keys, reveal, setText } from '../ui/components/index.ts';
 import type { FlightMode } from './drone.ts';
 
@@ -15,6 +16,7 @@ export interface FlightReadout {
   roll: number;
   /** Rotor speed as a fraction of hover rpm. */
   rotor: number;
+  motorRpm?: MotorRpm;
   grounded: boolean;
   /** Rotors coming up to speed for a lift-off. */
   spooling: boolean;
@@ -38,7 +40,8 @@ export class FlightOverlay {
     apDistance: HTMLElement;
     horizon: HTMLElement;
     state: HTMLElement;
-    rotorBar: HTMLElement;
+    rotorBars: HTMLElement[];
+    rpm: HTMLElement;
     attitude: string;
     rotor: number;
     flightState: string;
@@ -64,12 +67,13 @@ export class FlightOverlay {
       // Attitude indicator: a round window on the horizon, which banks and slides with the cabin.
       const horizon = el('div', { class: 'oh-horizon__disc' }, el('div', { class: 'oh-horizon__sky' }), el('div', { class: 'oh-horizon__line' }), el('div', { class: 'oh-horizon__ticks' }));
       const state = el('span', { class: 'oh-horizon__state' }, '');
-      const rotorBar = el('i', {});
+      const rotorBars = ['FL', 'FR', 'RL', 'RR'].map(title => el('i', { title }));
+      const rpm = el('span', { class: 'oh-rotor__label' });
       const horizonBox = el(
         'div',
         { class: 'oh-gauge oh-gauge--horizon' },
         el('div', { class: 'oh-horizon' }, horizon, el('div', { class: 'oh-horizon__wings', 'aria-hidden': 'true' })),
-        el('div', { class: 'oh-horizon__side' }, state, el('span', { class: 'oh-rotor' }, el('span', { class: 'oh-rotor__track' }, rotorBar), el('span', { class: 'oh-rotor__label' }, 'RPM'))),
+        el('div', { class: 'oh-horizon__side' }, state, el('span', { class: 'oh-rotor' }, el('span', { class: 'oh-rotor__track' }, ...rotorBars), rpm)),
       );
       gauges.append(horizonBox);
       const values: HTMLElement[] = [];
@@ -90,7 +94,7 @@ export class FlightOverlay {
       const ap = el('div', { class: 'oh-autopilot oh-glass', role: 'status' }, el('span', { class: 'oh-autopilot__dot', 'aria-hidden': 'true' }), el('b', {}, 'Autopilot'), apStage, apDistance);
       ap.hidden = true;
       this.root.append(ap, gauges, hint);
-      this.built = { values, hint, mode: '', ap, apStage, apDistance, horizon, state, rotorBar, attitude: '', rotor: -1, flightState: '' };
+      this.built = { values, hint, mode: '', ap, apStage, apDistance, horizon, state, rotorBars, rpm, attitude: '', rotor: -1, flightState: '' };
     }
     if (this.root.hidden) this.root.hidden = false;
     this.root.classList.toggle('oh-flight--summary', summary);
@@ -109,11 +113,15 @@ export class FlightOverlay {
       b.attitude = attitude;
       b.horizon.style.transform = `rotate(${rollDeg.toFixed(1)}deg) translateY(${pitchPx.toFixed(1)}px)`;
     }
-    const rotor = Math.round(Math.min(1, Math.max(0, f.rotor)) * 100);
+    const rotor = Math.round(f.rotor * DIMS.DRONE.rotorHz * 60);
     if (rotor !== b.rotor) {
       b.rotor = rotor;
-      b.rotorBar.style.width = `${rotor}%`;
+      setText(b.rpm, rotor + ' RPM');
     }
+    b.rotorBars.forEach((bar, i) => {
+      const fraction = f.motorRpm ? f.motorRpm[i] / MANTA_COMFORT_CONFIG.maxRpm : f.rotor;
+      bar.style.setProperty('--level', Math.round(100 * Math.min(1, fraction)) + '%');
+    });
     const flightState = f.mode;
     if (flightState !== b.flightState) {
       b.flightState = flightState;

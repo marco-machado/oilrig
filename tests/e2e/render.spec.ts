@@ -483,6 +483,8 @@ test('boarding powers the Manta\'s flight display and flying updates it', async 
     return camera.position.distanceTo(drone.group.position) > 8;
   });
   await expect(overlay).toBeVisible();
+  await expect(overlay.locator('.oh-rotor__track i')).toHaveCount(4);
+  await expect(overlay.locator('.oh-rotor__label')).toHaveText(/^1[4-8]\d{2} RPM$/);
   await page.screenshot({ path: testInfo.outputPath('chase.png') });
   await page.keyboard.press('KeyV');
   await expect(overlay).toBeHidden();

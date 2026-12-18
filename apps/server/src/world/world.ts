@@ -326,7 +326,10 @@ export class World extends Emitter<WorldEvents> {
       return wire;
     });
     const live = this.drone.state.phase === 'piloted' ? this.droneLive : null;
-    const drone = live ? { p: live.p, v: live.v, yaw: live.yaw, pitch: live.pitch, roll: live.roll, rotor: live.rotor, grounded: live.grounded } : undefined;
+    const drone = live ? {
+      p: live.p, v: live.v, yaw: live.yaw, pitch: live.pitch, roll: live.roll, rotor: live.rotor,
+      motorRpm: live.motorRpm, skidCompression: live.skidCompression, grounded: live.grounded,
+    } : undefined;
     const tick = { type: 'snapshot', t: Date.now(), ...(drone ? { drone } : {}) };
     let fullJson: string | undefined;
     let deltaJson: string | undefined;
@@ -705,7 +708,11 @@ export class World extends Emitter<WorldEvents> {
   /** The drone as everyone should see it now: the pilot's stream while flown, else the schedule. */
   dronePose(now = Date.now()): DronePose {
     const live = this.drone.state.phase === 'piloted' ? this.droneLive : null;
-    if (live) return { visible: true, position: live.p as Vec3, velocity: live.v as Vec3, yaw: live.yaw, pitch: live.pitch, roll: live.roll, rotor: live.rotor, altitude: altitudeOf(live.p as Vec3) };
+    if (live) return {
+      visible: true, position: live.p as Vec3, velocity: live.v as Vec3, altitude: altitudeOf(live.p as Vec3),
+      yaw: live.yaw, pitch: live.pitch, roll: live.roll, rotor: live.rotor,
+      motorRpm: live.motorRpm, skidCompression: live.skidCompression,
+    };
     return dronePose(this.drone.state, now);
   }
 
@@ -736,7 +743,7 @@ export class World extends Emitter<WorldEvents> {
     if (seat === null) return { ok: false, code: 'full', message: 'The drone is full.' };
     if (seat === 0 && s.phase === 'landed') {
       this.drone.takeControl(now);
-      this.droneLive = { p: s.from, v: [0, 0, 0], yaw: s.padYaw, pitch: 0, roll: 0, rotor: 0.4, grounded: true, t: now, reach: DRONE_REACH_CAP };
+      this.droneLive = { p: s.from, v: [0, 0, 0], yaw: s.padYaw, pitch: 0, roll: 0, rotor: DIMS.DRONE.model === 'manta' ? 0 : 0.4, grounded: true, t: now, reach: DRONE_REACH_CAP };
     }
     this.broadcast(this.droneMessage());
     return { ok: true, seat };

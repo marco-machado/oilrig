@@ -8,6 +8,7 @@ export * from './sim/astronomy.ts';
 export * from './sim/clock.ts';
 export * from './sim/doors.ts';
 export * from './sim/drone.ts';
+export { MANTA_COMFORT_CONFIG, type MotorRpm } from './sim/manta.ts';
 export * from './sim/elevator.ts';
 export * from './sim/weather.ts';
 export * from './protocol/messages.ts';

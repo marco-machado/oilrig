@@ -148,7 +148,6 @@ function pod(m: Finishes, parts: Fittings) {
       const y = sill(z) - 0.234 + 0.114 * v;
       return new Vector3(side * (halfWidthAt(y, z) + 0.003), y, z);
     }));
-    landingGear(parts, m, side);
   }
   // A flush inlet follows the curvature of the spine.
   const vent = (u: number, v: number) => {
@@ -262,22 +261,7 @@ function duct(parts: Fittings, m: Finishes, f: Fan, side: number) {
   }
 }
 
-/** How far the blades have blurred into a disc at this fraction of hover rpm (0 blades, 1 disc). */
-function blurAt(rpm: number) {
-  const t = Math.min(1, Math.max(0, (rpm - 0.12) / 0.3));
-  return t * t * (3 - 2 * t);
-}
-
 function rotors(m: Finishes) {
-  const blur = uniform(0);
-  // The blades fade into the disc. Dither their shadow coverage at the same rate, so it
-  // fades too where shadow maps are opaque.
-  const bladeFinish = m.seal.clone();
-  bladeFinish.name = 'Rotor blades';
-  bladeFinish.transparent = true;
-  bladeFinish.depthWrite = false;
-  bladeFinish.opacityNode = blur.oneMinus();
-  bladeFinish.maskShadowNode = rand(screenCoordinate.xy).greaterThanEqual(blur);
   const parts = new Fittings();
   for (let i = 0; i < D.blades; i++) {
     parts.add(m.seal, surface(16, 28, (u, v) => {
@@ -288,49 +272,61 @@ function rotors(m: Finishes) {
     }));
   }
   const solidSet = parts.build('Swept blades');
-  const fadeSet = solidSet.clone();
-  for (const child of fadeSet.children) {
-    const mesh = child as Mesh;
-    mesh.material = bladeFinish;
-    mesh.renderOrder = 15;
-  }
-  // Unlit, so the disc takes the light of the sky around it: dark at night, not a grey glow.
-  const haze = new MeshBasicNodeMaterial({ name: 'Rotor disc', transparent: true, depthWrite: false, side: DoubleSide });
-  haze.colorNode = m.lighting.ambient.mul(color(0x15202a));
-  const r = positionLocal.xy.length().div(0.977);
-  haze.opacityNode = blur.mul(smoothstep(1.0, 0.94, r)).mul(smoothstep(0.1, 0.18, r)).mul(0.32);
-  const disc = new Mesh(new CircleGeometry(0.977, 96), haze);
-  disc.rotation.x = -PI / 2;
-  disc.renderOrder = 16;
   const group = new Group();
-  const units: { blades: Group; solid: Group; fade: Group; disc: Mesh; spin: number }[] = [];
-  for (const f of fans) for (const side of [-1, 1]) {
+  const units: ReturnType<typeof unit>[] = [];
+  const circle = new CircleGeometry(0.977, 96);
+  const r = positionLocal.xy.length().div(0.977);
+  const coverage = smoothstep(1.0, 0.94, r).mul(smoothstep(0.1, 0.18, r));
+  function unit(f: Fan, side: number) {
+    const blur = uniform(0);
+    const opacity = uniform(0);
+    const bladeFinish = m.seal.clone();
+    bladeFinish.name = 'Rotor blades';
+    bladeFinish.transparent = true;
+    bladeFinish.depthWrite = false;
+    bladeFinish.opacityNode = blur.oneMinus();
+    bladeFinish.maskShadowNode = rand(screenCoordinate.xy).greaterThanEqual(blur);
     const solid = solidSet.clone();
-    const fade = fadeSet.clone();
-    fade.visible = false;
+    const fade = solidSet.clone();
+    for (const child of fade.children) {
+      const mesh = child as Mesh;
+      mesh.material = bladeFinish;
+      mesh.renderOrder = 15;
+    }
     const blades = new Group();
     blades.add(solid, fade);
-    const haze = disc.clone();
+    const haze = new MeshBasicNodeMaterial({ name: 'Rotor disc', transparent: true, depthWrite: false, side: DoubleSide });
+    haze.colorNode = m.lighting.ambient.mul(color(0x15202a));
+    // A faint rotating variation across the disc survives the blade crossfade.
+    const sheen = positionLocal.x.mul(positionLocal.y).mul(0.14).add(1);
+    haze.opacityNode = opacity.mul(coverage).mul(sheen);
+    const disc = new Mesh(circle, haze);
+    disc.rotation.x = -PI / 2;
+    disc.renderOrder = 16;
     blades.position.set(side * f.x, f.y + 0.025, f.z);
     blades.scale.setScalar(f.radius);
-    haze.position.copy(blades.position);
-    haze.scale.copy(blades.scale);
-    haze.visible = false;
-    group.add(blades, haze);
-    // Neighbours counter-rotate, fore and aft and side to side.
-    units.push({ blades, solid, fade, disc: haze, spin: side * Math.sign(f.z) });
+    disc.position.copy(blades.position);
+    disc.scale.copy(blades.scale);
+    disc.visible = false;
+    group.add(blades, disc);
+    // Clockwise FL/RR viewed from above, counter-clockwise FR/RL.
+    return { blades, solid, fade, disc, blur, opacity, spin: -side * Math.sign(f.z) };
   }
-  /** Turns the rotors for `dt` seconds at `rpm` (a fraction of hover speed) and blurs them to match. */
-  function update(dt: number, rpm: number) {
-    const b = blurAt(rpm);
-    blur.value = b;
-    for (const { blades, solid, fade, disc, spin } of units) {
-      blades.rotation.y += spin * rpm * D.rotorHz * TAU * dt;
+  for (const f of fans) for (const side of [-1, 1]) units.push(unit(f, side));
+  function update(dt: number, mean: number, motors?: readonly number[]) {
+    units.forEach(({ blades, solid, fade, disc, spin, blur, opacity }, i) => {
+      const rpm = Math.max(0, motors?.[i] ?? mean);
+      const u = Math.min(1, Math.max(0, (rpm - 350) / 300));
+      const b = u * u * (3 - 2 * u);
+      blur.value = b;
+      opacity.value = b * (0.16 + 0.16 * rpm / (D.rotorHz * 60));
+      blades.rotation.y += spin * rpm * TAU * dt / 60;
+      disc.rotation.z = blades.rotation.y * 0.08;
       solid.visible = b === 0;
       fade.visible = b > 0 && b < 1;
       blades.visible = b < 1;
       disc.visible = b > 0;
-    }
+    });
   }
   return { group, units, update };
 }
@@ -338,12 +334,15 @@ function rotors(m: Finishes) {
 export function airframe(m: Finishes) {
   const parts = new Fittings();
   const canopy = pod(m, parts);
+  const runners = new Fittings();
   for (const side of [-1, 1]) {
+    landingGear(runners, m, side);
     wishbone(parts, m, side);
     for (const f of fans) duct(parts, m, f, side);
   }
   const body = parts.build('Manta airframe');
   const rotor = rotors(m);
-  body.add(rotor.group);
-  return { body, canopy, rotor };
+  const gear = runners.build('Manta landing gear');
+  body.add(rotor.group, gear);
+  return { body, canopy, rotor, gear };
 }

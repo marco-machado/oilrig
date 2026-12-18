@@ -1,6 +1,7 @@
 import { Registry, preset, type Definition, type Part, type XYZ } from '@oilrig/model-api';
 import { definition as manta, dimensions as pod } from '@oilrig/manta/definition';
 import { definition as rescue, dimensions as vtol } from '@oilrig/rescue-vtol/definition';
+import { MANTA_COMFORT_CONFIG as comfort } from '../sim/manta.ts';
 import selected from './aircraft.json' with { type: 'json' };
 
 /** Only reviewed airframes can participate in the simulation. No renderer imports here. */
@@ -39,8 +40,8 @@ export function configureAircraft(input: unknown) {
     seats: points('seat'), cameras: points('camera'), landing,
     boarding, attachments: points('attachment'),
     boardReach: heavy ? Math.max(6, 7 * scale) : 6,
-    // The heavy aircraft accelerates with the same controls but cruises more slowly.
-    maxSpeed: heavy ? 24 : 30, maxClimb: heavy ? 5 : 7, maxDescent: heavy ? 4 : 5, maxYawRate: heavy ? 1.1 : 1.5,
+    maxSpeed: heavy ? 24 : comfort.maxSpeedFwd, maxClimb: heavy ? 5 : comfort.maxClimbRate,
+    maxDescent: heavy ? 4 : -comfort.maxDescentRate, maxYawRate: heavy ? 1.1 : comfort.maxYawRate,
   };
 }
 

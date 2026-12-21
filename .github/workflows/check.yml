@@ -1,4 +1,5 @@
 # Browser suites require a GPU and run locally. pnpm check also builds the isolated Studio.
+# A push to main that passes is deployed by Coolify (README "Deployment").
 name: check
 on:
   push:
@@ -18,3 +19,40 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
       - run: pnpm build
+  deploy:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency: deploy
+    env:
+      API: https://srv1.aesir.works/api/v1
+      APP: i6zvvmc0pvmiop1sthsefovr
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+    steps:
+      # Coolify builds the app's git_commit_sha, so pin it to the commit that passed until
+      # its deployment is over. The next step puts HEAD back for Coolify's own Deploy button.
+      - name: Deploy the commit that passed
+        timeout-minutes: 15
+        run: |
+          coolify() { curl --silent --show-error --fail-with-body --header "Authorization: Bearer $COOLIFY_TOKEN" --header 'Content-Type: application/json' "$@"; }
+          coolify --request PATCH "$API/applications/$APP" --data "{\"git_commit_sha\":\"$GITHUB_SHA\"}"
+          id=$(coolify --request POST "$API/deploy" --data "{\"uuid\":\"$APP\"}" | jq -er '.deployments[0].deployment_uuid')
+          while :; do
+            sleep 10
+            read -r status commit < <(coolify "$API/deployments/$id" | jq -r '"\(.status) \(.commit)"')
+            echo "$id: $status ($commit)"
+            case $status in
+              finished) break ;;
+              queued | in_progress) ;;
+              *) exit 1 ;;
+            esac
+          done
+          test "$commit" = "$GITHUB_SHA"
+      - name: Point Coolify back at the branch tip
+        if: always()
+        run: >-
+          curl --silent --show-error --fail-with-body --request PATCH "$API/applications/$APP"
+          --header "Authorization: Bearer $COOLIFY_TOKEN"
+          --header 'Content-Type: application/json'
+          --data '{"git_commit_sha":"HEAD"}'

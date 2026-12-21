@@ -55,8 +55,9 @@ async function boot() {
   g.net = createNet(g);
 
   const openChat = () => {
-    ui.openChat();
+    // Close the tablet so the HUD can receive focus before opening chat.
     ui.setCursorFree(false);
+    ui.openChat();
     controls.unlock();
   };
   // A touch screen: the on-screen stick and buttons, and no pointer lock (see Controls.touch).

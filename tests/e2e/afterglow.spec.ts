@@ -1,5 +1,24 @@
 import { expect } from '@playwright/test';
-import { test } from './game.ts';
+import { setPointerLocked, test } from './game.ts';
+
+test('T from the tablet focuses chat and accepts movement keys as text', async ({ page }) => {
+  await page.goto('/?offline&q=low');
+  await page.getByRole('button', { name: 'Join platform' }).click({ timeout: 60_000 });
+  await setPointerLocked(page, true);
+  await setPointerLocked(page, false); // Escape releases pointer lock.
+  const tablet = page.getByRole('region', { name: 'Tablet pages' });
+  await expect(tablet).toBeVisible();
+
+  await page.keyboard.press('t');
+  const input = page.getByRole('textbox', { name: 'Chat message' });
+  await expect(input).toBeFocused();
+  await expect(tablet).toBeHidden();
+  await page.keyboard.type('wasd');
+  await expect(input).toHaveValue('wasd');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.oh-chat__log')).toContainText('wasd');
+  await expect(input).toBeHidden();
+});
 
 test('tablet changes whole groups and reflects world changes across chapters', async ({ page }) => {
   await page.goto('/?offline&q=low&hour=12&weather=clear');

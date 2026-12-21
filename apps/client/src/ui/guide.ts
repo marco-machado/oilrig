@@ -11,8 +11,8 @@ const bindings = [
       ['View', 'V'],
       ['Chat', 'T / Enter'],
       ['Crew (hold)', 'L'],
-      ['Tablet', 'Tab'],
-      ['Release mouse', 'Esc'],
+      ['Open tablet', 'Tab'],
+      ['Back / release mouse', 'Esc'],
       ['Capture mouse', 'Click'],
       ['Screenshot', 'P'],
       ['Performance', 'F3'],
@@ -25,9 +25,10 @@ const bindings = [
       ['Chase view', 'V'],
       ['Fly home', 'H'],
       ['Exit on pad', 'E'],
+      ['Chat', 'T / Enter'],
       ['Crew (hold)', 'L'],
-      ['Tablet', 'Tab'],
-      ['Release mouse', 'Esc'],
+      ['Open tablet', 'Tab'],
+      ['Back / release mouse', 'Esc'],
       ['Capture mouse', 'Click'],
     ],
   ],
@@ -43,6 +44,7 @@ const bindings = [
       ['Crew (hold)', 'D-pad ↑'],
       ['Map', 'View'],
       ['Tablet', 'Menu'],
+      ['Chat', 'Menu → Crew'],
     ],
     [
       ['Fly', 'Left stick'],
@@ -55,6 +57,7 @@ const bindings = [
       ['Crew (hold)', 'D-pad ↑'],
       ['Map', 'View'],
       ['Tablet', 'Menu'],
+      ['Chat', 'Menu → Crew'],
       ['Exit on pad', 'X'],
     ],
   ],
@@ -66,6 +69,9 @@ const bindings = [
       ['Jump', 'Up arrow'],
       ['Use', 'Tap prompt'],
       ['View', 'Camera'],
+      ['Tablet', 'Menu'],
+      ['Chat', 'Speech bubble'],
+      ['Crew', 'Menu → Crew'],
     ],
     [
       ['Fly', 'Left thumb'],
@@ -75,6 +81,9 @@ const bindings = [
       ['Fly home', 'House'],
       ['View', 'Camera'],
       ['Exit on pad', 'Use'],
+      ['Tablet', 'Menu'],
+      ['Chat', 'Speech bubble'],
+      ['Crew', 'Menu → Crew'],
     ],
   ],
 ];
@@ -98,10 +107,12 @@ export function buildGuide(page: HTMLElement) {
           device === 1
             ? mode ? 'Steer left or right with the right stick. Hold RB to look around, then release to face forward.' : 'Click the left stick to run until it centers. Click the right stick to change view.'
             : mode ? 'Fly home returns the Manta to the helipad and lands it for you.' : 'Glass doors open as you approach. Take the elevator to reach the boat landing.',
+          device === 1 ? ' Use a keyboard to type messages.' : null,
         ),
       ),
     );
-    grid.replaceChildren(...bindings[device][mode].map(([name, combo]) => el('div', {}, name, device === 2 ? el('span', {}, combo) : keys(combo))));
+    grid.replaceChildren(...bindings[device][mode].map(([name, combo]) =>
+      el('div', {}, name, device === 2 || combo.includes('→') ? el('span', {}, combo) : keys(combo))));
   }
   const devices = tabs('Device', ['Keyboard', 'Gamepad', 'Touch'], (i) => {
     device = i;

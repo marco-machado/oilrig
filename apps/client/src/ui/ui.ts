@@ -346,30 +346,30 @@ export class UI {
     this.devices = buildGuide(this.pages.controls);
     this.tablet.display.append(this.confirm.el);
     this.menu.append(this.padHint);
-    // The tablet can be open before a card has focus. Consume paging keys
-    // before the document's movement listener also treats them as strafing.
+    // Only play owns the Tab shortcut. Inside the tablet the browser moves
+    // focus, including across the embedded map's document boundary.
     document.addEventListener('keydown', (e) => {
       if (!this.joined || this.chatOpen || e.isComposing) return;
-      if (this.confirm.open) {
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          e.stopPropagation();
-          if (!e.repeat) this.confirm.dismiss();
-        }
-        return; // Leave Tab to the dialog's focus trap.
-      }
-      // Consume plain Tab before it moves focus, but preserve form navigation
-      // while editing and leave browser shortcuts and Shift+Tab alone.
-      if (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      if (!this.tabletOpen) {
+        if (e.key !== 'Tab' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
         if (e.target instanceof HTMLElement && e.target.matches('input:not([type=range]), textarea, select, [contenteditable]')) return;
         e.preventDefault();
         e.stopPropagation();
-        if (e.repeat) return;
-        if (this.tabletOpen) this.handlers.onResume();
-        else this.handlers.onMenu();
+        if (!e.repeat) this.handlers.onMenu();
         return;
       }
-      if (!this.tabletOpen || this.section) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.repeat) return;
+        if (this.confirm.open) this.confirm.dismiss();
+        else if (!this.tablet.dismissPages()) {
+          if (this.section) this.openSection(null);
+          else this.handlers.onResume('escape');
+        }
+        return;
+      }
+      if (this.confirm.open || this.section) return;
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       e.preventDefault();
       e.stopPropagation();
@@ -377,6 +377,7 @@ export class UI {
     }, { capture: true });
     this.menu.addEventListener('keydown', (e) => {
       // Keep tablet commands out of the player's key queue and HUD chat shortcuts.
+      if (e.code === 'KeyT' && !this.section && e.target === this.tablet.title) return;
       if (e.code !== 'F3') e.stopPropagation();
     });
     this.buildHud();
@@ -616,8 +617,10 @@ export class UI {
     this.chatBox.remove();
     this.chatLog.replaceChildren();
     this.crew.reset();
+    this.accountSheet.resetDrafts();
     this.chatInput.value = '';
     this.lastPlace = '';
+    delete this.pages.map.dataset.overhead;
     this.pin();
     this.setPrompt(null);
     reveal(this.aboard, false);
@@ -954,6 +957,8 @@ export class UI {
         this.handlers.onMenu();
         if (!menu) this.openSection('map');
       }
+    } else if (back && this.tablet.dismissPages()) {
+      return;
     } else if (menu || (back && !this.section)) {
       this.handlers.onResume();
     } else if (back) {
@@ -1010,7 +1015,6 @@ export class UI {
       frame.addEventListener('load', () => {
         if (this.padActive) navigateMap(frame);
       });
-      frame.addEventListener('resume', () => this.handlers.onResume());
       frame.addEventListener('waypoint', () => this.pin(getLayout().places.find((p) => p.id === frame.dataset.pin)));
       map.append(frame);
       map.show();
@@ -1049,9 +1053,11 @@ export class UI {
     if (this.tabletOpen) {
       this.refreshIdentity();
       reveal(this.menu, true);
-      this.focusTablet();
+      if (this.padActive) this.focusTablet();
+      else this.tablet.title.focus({ preventScroll: true });
       return;
     }
+    this.tablet.dismissPages();
     if (!this.menu.hidden) reveal(this.menu, false, 220);
     this.confirm.dismiss();
     this.closePanels();
@@ -1084,6 +1090,7 @@ export class UI {
         'div',
         { class: 'ag-ruler' },
         this.hourSlider.el,
+        el('div', { class: 'ag-marks', 'aria-hidden': 'true' }, ...Array.from({ length: 49 }, () => el('i'))),
         el('div', { class: 'oh-ticks', 'aria-hidden': 'true' }, ...['00', '06', '12', '18', '24'].map((t) => el('span', {}, t))),
       ),
       el('div', { class: 'ag-between' }, this.rateSeg.el, this.rateCaption),

@@ -205,11 +205,15 @@ export function buildAccount(page: HTMLElement, dialog: ConfirmDialog, onChanged
     setText(who, '@' + a.username);
     setText(display, a.displayName);
     setText(initial, Array.from(a.displayName)[0]?.toUpperCase() ?? '');
-    nameInput.value = a.displayName;
+  }
+  function resetDrafts() {
+    nameInput.value = account?.displayName ?? '';
+    keyName.value = '';
   }
   function close() {
     session++;
-    current.value = next.value = again.value = keyName.value = '';
+    // Only non-sensitive drafts survive closing the tablet.
+    current.value = next.value = again.value = '';
     reveal.replaceChildren();
     reveal.hidden = true;
     keyList.replaceChildren();
@@ -220,16 +224,21 @@ export function buildAccount(page: HTMLElement, dialog: ConfirmDialog, onChanged
   }
   return {
     setAccount(a: Account | null) {
-      if (account?.username !== a?.username) close();
+      const changed = account?.id !== a?.id;
+      const editing = nameInput.value !== account?.displayName;
       account = a;
+      if (changed) {
+        close();
+        resetDrafts();
+      } else if (a && !editing) nameInput.value = a.displayName;
       if (a) showProfile(a);
     },
     opened() {
       nav.select(0);
       nameStatus.set('');
       pwStatus.set('');
-      if (account) showProfile(account);
     },
     close,
+    resetDrafts,
   };
 }

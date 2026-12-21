@@ -38,7 +38,9 @@ test('Resume returns to playable mouse and keyboard controls when pointer lock f
 
   await page.keyboard.press('Tab');
   await expect(resume).toBeVisible();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(resume).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(menu).toBeHidden();
   await expect(hint).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('drag-look.png') });
@@ -72,7 +74,7 @@ test('a click with slight movement retries capture, but looking around by draggi
   expect(await attempts()).toBe(1);
 });
 
-test('Tab toggles once per press, L holds the crew list and Escape keeps the mouse free', async ({ page }) => {
+test('Tab navigates, L holds the crew list and Escape keeps the mouse free', async ({ page }) => {
   await page.goto('/?offline&q=low');
   await page.getByRole('button', { name: 'Join platform' }).click({ timeout: 60_000 });
   const menu = page.locator('.oh-menu');
@@ -94,25 +96,28 @@ test('Tab toggles once per press, L holds the crew list and Escape keeps the mou
     };
   });
   const attempts = () => page.evaluate(() => (window as any).attempts);
-  await page.keyboard.down('Tab');
-  expect(await attempts()).toBe(1);
-  await page.keyboard.down('Tab');
-  await page.keyboard.up('Tab');
-  await expect(menu).toBeHidden();
+  await page.keyboard.press('Tab');
+  await expect(menu.locator('.ag-presence button').last()).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(menu.locator('.ag-presence button').first()).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByRole('button', { name: 'Resume' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(menu.locator('.ag-presence button').first()).toBeFocused();
   await page.keyboard.press('Escape');
   await page.keyboard.press('w');
   await expect(menu).toBeHidden();
-  expect(await attempts()).toBe(1);
+  expect(await attempts()).toBe(0);
   await page.mouse.click(400, 400);
-  expect(await attempts()).toBe(2);
+  expect(await attempts()).toBe(1);
 });
 
-test('a fast second Tab captures as soon as the previous lock exits', async ({ page }) => {
+test('a fast Resume captures as soon as the previous lock exits', async ({ page }) => {
   await page.goto('/?offline&q=low');
   await page.getByRole('button', { name: 'Join platform' }).click({ timeout: 60_000 });
   await setPointerLocked(page, true);
   await page.evaluate(() => {
-    // Hold the unlock notification until after both key presses.
+    // Hold the unlock notification until after resuming.
     document.exitPointerLock = () => {};
     Element.prototype.requestPointerLock = async function () {
       Object.defineProperty(document, 'pointerLockElement', { configurable: true, value: this });
@@ -121,14 +126,14 @@ test('a fast second Tab captures as soon as the previous lock exits', async ({ p
   });
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
-  await page.keyboard.press('Tab');
+  await page.getByRole('button', { name: 'Resume' }).click();
   await setPointerLocked(page, false);
   await expect(page.locator('.oh-menu')).toBeHidden();
   await expect(page.getByText('Drag to look')).toBeHidden();
   expect(await page.evaluate(() => document.pointerLockElement?.tagName)).toBe('CANVAS');
 });
 
-test('Tab stays in play if the browser grants and immediately revokes capture', async ({ page }) => {
+test('Resume stays in play if the browser grants and immediately revokes capture', async ({ page }) => {
   await page.goto('/?offline&q=low');
   await page.getByRole('button', { name: 'Join platform' }).click({ timeout: 60_000 });
   await page.keyboard.press('Tab');
@@ -145,7 +150,7 @@ test('Tab stays in play if the browser grants and immediately revokes capture', 
       }
     };
   });
-  await page.keyboard.press('Tab');
+  await page.getByRole('button', { name: 'Resume' }).click();
   await expect(page.locator('.oh-menu')).toBeHidden();
   await expect(page.getByText('Drag to look')).toBeVisible();
   await page.mouse.click(400, 400);
@@ -155,13 +160,13 @@ test('Tab stays in play if the browser grants and immediately revokes capture', 
   await expect(page.locator('.oh-menu')).toBeHidden();
 });
 
-test('Tab closes the current section once and the next movement key can restore capture', async ({ page }) => {
+test('Resume from a section allows the next movement key to restore capture', async ({ page }) => {
   await page.goto('/?offline&q=low');
   await page.getByRole('button', { name: 'Join platform' }).click({ timeout: 60_000 });
   await setPointerLocked(page, true);
   await setPointerLocked(page, false);
   await page.keyboard.press('Tab');
-  await page.getByRole('button', { name: 'Controls', exact: true }).click();
+  await page.locator('.ag-cards').getByRole('button', { name: 'Controls', exact: true }).click();
   await page.evaluate(() => {
     let gesture = false;
     document.addEventListener('keydown', (e) => { gesture = e.key === 'w'; }, true);
@@ -171,9 +176,9 @@ test('Tab closes the current section once and the next movement key can restore 
       document.dispatchEvent(new Event('pointerlockchange'));
     };
   });
-  await page.keyboard.down('Tab');
-  await page.keyboard.down('Tab'); // held key
-  await page.keyboard.up('Tab');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.ag-presence button').first()).toBeFocused();
+  await page.getByRole('button', { name: 'Resume' }).click();
   await expect(page.locator('.oh-menu')).toBeHidden();
   await expect(page.getByText('Drag to look')).toBeVisible();
   await page.keyboard.press('w');
@@ -181,7 +186,7 @@ test('Tab closes the current section once and the next movement key can restore 
   await expect(page.getByText('Drag to look')).toBeHidden();
 });
 
-for (const action of ['Resume', 'Tab']) test(`${action} recovers from a temporary native unlock cooldown without a second gesture`, async ({ page }) => {
+for (const action of ['click', 'Enter']) test(`Resume via ${action} recovers from a temporary native unlock cooldown without a second gesture`, async ({ page }) => {
   await page.goto('/?offline&q=low');
   await page.getByRole('button', { name: 'Join platform' }).click({ timeout: 60_000 });
   await setPointerLocked(page, true);
@@ -195,8 +200,9 @@ for (const action of ['Resume', 'Tab']) test(`${action} recovers from a temporar
       document.dispatchEvent(new Event('pointerlockchange'));
     };
   });
-  if (action === 'Resume') await page.getByRole('button', { name: 'Resume' }).click();
-  else await page.keyboard.press('Tab');
+  const resume = page.getByRole('button', { name: 'Resume' });
+  if (action === 'click') await resume.click();
+  else await resume.press('Enter');
   await expect(page.locator('.oh-menu')).toBeHidden();
   await expect.poll(() => page.evaluate(() => document.pointerLockElement?.tagName)).toBe('CANVAS');
 });
@@ -238,7 +244,7 @@ test('the tablet can open and resume without a pointer lock API', async ({ page 
   const open = page.getByRole('button', { name: 'Open tablet' });
   await expect(open).toBeEnabled();
   await open.click();
-  await page.getByRole('button', { name: 'Controls', exact: true }).click();
+  await page.locator('.ag-cards').getByRole('button', { name: 'Controls', exact: true }).click();
   await page.getByRole('button', { name: 'Resume' }).click();
   await expect(page.locator('.oh-menu')).toBeHidden();
   await expect(open).toBeEnabled();

@@ -4,7 +4,8 @@ import { action, link } from './tablet.ts';
 
 /** A null recipient is the shared channel. Private threads are always addressed by player ID. */
 export function buildCrew(page: HTMLElement, send: (text: string, recipient?: string) => void) {
-  const list = el('nav', { class: 'ag-contacts', 'aria-label': 'Conversations' });
+  const list = el('nav', { class: 'ag-contacts', 'aria-label': 'Crew and conversations' });
+  const selfRow = el('div', { class: 'ag-contact', hidden: '' });
   const heading = el('h2');
   const log = el('div', { class: 'ag-thread', role: 'log' });
   const draft = input({ maxlength: '280', 'aria-label': 'Crew message', autocomplete: 'off' });
@@ -18,6 +19,8 @@ export function buildCrew(page: HTMLElement, send: (text: string, recipient?: st
   let connected = false;
 
   function render() {
+    const focused = document.activeElement;
+    const recipient = focused instanceof HTMLElement && list.contains(focused) ? focused.dataset.recipient : undefined;
     const contact = contacts.find((p) => p.id === selected);
     const name = contact?.name ?? 'Everyone';
     const item = (id: string | null, title: string, subtitle: string) => {
@@ -30,16 +33,22 @@ export function buildCrew(page: HTMLElement, send: (text: string, recipient?: st
           render();
           draft.focus();
         },
-        el('span', { class: 'ag-initial' }, id ? Array.from(title)[0] : icon('users')),
+        el('span', { class: 'ag-initial', 'aria-hidden': 'true' }, id ? Array.from(title)[0] : icon('users')),
         el('span', {}, title, el('small', {}, subtitle)),
       );
+      b.dataset.recipient = id ?? '';
       b.setAttribute('aria-current', String(id === selected));
       return b;
     };
     list.replaceChildren(
       item(null, 'Everyone', connected ? 'Shared channel' : 'Offline'),
+      selfRow,
       ...contacts.map((p) => item(p.id, p.name, p.kind === 'agent' ? 'AI agent' : 'Private message')),
     );
+    if (recipient !== undefined) {
+      const buttons = [...list.querySelectorAll('button')];
+      (buttons.find((b) => b.dataset.recipient === recipient) ?? buttons[0]).focus({ preventScroll: true });
+    }
     heading.textContent = name;
     draft.placeholder = contact ? 'Private message to ' + name : connected ? 'Message everyone' : 'Local message';
     log.replaceChildren(...messages.filter((m) => m.channel === selected).map((m) => m.line));
@@ -63,6 +72,13 @@ export function buildCrew(page: HTMLElement, send: (text: string, recipient?: st
     },
     update(players: PlayerInfo[], self: PlayerInfo | null, online: boolean) {
       contacts = players.filter((p) => p.id !== self?.id);
+      // Include the player counted by the header, without offering a DM to yourself.
+      const me = online && players.find((p) => p.id === self?.id);
+      selfRow.hidden = !me;
+      if (me) selfRow.replaceChildren(
+        el('span', { class: 'ag-initial', 'aria-hidden': 'true' }, Array.from(me.name)[0]),
+        el('span', {}, me.name, el('small', {}, 'You')),
+      );
       connected = online;
       if (selected !== null && !contacts.some((p) => p.id === selected)) {
         // Never leave a private draft in the shared composer after a disconnect.
@@ -92,6 +108,8 @@ export function buildCrew(page: HTMLElement, send: (text: string, recipient?: st
       selected = null;
       draft.value = '';
       contacts = [];
+      selfRow.hidden = true;
+      selfRow.replaceChildren();
       connected = false;
       render();
     },

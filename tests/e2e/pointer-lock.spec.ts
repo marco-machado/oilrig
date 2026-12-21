@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 // Explicit opt-in. Even headless Chrome can move the host cursor on macOS.
 test.skip(process.env.OILRIG_TEST_POINTER_LOCK !== '1', 'Needs native mouse capture');
 
-test('closing the tablet with Tab recaptures the game canvas without a click', async ({ page }, testInfo) => {
+test('activating Resume with the keyboard recaptures the game canvas without a click', async ({ page }, testInfo) => {
   await page.goto('/?offline&q=low&hour=12');
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const menu = page.locator('.oh-menu');
@@ -26,7 +26,9 @@ test('closing the tablet with Tab recaptures the game canvas without a click', a
     await playing();
     await open();
     await page.waitForFunction(() => !navigator.userActivation.isActive, undefined, { timeout: 10_000 });
-    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(button('Resume')).toBeFocused();
+    await page.keyboard.press('Enter');
     await playing();
     const yaw = () => page.evaluate(() => (window as any).__oilrig.controls.yaw as number);
     await page.mouse.move(480, 340);
@@ -36,25 +38,23 @@ test('closing the tablet with Tab recaptures the game canvas without a click', a
     await page.screenshot({ path: testInfo.outputPath('tab-recaptured.png') });
 
     await open();
-    await button('Controls').click();
+    await page.locator('.ag-cards').getByRole('button', { name: 'Controls' }).click();
     await expect(page.getByRole('heading', { name: 'On the deck' })).toBeVisible();
     expect(await page.locator('.ag-controls .ag-details').evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath('controls.png'), animations: 'disabled' });
-    await page.keyboard.down('Tab');
-    await page.keyboard.down('Tab'); // auto-repeat must not reopen the tablet
+    await button('Resume').press('Enter');
     await playing();
-    await page.keyboard.up('Tab');
 
     await open();
     await button('Platform map').click();
     const map = page.frameLocator('iframe[title="Platform map"]');
     await expect(map.getByRole('button', { name: 'Close map' })).toBeFocused();
-    await page.keyboard.press('Tab');
+    await button('Resume').press('Enter');
     await playing();
 
     for (let i = 0; i < 3; i++) {
       await page.keyboard.press('Tab');
-      await page.keyboard.press('Tab');
+      await button('Resume').press('Enter');
       await playing();
     }
 
@@ -65,7 +65,7 @@ test('closing the tablet with Tab recaptures the game canvas without a click', a
     await expect(page.getByText('Click to capture')).toBeVisible();
     expect(await captured()).toBe(false);
     await open();
-    await page.keyboard.press('Tab');
+    await button('Resume').press('Enter');
     await playing();
     await page.keyboard.press('Escape');
     await expect.poll(captured).toBe(false);

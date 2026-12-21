@@ -24,12 +24,9 @@ if (dialog && frame) {
   close.onclick = () => dialog.close();
   close.focus({ preventScroll: true });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    if (e.key === 'Escape' && !e.isComposing) {
       e.preventDefault();
-      // Keyboard events inside the iframe do not bubble to the tablet.
-      if (!e.repeat) frame.dispatchEvent(new Event('resume'));
-    } else if (e.key === 'Escape' && !e.repeat) {
-      dialog.close();
+      if (!e.repeat) dialog.close();
     }
   });
   // Browsing places inside the modal must not add entries to the game's history.
@@ -44,12 +41,12 @@ if (dialog && frame) {
   home.prepend(brandMark(30));
 }
 document.querySelector('#position')!.textContent = COORDS;
-view.prepend(icon('compass'));
 
 const number = (i: number) => String(i + 1).padStart(2, '0');
 let current: Level;
 let selected: PlaceDef;
-let overhead = false;
+// The host dialog survives disposal of the iframe and its WebGL context.
+let overhead = dialog?.dataset.overhead === 'true';
 let group: PlaceDef[] = [];
 
 function marker(p: PlaceDef, index: number) {
@@ -63,8 +60,14 @@ const canvas = document.querySelector('canvas')!;
 const has3D = !!canvas.getContext('webgl2', { alpha: true, antialias: true });
 if (!has3D) {
   view.hidden = true;
-  document.body.classList.add('overhead');
+  overhead = true;
 }
+function updateView() {
+  document.body.classList.toggle('overhead', overhead);
+  view.replaceChildren(icon('compass'), overhead ? '3D view' : 'Top view');
+  view.setAttribute('aria-description', overhead ? 'Currently in top view' : 'Currently in 3D view');
+}
+updateView();
 const createChart = has3D ? createModel : (await import('./plan.ts')).createPlan;
 const show = createChart(canvas, project => {
   const w = chart.clientWidth, h = chart.clientHeight;
@@ -165,9 +168,8 @@ function select() {
 
 view.onclick = () => {
   overhead = !overhead;
-  view.setAttribute('aria-pressed', String(overhead));
-  view.replaceChildren(icon('compass'), overhead ? '3D view' : 'Top view');
-  document.body.classList.toggle('overhead', overhead);
+  if (dialog) dialog.dataset.overhead = String(overhead);
+  updateView();
   show(current, overhead, selected.position);
 };
 

@@ -26,6 +26,7 @@ export function confirmDialog() {
   const settle = (ok: boolean) => {
     opener?.focus({ preventScroll: true });
     opener = null;
+    backdrop.inert = true;
     reveal(backdrop, false, 200);
     answer?.(ok);
     answer = null;
@@ -64,6 +65,7 @@ export function confirmDialog() {
       body.textContent = q.body;
       setButton(cancel, q.cancel);
       setButton(confirm, q.confirm, { icon: q.icon });
+      backdrop.inert = false;
       reveal(backdrop, true);
       cancel.focus();
       return new Promise((resolve) => (answer = resolve));

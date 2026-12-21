@@ -23,20 +23,26 @@ export const stackRow = (title: string, desc: Child, control: HTMLElement) => el
 
 /** A slider row: title and current value above the slider. */
 export function sliderRow(o: SliderOptions & { format: (v: number) => string }) {
-  const value = el('span', { class: 'oh-row__value' }, o.format(o.value));
+  const value = el('span', { class: 'oh-row__value' });
+  function show(v: number) {
+    const text = o.format(v);
+    value.textContent = text;
+    s.el.setAttribute('aria-valuetext', text);
+  }
   const s = slider({
     ...o,
     onInput: (v) => {
-      value.textContent = o.format(v);
+      show(v);
       o.onInput?.(v);
     },
   });
+  show(o.value);
   const e = el('div', { class: 'oh-row oh-row--stack' }, el('div', { class: 'oh-row__head' }, el('span', { class: 'oh-row__title' }, o.label), value), s.el);
   return {
     el: e,
     set(v: number) {
       s.set(v);
-      value.textContent = o.format(v);
+      show(v);
     },
   };
 }

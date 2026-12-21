@@ -76,12 +76,12 @@ Oilrig is a procedural, browser-based 3D world set 20 m above the open ocean (`2
 | `V` | Toggle third-person / first-person view | Toggle chase view / cabin view |
 | `T` or `Enter` | Chat (`/w Name message` or `/w "Name" message` to whisper) | Same |
 | `L` (hold) | Show who is aboard | Same |
-| `Tab` | Open or close the tablet | Same |
-| `Esc` | Release the mouse without opening the tablet | Same |
+| `Tab` | Open the tablet | Same |
+| `Esc` | Release the mouse in play or go back in the tablet | Same |
 | `P` | Save HUD-free screenshot (`oilrig-<date>-<time>.png`) | Same |
 | `F3` | Toggle performance overlay | Same |
 
-**Tab** closes the tablet and requests mouse capture, including from the platform map. Text fields and confirmation dialogs keep normal Tab navigation. After **Esc**, click the world to capture the mouse again. If capture is unavailable, drag to look around.
+Inside the tablet, **Tab** and **Shift+Tab** move between controls, including on the map. **Esc** dismisses a confirmation or the Pages menu, returns a page to Home, or resumes play from Home with the mouse free. Choose **Resume** to request mouse capture from any page. If capture is unavailable, drag to look around.
 
 ### Gamepad & Touch
 
@@ -93,7 +93,7 @@ For a standard gamepad, prompts use Xbox button names. Press a button or move a 
 | Manta | Left stick moves relative to heading. Right stick steers horizontally. Hold `RB` and move the right stick to look around without steering. Release to face forward. Passengers also hold `RB` to look. |
 | Flight | `RT` or `A` climbs, `LT` or `B` descends. `Y` flies home. Press it again or move deliberately to take over. `X` exits when grounded. |
 | In play | Click the right stick to switch view. Hold D-pad up for crew. `Menu` opens the tablet and `View` opens the map. |
-| Join and tablet | Navigate with D-pad or left stick. `A` selects, `B` backs out, `LB` and `RB` change pages or tabs. Left and right adjust sliders. `Menu` resumes. Use the keyboard for text. |
+| Join and tablet | Navigate with D-pad or left stick. `A` selects, `B` backs out, `LB` and `RB` change pages or tabs. Left and right adjust sliders. `Menu` resumes. For chat, open Crew and type with the keyboard. |
 | Map | Up and down select places. Left and right or the bumpers switch levels. `A` pins or unpins the place. `Y` switches views. |
 
 - **Phone & Tablet:** On-screen thumbstick (drag past the ring to run), drag anywhere else to look, and context-sensitive buttons for jump, interact, view, chat, menu, and flight controls. Append `?touch` to preview touch controls on desktop.
@@ -102,7 +102,7 @@ For a standard gamepad, prompts use Xbox button names. Press a button or move a 
 
 ![An AI agent on the helipad, seen from the terrace](docs/screenshots/agent-on-helipad.webp)
 
-AI agents connect with a bearer API key (`ork_…`) created in-game via `Tab` → **Account** → **API keys**. Each person can hold up to 5 keys (only the SHA-256 hash is stored), rate-limited to 120 requests/minute (bursts of 30). Revoking a key immediately removes its avatars.
+AI agents connect with a bearer API key (`ork_…`) created in-game via `Tab` → **Account** → **Agents**. Each person can hold up to 5 keys (only the SHA-256 hash is stored), rate-limited to 120 requests/minute (bursts of 30). Revoking a key immediately removes its avatars.
 
 ### MCP (Claude Code & MCP clients)
 

@@ -85,18 +85,19 @@ export function buildTablet(menu: HTMLElement, pages: Record<Section, HTMLElemen
   const weather = el('span', { class: 'ag-weather' });
   const time = el('span');
   const count = el('span', {}, 'Offline');
+  const conditions = link('', () => open('env'), weather, time);
   const presence = el(
     'div',
     { class: 'ag-presence' },
-    link('', () => open('env'), weather, time),
+    conditions,
     el('i'),
     link('', () => open('crew'), count),
   );
-  const brand = el('div', { class: 'ag-brand' }, 'Oilrig');
   const back = link('ag-back', () => open(null), icon('chev'), 'Oilrig');
   back.setAttribute('aria-label', 'Tablet home');
   const title = el('h1', { tabindex: '-1' });
-  const heading = el('header', { class: 'ag-heading' }, brand, back, title, presence);
+  const heading = el('header', { class: 'ag-heading' }, back, title, presence);
+  for (const id of Object.keys(pages) as Section[]) pages[id].setAttribute('aria-label', titles[id]);
 
   const cards = groups.flat().map((id, index) => link('oh-nav__item', () => open(id), photo(index), el('span', { class: 'ag-label' }, titles[id]), icon('arrow')));
   const perGroup = groups[0].length;
@@ -151,24 +152,60 @@ export function buildTablet(menu: HTMLElement, pages: Record<Section, HTMLElemen
     start = null;
   });
   const pager = el('div', { class: 'ag-dashes' }, ...dashes);
-  const shortcuts = new Map(
-    (Object.keys(titles) as Section[]).map((id) => {
-      const b = link('ag-jump', () => open(id), id === 'map' ? 'Map' : id === 'env' ? 'Weather' : titles[id]);
-      return [id, b] as const;
-    }),
-  );
+  // Keep the same buttons in the same slots across every chapter. On a
+  // phone, the six card destinations share a disclosure above the footer.
+  const shortcuts = new Map<Section, HTMLButtonElement>();
+  function shortcut(id: Section) {
+    const b = link('ag-jump', () => {
+      dismissPages();
+      open(id);
+    }, id === 'map' ? 'Map' : id === 'env' ? 'Weather' : titles[id]);
+    shortcuts.set(id, b);
+    return b;
+  }
+  const toggle = link('ag-jump ag-pages', () => {
+    if (!dismissPages()) toggle.setAttribute('aria-expanded', 'true');
+  }, 'Pages', icon('up'));
+  toggle.setAttribute('aria-expanded', 'false');
+  const sections = el('div', { class: 'ag-sections' }, ...groups.flat().map(shortcut));
+  const account = shortcut('account');
+  account.hidden = true;
   const exit = link('ag-jump', leave, 'Leave');
-  const footer = el('nav', { class: 'ag-footer', 'aria-label': 'Tablet navigation' }, exit, action('Resume', resume));
+  const play = action('Resume', resume);
+  const footer = el('nav', { class: 'ag-footer', 'aria-label': 'Tablet navigation' }, toggle, sections, account, exit, play);
+  function dismissPages() {
+    if (toggle.getAttribute('aria-expanded') !== 'true') return false;
+    toggle.setAttribute('aria-expanded', 'false');
+    if (sections.contains(document.activeElement)) toggle.focus();
+    return true;
+  }
   const display = el('div', { class: 'ag-display' }, heading, reel, pager, ...Object.values(pages), footer);
   const frame = el('div', { class: 'ag-frame' }, el('div', { class: 'ag-hands' }), display, el('div', { class: 'ag-grip' }));
   menu.append(frame);
+  // Keep native tab order through the sheets and the map. Wrap only at the
+  // outer edges so the browser chrome and the game don't take focus.
+  display.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return;
+    const first = back.hidden ? conditions : back;
+    if (e.shiftKey ? e.target === first || (back.hidden && e.target === title) : e.target === play) {
+      e.preventDefault();
+      (e.shiftKey ? play : first).focus();
+    }
+  });
+  function dismissOutside(e: Event) {
+    if (e.target instanceof Node && !toggle.contains(e.target) && !sections.contains(e.target)) dismissPages();
+  }
+  display.addEventListener('pointerdown', dismissOutside);
+  display.addEventListener('focusin', dismissOutside);
   // The painted frame, glass and foreground thumbs share one coordinate space.
   new ResizeObserver(([entry]) => {
     const { width, height } = entry.contentRect;
     if (!width || !height) return;
     const compact = width < 1050 || height < 595;
     frame.classList.toggle('is-compact', compact);
-    frame.classList.toggle('is-portrait', width < height);
+    const portrait = width < height;
+    if (!portrait) dismissPages();
+    frame.classList.toggle('is-portrait', portrait);
     const scale = compact ? Math.min(width / 1320, height / 800) : Math.min(width / 1672, height / 941);
     frame.style.setProperty('--scale', String(scale));
   }).observe(menu);
@@ -178,26 +215,18 @@ export function buildTablet(menu: HTMLElement, pages: Record<Section, HTMLElemen
       else resume();
     }
   });
-  let signedIn = false;
   let previous: HTMLElement | null = null;
   function select(id: Section | null) {
     if (id && display.dataset.page === 'home') previous = document.activeElement as HTMLElement;
     display.dataset.page = id ?? 'home';
-    reel.hidden = pager.hidden = brand.hidden = exit.hidden = !!id;
-    title.hidden = back.hidden = !id;
-    title.textContent = id ? titles[id] : '';
+    reel.hidden = pager.hidden = !!id;
+    back.hidden = !id;
+    title.textContent = id ? titles[id] : 'Oilrig';
     for (const [key, page] of Object.entries(pages)) page.hidden = id !== key;
-    const order: Section[] = id ? [...groups.flat(), 'account'] : ['account', 'settings', 'perf'];
-    for (const b of shortcuts.values()) b.remove();
-    for (const key of order) {
-      const b = shortcuts.get(key)!;
-      b.hidden = key === 'account' && !signedIn;
-      b.setAttribute('aria-current', String(key === id));
-      footer.insertBefore(b, exit);
-    }
+    for (const [key, b] of shortcuts) b.setAttribute('aria-current', String(key === id));
     if (!menu.hidden && !menu.classList.contains('is-leaving')) {
-      if (id) title.focus({ preventScroll: true });
-      else if (previous && display.contains(previous)) previous.focus({ preventScroll: true });
+      const target = !id && previous && display.contains(previous) && previous.getClientRects().length ? previous : title;
+      target.focus({ preventScroll: true });
     }
     if (!id) previous = null;
   }
@@ -205,13 +234,14 @@ export function buildTablet(menu: HTMLElement, pages: Record<Section, HTMLElemen
   select(null);
   return {
     display,
+    title,
+    dismissPages,
     select,
     step,
     time,
     count,
     setAccount(available: boolean) {
-      signedIn = available;
-      shortcuts.get('account')!.hidden = !available;
+      account.hidden = !available;
     },
     setWeather(name: IconName, label: string) {
       weather.replaceChildren(icon(name));

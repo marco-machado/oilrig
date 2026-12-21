@@ -135,7 +135,7 @@ export class Controls {
         this.retryAfter = performance.now() + UNLOCK_COOLDOWN_MS;
         this.setMode('drag');
       } else if (this.capture === 'after-exit') {
-        // A second Tab can arrive before exitPointerLock has completed.
+        // Resume can arrive before exitPointerLock has completed.
         void this.requestLock();
       }
     });
@@ -193,7 +193,7 @@ export class Controls {
     this.setMode(this.touch ? 'touch' : 'drag');
     if (!this.touch && !this.usingGamepad && source !== 'escape' && typeof this.element.requestPointerLock === 'function') {
       this.retryOnMovement = true;
-      // Request synchronously while the Tab keydown or Resume click is active.
+      // Request synchronously during the gesture that resumes play.
       if (document.pointerLockElement === this.element) this.capture = 'after-exit';
       else void this.requestLock();
     }

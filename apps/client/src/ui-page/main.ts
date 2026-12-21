@@ -640,7 +640,7 @@ page.append(
 // ---------------------------------------------------------------- the menu
 
 {
-  const e = part('menu', 'Screens', 'The menu', 'Tab opens and closes the tablet while the world keeps running.');
+  const e = part('menu', 'Screens', 'The menu', 'Tab opens the tablet and moves between controls. Esc goes back. The world keeps running.');
   const menu = (title: string, caption: string, section: string | null, then?: (ui: UI) => void, o: BoardOptions = {}) =>
     board(e, title, caption, { bg: backdrop.firepit, ...o }, (_, body) => {
       const ui = aboard();
@@ -701,7 +701,7 @@ page.append(
       $('header a').prepend(brandMark(30));
       $('#position').textContent = COORDS;
       const view = $<HTMLButtonElement>('#view');
-      view.setAttribute('aria-pressed', 'true');
+      view.setAttribute('aria-description', 'Currently in top view');
       view.replaceChildren(icon('compass'), '3D view');
       for (const [i, l] of levels.entries()) {
         const first = places.find((p) => levelOf(p) === l)!;

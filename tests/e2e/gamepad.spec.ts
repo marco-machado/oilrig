@@ -134,11 +134,11 @@ test('signed-in controller alone can join, pin, navigate, resume, cancel and lea
   await expect(current).toBeVisible();
   await press(Menu);
   await expect(page.locator('.oh-menu')).toBeHidden();
-  await press(Menu, Down);
+  await press(Menu, Down, Left, Left, Left);
   await focus('Account');
   await press(A, RB);
   await focus('Password');
-  await press(B, Right, Right, Right);
+  await press(B, Right);
   await focus('Leave');
   await press(A);
   await focus('Stay');
@@ -251,6 +251,9 @@ test('deck, elevator and chat isolate movement, actions and held controls', asyn
   const attempts = () => page.evaluate(() => (window as any).captureAttempts);
   const before = await attempts();
   await page.keyboard.press('Tab');
+  await expect(page.locator('.oh-menu')).toBeVisible();
+  expect(await attempts()).toBe(before);
+  await page.getByRole('button', { name: 'Resume' }).click();
   await expect(page.locator('.oh-menu')).toBeHidden();
   expect(await attempts()).toBe(before + 1);
   await expect(page.locator('.ag-hint')).toContainText('Tab');

@@ -87,8 +87,7 @@ code { color: var(--oh-rig); }
 #compass { width: 74px; position: relative; transform: rotate(-32deg); transition: transform .7s var(--ease-out); color: #f9d0a5; }
 #compass span { position: absolute; left: 50%; top: -4px; transform: translateX(-50%); color: var(--oh-rig); }
 .overhead #compass { transform: rotate(0); }
-/* The buttons are the game's (.oh-btn); "Top view" stays lit while it is on, as a weather tile does. */
-#view[aria-pressed=true] { border-color: rgba(255, 185, 129, 0.55); background: var(--oh-rig-tint); }
+.overhead #view { border-color: rgba(255, 185, 129, 0.55); background: var(--oh-rig-tint); }
 @keyframes reveal { from { opacity: 0; } to { opacity: 1; } }
 @keyframes pulse { from { transform: scale(.5); opacity: 1; } to { transform: scale(1.7); opacity: 0; } }
 @keyframes appear { from { transform: translateY(8px); opacity: 0; } }

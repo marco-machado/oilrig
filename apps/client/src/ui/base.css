@@ -3,32 +3,33 @@
 
 @import '@fontsource-variable/instrument-sans/wght.css';
 @import '@fontsource/instrument-serif/400.css';
+@import '@fontsource/instrument-serif/400-italic.css';
 @import '@fontsource-variable/jetbrains-mono/wght.css';
 
 :root {
-  /* Deep-sea neutrals with a blue-teal bias; rig yellow is the one accent. */
-  --oh-abyss: #03080c;
-  --oh-deep: #07121a;
-  --oh-hull: #0d1b25;
-  --oh-glass: rgba(7, 16, 23, 0.62);
-  --oh-glass-strong: rgba(6, 13, 19, 0.85);
-  --oh-fill: rgba(232, 239, 242, 0.06);
-  --oh-fill-hover: rgba(232, 239, 242, 0.1);
-  --oh-fill-active: rgba(232, 239, 242, 0.14);
-  --oh-well: rgba(0, 0, 0, 0.28);
-  --oh-line: rgba(190, 222, 238, 0.11);
-  --oh-line-strong: rgba(190, 222, 238, 0.2);
-  --oh-ink: #e8eff2;
-  --oh-ink-2: rgba(232, 239, 242, 0.7);
-  --oh-ink-3: rgba(232, 239, 242, 0.46);
-  --oh-rig: #f2b40c;
-  --oh-rig-hi: #ffc83a;
-  --oh-rig-ink: #1d1603;
-  --oh-rig-tint: rgba(242, 180, 12, 0.13);
-  --oh-sea: #7fd8e3;
-  --oh-good: #52d49a;
-  --oh-warn: #ff9f45;
-  --oh-bad: #ff6a5c;
+  /* Afterglow — ivory type, sunset highlights, smoked glass. */
+  --oh-abyss: #09080c;
+  --oh-deep: #100f11;
+  --oh-hull: #231c1b;
+  --oh-glass: #17111291;
+  --oh-glass-strong: #171315eb;
+  --oh-fill: #fff0dd0d;
+  --oh-fill-hover: #fff0dd1a;
+  --oh-fill-active: #fff0dd26;
+  --oh-well: #0a090a66;
+  --oh-line: #fff2de38;
+  --oh-line-strong: #ffe9d378;
+  --oh-ink: #fff1db;
+  --oh-ink-2: #eadfd4;
+  --oh-ink-3: #d0c1b5;
+  --oh-rig: #ffb981;
+  --oh-rig-hi: #ffd9b0;
+  --oh-rig-ink: #231811;
+  --oh-rig-tint: #ffb98122;
+  --oh-sea: #f9d0a5;
+  --oh-good: #c1e5b0;
+  --oh-warn: #ffae64;
+  --oh-bad: #ff897b;
   --oh-bad-ink: #2a0905;
 
   --font-display: 'Instrument Serif', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
@@ -42,7 +43,7 @@
   --edge: inset 0 1px 0 rgba(255, 255, 255, 0.07);
   --shadow-1: 0 8px 24px -8px rgba(0, 0, 0, 0.5);
   --shadow-2: 0 30px 80px -20px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.25);
-  --focus: 0 0 0 2px var(--oh-abyss), 0 0 0 4px rgba(242, 180, 12, 0.85);
+  --focus: 0 0 0 2px var(--oh-abyss), 0 0 0 4px rgba(255, 185, 129, 0.85);
   --blur: blur(20px) saturate(1.4);
 
   --dur-1: 120ms;
@@ -58,8 +59,8 @@
   --intro-left: clamp(16px, 7vw, 96px);
   /* A still, dark sea behind the pages that have no world: sign-up and the error screen. */
   --still-sea:
-    radial-gradient(120% 70% at 75% 110%, rgba(63, 156, 196, 0.22), transparent 60%),
-    radial-gradient(90% 60% at 10% -10%, rgba(127, 216, 227, 0.08), transparent 55%),
+    radial-gradient(120% 70% at 75% 110%, rgba(236, 138, 88, 0.22), transparent 60%),
+    radial-gradient(90% 60% at 10% -10%, rgba(255, 180, 115, 0.08), transparent 55%),
     linear-gradient(180deg, var(--oh-deep), var(--oh-abyss));
 
   --sky: linear-gradient(90deg, #0a1430 0%, #141f45 18%, #c9776a 25%, #e9b48a 28%, #7db6df 34%, #5aa7e2 50%, #6eacdc 66%, #f2a457 74%, #c45f4e 78%, #2a2550 84%, #0a1430 100%);
@@ -113,7 +114,7 @@ body {
 
 .oh-wordmark {
   margin: 0;
-  font: 400 88px/0.92 var(--font-display);
+  font: italic 400 88px/0.92 var(--font-display);
   letter-spacing: -0.02em;
   color: var(--oh-ink);
   text-wrap: balance;
@@ -131,7 +132,7 @@ body {
   inset: 0;
   z-index: 50;
   overflow: hidden;
-  background: linear-gradient(180deg, #02060a 0%, #04101a 40%, #0a2333 61.2%, #04111b 61.6%, #02070b 100%);
+  background: linear-gradient(180deg, #0d0b11 0%, #26191e 40%, #834738 61.2%, #271c23 61.6%, #0c0a0e 100%);
   transition: opacity 700ms var(--ease-std) 120ms;
 }
 
@@ -165,7 +166,7 @@ body {
   right: 0;
   top: 48%;
   height: 26%;
-  background: radial-gradient(40% 50% at var(--gx, 10%) 52%, rgba(242, 180, 12, 0.1), transparent 70%);
+  background: radial-gradient(40% 50% at var(--gx, 10%) 52%, rgba(255, 185, 129, 0.1), transparent 70%);
 }
 
 #loader .content {
@@ -231,7 +232,7 @@ body {
   position: relative;
   height: 2px;
   border-radius: 2px;
-  background: rgba(127, 216, 227, 0.16);
+  background: rgba(255, 180, 115, 0.16);
 }
 
 #loader .fill {
@@ -241,8 +242,8 @@ body {
   bottom: 0;
   width: 3%;
   border-radius: 2px;
-  background: linear-gradient(90deg, rgba(242, 180, 12, 0.15), var(--oh-rig));
-  box-shadow: 0 0 12px rgba(242, 180, 12, 0.55);
+  background: linear-gradient(90deg, rgba(255, 185, 129, 0.15), var(--oh-rig));
+  box-shadow: 0 0 12px rgba(255, 185, 129, 0.55);
   transition: width 700ms var(--ease-out);
 }
 
@@ -256,7 +257,7 @@ body {
   margin-top: -4px;
   border-radius: 50%;
   background: #ffe390;
-  box-shadow: 0 0 0 4px rgba(242, 180, 12, 0.22), 0 0 18px 5px rgba(242, 180, 12, 0.55);
+  box-shadow: 0 0 0 4px rgba(255, 185, 129, 0.22), 0 0 18px 5px rgba(255, 185, 129, 0.55);
 }
 
 #loader .hint {

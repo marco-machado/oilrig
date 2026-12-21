@@ -1,6 +1,6 @@
 # Codebase Structure
 
-Verified on 2026-12-06 at commit `81739b3`. 391 tracked files.
+Verified on 2026-12-15 at commit `4bd0048` (focus: MCP server implementation). 537 tracked files.
 
 ## Core Sections (Required)
 
@@ -48,7 +48,7 @@ Not source (gitignored): `node_modules`, `dist`, `bench-results/` (1.1 GB), `out
 | `apps/server/src/server.ts` | Everything platform-specific: HTTP listener, WS upgrade, static files, world lifecycle | World logic (CLAUDE.md) |
 | `apps/server/src/world` | `World`, `WorldRuntime`, pose validation, budgets, the `WorldStore` interface | HTTP or socket knowledge |
 | `apps/server/src/agents` | Navmesh, agent bodies and tasks, perception, elevator rides | REST or MCP specifics |
-| `apps/server/src/api` | `ApiService` (shared behaviour), `rest.ts`, `mcp.ts`, keys, rate limits, event log | Behaviour implemented in only one of REST or MCP |
+| `apps/server/src/api` | `ApiService` (shared behaviour), `rest.ts` (REST/SSE/auth middleware), `mcp.ts` (Streamable HTTP MCP server and 14 tools), `schemas.ts` (shared Zod schemas), `keys.ts` (key crypto + `RateLimiter`), `events.ts` (`EventLog`), `interactables.ts` (door/drone/elevator actions) | Behaviour implemented in only one of REST or MCP; direct HTTP listener wiring |
 | `apps/server/src/auth`, `db` | `/auth` routes, origin policy, password hashing; `Accounts`, `SqlWorldStore`, `Database` | An `await` between a re-read and its write |
 | `apps/client/src/game` | Wiring: `stage`, `game`, `session`, `messages`, `interact`, `precompile`, `frame` | Geometry or movement rules (those live in `shared`) |
 | `apps/client/src/world`, `env`, `render`, `net`, `player`, `ui` | Meshes from the layout, sky/ocean/weather/audio, post pipeline, socket and avatars, controls, DOM UI | |
@@ -65,4 +65,23 @@ Not source (gitignored): `node_modules`, `dist`, `bench-results/` (1.1 GB), `out
 - `package.json`, `apps/client/vite.config.ts`, `apps/design-studio/vite.config.ts`, `.gitignore`
 - `packages/shared/src/index.ts`, `packages/shared/package.json`
 - `apps/server/src/main.ts`, `apps/server/src/server.ts`, `apps/server/src/world/runtime.ts`
+- `apps/server/src/api/mcp.ts`, `apps/server/src/api/service.ts`, `apps/server/src/api/rest.ts`, `apps/server/src/api/schemas.ts`, `apps/server/src/api/keys.ts`, `apps/server/src/api/events.ts`, `apps/server/src/api/interactables.ts`
 - `CLAUDE.md` (stated boundaries, cross-checked against the imports in the files above)
+
+## Extended Sections (Optional)
+
+### MCP Server File Map (`apps/server/src/`)
+
+| File | Role in MCP server implementation |
+|------|-----------------------------------|
+| `apps/server/src/server.ts` | Mounts `app.all('/mcp', api)` (`:188`), runs pre-boot `bearerKey` check so unauthenticated probes never boot the world (`:174-184`), calls `updateActivity()` after each response, and awaits `runtime?.close()` on shutdown (`:381`). |
+| `apps/server/src/world/runtime.ts` | Creates `EventLog`, `ApiService`, shared `apiAuth` middleware, and `createMcpEndpoint(service)`; mounts `this.api.all('/mcp', auth, ...)` (`:45-53`) and awaits `this.mcp.close()` on `close()` (`:106`). |
+| `apps/server/src/api/mcp.ts` | Defines `INSTRUCTIONS`, `buildMcpServer(service, keyId)` (14 `server.registerTool` calls), `forAvatar` + `withUnread` helpers, `run` error wrapper, and `createMcpEndpoint(service)` wrapping `createMcpHandler`. |
+| `apps/server/src/api/service.ts` | Shared `ApiService` operations called by both MCP tools and REST routes (`worldStatus`, `places`, `join`, `leave`, `perception`, `avatarFor`, `unread`, `say`, `readMessages`, `waitEvents`, `act`). |
+| `apps/server/src/api/schemas.ts` | Shared Zod field definitions (`MoveToFields`, `WalkFields`, `TurnFields`, `InteractFields`) spread into MCP `inputSchema` objects and REST `Action` discriminated union. |
+| `apps/server/src/api/rest.ts` | Exports `bearerKey`, `unauthorized`, and `apiAuth(store, limiter)` shared across REST, SSE, and MCP (`:44-77`). |
+| `apps/server/src/api/keys.ts` | `ork_<id>_<secret>` format check, SHA-256 verification (`verifyApiKey`), and per-key token bucket (`RateLimiter`). |
+| `apps/server/src/api/events.ts` | `EventLog` ring buffer (`KEEP = 500`), `WORLD_EVENT_TYPES`, audience visibility (`visibleTo`), and `wait()` backing `wait_for_events`. |
+| `apps/server/src/api/interactables.ts` | Registry of `door`, `drone`, and `elevator-button` (`lift-call-0`, `lift-call-1`, `lift-car`) actions invoked by the `interact` tool. |
+| `apps/server/src/agents/manager.ts`, `agent.ts` | `AgentManager` (per-key/global limits, deterministic `agentId`, spawning, target resolution) and `Agent` (60 Hz `CharacterMotor` tasks, unread inbox, `eventCursor`, `gone` `AbortSignal`). |
+| `apps/client/vite.config.ts` | Dev proxy forwarding `^/(mcp|healthz|refused)$` to the Node server with `changeOrigin: false` (`:11-12,50`). |

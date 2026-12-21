@@ -34,7 +34,7 @@ export function createNet(g: Game): NetClient {
       if (!g.joined) {
         g.player.teleport(w.pose.p, w.pose.yaw);
         for (const c of w.chat) g.ui.addChat(c);
-        g.ui.addChat({ system: `Welcome aboard, ${w.you.name}.` });
+        g.ui.addChat({ system: `Welcome, ${w.you.name}.` });
         g.session.enterWorld();
       } else {
         g.ui.addChat({ system: 'Reconnected.' });
@@ -50,7 +50,7 @@ export function createNet(g: Game): NetClient {
         case 'join':
           g.playerList.set(m.player.id, m.player);
           avatars.add(m.player);
-          g.ui.addChat({ system: `${m.player.name} came aboard.` });
+          g.ui.addChat({ system: `${m.player.name} connected.` });
           g.ui.setPlayers([...g.playerList.values()], true);
           break;
         case 'player':

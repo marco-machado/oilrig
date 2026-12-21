@@ -14,8 +14,10 @@ const tabs = document.querySelector('#levels')!;
 const detail = document.querySelector('#detail')!;
 const view = document.querySelector<HTMLButtonElement>('#view')!;
 const home = document.querySelector('header a')!;
-const dialog = window.frameElement?.closest('dialog');
+const frame = window.frameElement as HTMLIFrameElement | null;
+const dialog = frame?.closest('dialog');
 if (dialog) {
+  document.documentElement.classList.add('embedded');
   const close = el('button', { type: 'button', class: 'oh-btn oh-btn--secondary oh-btn--sm close', 'aria-label': 'Close map' },
     icon('close'), el('span', {}, 'Close map'));
   home.replaceWith(close);
@@ -97,6 +99,45 @@ function draw(level: Level) {
   }
 }
 
+const guides: Record<string, [string, string]> = {
+  terrace: ['fire', 'The open deck south of the Bridge. Follow the glass wall east toward the helipad.'],
+  bridge: ['bridge', 'The glass room at the center of the platform. Enter through the sliding doors on the terrace.'],
+  'east-terrace': ['pad', 'The open stretch of deck between the Bridge and the Manta gangway.'],
+  helipad: ['manta', 'Home to the Manta. Cross the short gangway on the east side of the deck.'],
+  'north-stair-top': ['steel', 'Follow the north edge of the Bridge to the stairs down to the lower walkway.'],
+  'walkway-north': ['walk', 'The north stair leads back to the Bridge. Follow the rails to circle the platform.'],
+  'walkway-east': ['steel', 'Look up through the girders toward the gangway that carries the helipad.'],
+  'walkway-south': ['walk', 'Follow the southern rail west to the stair tower down to the boat landing.'],
+  'walkway-west': ['steel', 'This stretch connects the north stair with the tower at the southwest corner.'],
+  'tower-top': ['lift', 'Take the stairs down to the boat landing and the tender.'],
+  'boat-landing': ['tender', 'The tender is moored just off the landing. The elevator and stair tower are both here.'],
+  firepit: ['fire', 'A sheltered place to meet south of the Bridge. The sofas face the fire and the open water.'],
+  'elevator-deck': ['lift', 'The glass elevator connects the main deck directly to the boat landing.'],
+  'elevator-landing': ['lift', 'Call the glass elevator for a direct ride to the main deck.'],
+};
+
+function guide(place: PlaceDef, host: HTMLIFrameElement) {
+  const [image, description] = guides[place.id] ?? ['steel', current.name];
+  const pin = el('button', { type: 'button', class: 'oh-btn oh-btn--primary' });
+  const update = () => {
+    const active = host.dataset.pin === place.id;
+    pin.textContent = active ? 'Unpin from HUD' : 'Pin on HUD';
+    pin.setAttribute('aria-pressed', String(active));
+  };
+  pin.onclick = () => {
+    host.dataset.pin = host.dataset.pin === place.id ? '' : place.id;
+    host.dispatchEvent(new CustomEvent('waypoint'));
+    update();
+  };
+  update();
+  const adjacent = (step: number) => {
+    const target = group[(group.indexOf(place) + step + group.length) % group.length];
+    return el('a', { href: '#' + target.id, 'aria-label': step > 0 ? 'Next place' : 'Previous place' }, icon('chev'));
+  };
+  detail.replaceChildren(el('div', { class: 'location ' + image }), el('h2', {}, place.name),
+    el('p', {}, description), el('div', { class: 'map-actions' }, adjacent(-1), adjacent(1), pin));
+}
+
 function select() {
   const place = places.find(p => p.id === location.hash.slice(1)) ?? places[0];
   selected = place;
@@ -109,7 +150,8 @@ function select() {
   for (const link of document.querySelectorAll('.marker, #places a')) {
     link.setAttribute('aria-current', String(link.getAttribute('href') === '#' + place.id));
   }
-  detail.replaceChildren(
+  if (dialog && frame) guide(place, frame);
+  else detail.replaceChildren(
     el('h2', {}, place.name),
     el('code', {}, place.id),
     el('div', { class: 'coords' }, ...place.position.map((v,i) =>

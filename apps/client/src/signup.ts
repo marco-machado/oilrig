@@ -1,6 +1,6 @@
 import { type MeResponse, DisplayName, Password, Username } from '@oilrig/shared';
 import { AuthError, auth } from './net/auth.ts';
-import { brandMark, button, el, field, input, setButton } from './ui/components/index.ts';
+import { button, el, field, input, setButton } from './ui/components/index.ts';
 import { COORDS } from './ui/coords.ts';
 import './ui/components.css';
 import './ui/screens.css';
@@ -16,9 +16,9 @@ root.append(
   el(
     'div',
     { class: 'oh-intro oh-signup' },
-    el('div', { class: 'oh-intro__brand' }, brandMark(40), el('span', { class: 'oh-eyebrow' }, COORDS)),
+    el('div', { class: 'oh-intro__brand' }, el('span', { class: 'oh-eyebrow' }, COORDS + '　/　South Atlantic')),
     el('h1', { class: 'oh-wordmark' }, 'Oilrig'),
-    el('p', { class: 'oh-intro__tagline' }, 'Create an account to come aboard.'),
+    el('p', { class: 'oh-intro__tagline' }, 'Create an account to join the platform.'),
     card,
   ),
 );
@@ -28,7 +28,7 @@ function closed() {
 }
 
 function signedIn(name: string) {
-  card.replaceChildren(el('p', { class: 'oh-signup__note' }, 'You are signed in as ', el('b', {}, name), '.'), back('', 'Come aboard'));
+  card.replaceChildren(el('p', { class: 'oh-signup__note' }, 'You are signed in as ', el('b', {}, name), '.'), back('', 'Join platform'));
 }
 
 function form() {

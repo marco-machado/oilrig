@@ -61,7 +61,7 @@ test('a touch screen plays the game: stick, look and buttons, on foot and in the
   const touch = await fingers(page);
 
   await page.goto('/?touch&offline&q=low&hour=14&weather=fair&name=Pilot');
-  await page.getByRole('button', { name: 'Come aboard' }).tap();
+  await page.getByRole('button', { name: 'Join platform' }).tap();
   const controls = page.locator('.oh-touch');
   await expect(controls).toBeVisible();
   // Playing, with no pointer lock: the game goes by its own flag.
@@ -216,7 +216,7 @@ test('a touch screen plays the game: stick, look and buttons, on foot and in the
   // The picture is of the menu once it has come in.
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => (a.effect?.getComputedTiming().endTime === Infinity ? null : a.finished.catch(() => null)))));
   await page.screenshot({ path: testInfo.outputPath('menu.png') });
-  await page.getByRole('button', { name: 'Back to the world' }).tap();
+  await page.getByRole('button', { name: 'Resume' }).tap();
   await expect(controls).toBeVisible();
   await expect(page.locator('.oh-menu')).toBeHidden();
   expect(await playing()).toBe(true);
@@ -256,7 +256,7 @@ for (const { width, height, insets } of PHONES) {
     await page.setViewportSize({ width, height });
     await (await page.context().newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets });
     await page.goto('/?touch&offline&q=low&hour=14&weather=fair&name=Pilot');
-    await page.getByRole('button', { name: 'Come aboard' }).tap();
+    await page.getByRole('button', { name: 'Join platform' }).tap();
     await page.evaluate(() => (window as any).__oilrig.interact('drone'));
     await page.waitForFunction(() => (window as any).__oilrig.player.seated);
     await expect.poll(() => buttons(page)).toEqual(['jump', 'use', 'descend', 'home', 'look', 'view', 'chat', 'menu']);

@@ -97,9 +97,10 @@
 }
 
 .oh-btn--primary {
-  background: var(--oh-rig);
+  background: var(--oh-ink);
   color: var(--oh-rig-ink);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 8px 20px -8px rgba(242, 180, 12, 0.6);
+  border-radius: 4px;
+  box-shadow: none;
 }
 
 .oh-btn--primary:hover {
@@ -377,8 +378,8 @@
 }
 
 .oh-input:focus {
-  border-color: rgba(242, 180, 12, 0.9);
-  box-shadow: 0 0 0 4px rgba(242, 180, 12, 0.16);
+  border-color: rgba(255, 185, 129, 0.9);
+  box-shadow: 0 0 0 4px rgba(255, 185, 129, 0.16);
   background: rgba(0, 0, 0, 0.38);
 }
 
@@ -551,7 +552,7 @@
 
 .oh-range:active::-webkit-slider-thumb {
   transform: scale(1.2);
-  box-shadow: 0 0 0 6px rgba(242, 180, 12, 0.2), 0 2px 6px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 0 0 6px rgba(255, 185, 129, 0.2), 0 2px 6px rgba(0, 0, 0, 0.45);
 }
 
 .oh-range:focus-visible::-webkit-slider-thumb {
@@ -735,7 +736,7 @@ label.oh-row {
 }
 
 .oh-tile[aria-pressed='true'] {
-  border-color: rgba(242, 180, 12, 0.55);
+  border-color: rgba(255, 185, 129, 0.55);
   background: var(--oh-rig-tint);
   color: var(--oh-ink);
 }

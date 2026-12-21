@@ -1,6 +1,6 @@
 # Architecture
 
-Verified on 2026-12-06 at commit `81739b3`.
+Verified on 2026-12-15 at commit `4bd0048` (focus: MCP server implementation; full repo baseline originally verified on 2026-12-06 at `81739b3`).
 
 The [Studio and model architecture](../design-studio/architecture.md) covers the private model workspaces, data entry points, shared geometry and independent Studio app.
 
@@ -68,11 +68,35 @@ agent   --/api/v1 | /mcp (Bearer ork_...)--> server.ts api() --> WorldRuntime.ap
 
 - `apps/server/src/main.ts`, `apps/server/src/server.ts`, `apps/server/src/config.ts`
 - `apps/server/src/world/runtime.ts`, `world/store.ts`, `world/budget.ts`, `world/emitter.ts`
-- `apps/server/src/api/keys.ts`, `api/rest.ts`, `auth/routes.ts`, `auth/origin.ts`, `db/database.ts`
+- `apps/server/src/api/mcp.ts`, `api/service.ts`, `api/schemas.ts`, `api/keys.ts`, `api/rest.ts`, `api/events.ts`, `api/interactables.ts`, `auth/routes.ts`, `auth/origin.ts`, `db/database.ts`
+- `apps/server/src/agents/manager.ts`, `agents/agent.ts`
 - `packages/shared/src/index.ts`, `packages/shared/src/config.ts`
-- `scripts/verify-auth.ts` (header), `CLAUDE.md`, `README.md` "How it fits together"
+- `scripts/verify-auth.ts` (header), `CLAUDE.md`, `README.md`
 
 ## Extended Sections (Optional)
+
+### MCP Server Implementation Flow (`apps/server/src/api/mcp.ts`)
+
+```text
+HTTP /mcp (Authorization: Bearer ork_…)
+  -> server.ts api() [if !runtime: pre-boot bearerKey() -> 401 without booting world]
+  -> ensureRuntime() -> runtime.api.fetch(req)
+  -> Hono apiAuth(store, RateLimiter) [SHA-256 key verify, 120/min burst-30 token bucket, 60s last_used throttle]
+  -> createMcpEndpoint(service).fetch(req, keyId, token)
+  -> @modelcontextprotocol/server createMcpHandler [4 MiB body limit, Content-Type/protocol checks, stateless per request]
+  -> buildMcpServer(service, keyId) [fresh McpServer + INSTRUCTIONS + 14 tools bound to keyId]
+  -> forAvatar(avatar_id, fn) [resolves avatar id once; wraps run() + appends withUnread() text block]
+  -> ApiService -> AgentManager / World / EventLog / Interactables
+  -> updateActivity() [starts world clocks if agents/humans/streams active]
+```
+
+Key architectural mechanics verified in source:
+- **Stateless per-request MCP server:** `createMcpEndpoint` uses `createMcpHandler` (`@modelcontextprotocol/server@2.4.0`), which creates a new `McpServer({ name: 'oilrig', version: '1.0.0' }, { instructions: INSTRUCTIONS })` per request and tears down in-flight instances on `close()` (`apps/server/src/api/mcp.ts:49-50,279-293`, SDK `dist/index.mjs:1112-1270`). No MCP session state is stored in the transport; identity comes strictly from the bearer key (`ctx.authInfo.clientId = keyId`) and the optional `avatar_id` parameter (defaulting to the key's most recently joined avatar via `service.avatarFor`).
+- **Tools only (no resources or prompts):** `buildMcpServer` registers 14 tools via `server.registerTool`. Three carry `annotations: { readOnlyHint: true }` (`look`, `list_places`, `get_world_status`). All tool responses return text content (`summary` + pretty-printed JSON with 1-space indent) rather than `structuredContent` (`apps/server/src/api/mcp.ts:23-25`).
+- **Avatar-scoped execution & unread delivery:** Every tool acting on an avatar runs through `forAvatar(avatar_id, fn)` (`apps/server/src/api/mcp.ts:56-60`). It resolves `id` once at tool start (so another avatar joining under the same key mid-call does not hijack the unread check) and appends a trailing text block via `withUnread` whenever `service.unread(keyId, id)` has unread messages — even on tool errors.
+- **Long-poll & abort semantics (`wait_for_events`):** `mcp.ts:257-262` forwards `ctx.mcpReq.signal` to `service.waitEvents`, which combines it with `agent.gone` via `AbortSignal.any([a.gone, o.signal])` (`apps/server/src/api/service.ts:173`). If `a.unread.private > 0`, `timeoutMs` is forced to `0` so the tool returns immediately; incoming private messages also wake the wait regardless of the `types` filter (`service.ts:169-174`). When `o.signal?.aborted` (dropped HTTP connection) or `since` is given explicitly, `a.eventCursor` is not advanced (`service.ts:179`).
+- **Action waiting:** `move_to` and `interact` pass `wait` (default `true`) into `service.act` with an internal `90_000 ms` timeout (`service.ts:195-196`); `move_to` marks `unreachable` and `blocked` outcomes as `isError: true` (`mcp.ts:122`). `walk` and `turn` always wait.
+- **Shutdown ordering:** `WorldRuntime.close()` pauses clocks and ends `EventLog` waiters, calls `agents.stop()` (aborting `agent.gone` and settling pending movement/elevator promises so HTTP responses finish), and awaits `this.mcp.close()` (`apps/server/src/world/runtime.ts:103-107`).
 
 ### Timers and background work
 

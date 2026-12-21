@@ -4,7 +4,8 @@ import { defineConfig } from '@playwright/test';
 // (`pnpm dev`), each with an empty in-memory database: 5174 with sign-ups open, and 5175 as
 // deployed by default (sign-ups closed).
 const devServer = (port: number, serverPort: number, signups: boolean) => ({
-  command: 'node scripts/dev.ts',
+  // Don't restart the in-memory game server (and lose accounts) during a test.
+  command: 'node scripts/dev.ts --no-watch',
   // Ready once Vite passes requests on to a server that answers.
   url: `http://localhost:${port}/healthz`,
   env: { CLIENT_PORT: String(port), SERVER_PORT: String(serverPort), DATA_DIR: ':memory:', ALLOW_SIGNUPS: String(signups) },

@@ -298,10 +298,17 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
       );
     });
     prof.time('ui', () => {
-      ui.setClock(celestial.localHour);
+      ui.setClock(celestial.localHour, celestial.sunElevation);
+      ui.setPosition(aboard ? dpose.position : player.position);
       ui.setWeather(weather);
       if (++uiTick % 15 === 0) {
-        ui.setEnv({ hour: celestial.localHour, rate: g.clock.rate, weatherMode: g.online ? g.weatherMode : g.localWeather.mode, online: g.online, by: g.envBy });
+        ui.setEnv({
+          hour: celestial.localHour,
+          rate: dbg.hour === undefined ? g.clock.rate : dbg.timeScale,
+          weatherMode: dbg.weather?.kind ?? (g.online ? g.weatherMode : g.localWeather.mode),
+          online: g.online,
+          by: g.envBy,
+        });
         if (ui.perfOpen) ui.setPerf(prof.report(), prof.history());
       }
     });

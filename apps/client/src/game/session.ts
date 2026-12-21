@@ -154,7 +154,11 @@ export class Session {
       onResume: () => {
         controls.lock();
       },
-      onChat: (text) => {
+      onChat: (text, recipient) => {
+        if (recipient !== undefined) {
+          if (g.online && g.playerList.has(recipient) && recipient !== g.selfId) g.net.send({ type: 'chat', text, to: recipient });
+          return;
+        }
         if (!g.online) {
           g.ui.addChat({ id: 'local', from: 'local', name: 'You', text, t: Date.now() });
           return;
@@ -177,13 +181,22 @@ export class Session {
         }
       },
       onEnv: (change) => {
-        // A time set by hand replaces a time fixed in the URL.
-        if (change.hour !== undefined || change.rate !== undefined) dbg.hour = undefined;
+        // Tablet choices supersede the initial capture overrides.
+        const now = g.now();
+        if (change.hour !== undefined || change.rate !== undefined) {
+          if (!g.online && dbg.hour !== undefined) {
+            g.clock = { anchorRealMs: now, anchorGameMs: g.gameNow(now, g.simTime), rate: dbg.timeScale };
+          }
+          dbg.hour = undefined;
+        }
+        if (change.weather) {
+          if (!g.online && dbg.weather?.kind) g.localWeather.restore(dbg.weather.kind);
+          dbg.weather = undefined;
+        }
         if (g.online) {
           g.net.send({ type: 'setenv', ...change });
           return;
         }
-        const now = Date.now();
         if (change.hour !== undefined || change.rate !== undefined) g.clock = adjustClock(g.clock, now, change);
         if (change.weather) {
           g.localWeather.set(change.weather, gameTime(g.clock, now), now);

@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { setPointerLocked, test } from './game.ts';
 import { DIMS, NET, PLAYER } from '@oilrig/shared';
 
 // Loads the world offline from a fixed camera at each quality preset and checks that it
@@ -212,7 +213,6 @@ test('the stepping foot reaches the deck at each sound cue in the player model',
 
 test('a sliding door is heard to stop as it stops', async ({ page }) => {
   await page.addInitScript(() => {
-    Element.prototype.requestPointerLock = () => Promise.reject(new Error('Keyboard-only playtest'));
     // Every sample the game starts: when, from where in its file and how fast, and when it is cut short.
     const played: Array<{ seconds: number; at: number; offset: number; rate: number; cut: number }> = ((window as any).__played = []);
     const notes = new WeakMap<AudioBufferSourceNode, (typeof played)[number]>();
@@ -231,7 +231,7 @@ test('a sliding door is heard to stop as it stops', async ({ page }) => {
     };
   });
   await page.goto('/?offline&q=low&hour=12&weather=fair&name=Tester');
-  await page.getByRole('button', { name: 'Come aboard' }).click();
+  await page.getByRole('button', { name: 'Join platform' }).click();
   const slides = await page.evaluate(async () => {
     const { doors, layout, player, sound } = (window as any).__oilrig;
     const played: Array<{ seconds: number; at: number; offset: number; rate: number; cut: number }> = (window as any).__played;
@@ -358,11 +358,9 @@ test('boarding powers the Manta\'s flight display and flying updates it', async 
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.addInitScript(() => {
-    Element.prototype.requestPointerLock = () => Promise.reject(new Error('Keyboard-only playtest'));
-  });
   await page.goto('/?offline&q=high&hour=14&weather=fair&name=Pilot');
-  await page.getByRole('button', { name: 'Come aboard' }).click();
+  await page.getByRole('button', { name: 'Join platform' }).click();
+  await setPointerLocked(page, true);
   // Beside the parked drone (its nose is to the west), a step clear of its fans.
   await page.evaluate(([x, y, z]) => {
     (window as any).__oilrig.player.teleport([x, y + 0.05, z + 5.5], 0);
@@ -399,6 +397,7 @@ test('boarding powers the Manta\'s flight display and flying updates it', async 
   });
   const [x, y, z] = DIMS.DRONE.seats[0];
   await expect.poll(seatedEye).toEqual([x, Number((y + DIMS.DRONE.seatedEye).toFixed(4)), z]);
+  await expect(page.locator('.oh-menu')).toBeHidden();
   await page.screenshot({ path: testInfo.outputPath('pilot.png') });
 
   // The display is right ahead of the pilot, so all of it is in view even on a portrait
@@ -514,9 +513,6 @@ test('showing the local figure after a hidden turn immediately faces the current
 });
 
 test('airborne poses, turning feet and backward sprint contacts follow the motor', async ({ page }) => {
-  await page.addInitScript(() => {
-    Element.prototype.requestPointerLock = () => Promise.reject(new Error('Keyboard-only playtest'));
-  });
   await page.goto('/?offline&cam=deck&q=low');
   await page.waitForFunction(() => (window as any).__oilrig?.stats.frames > 5);
   const result = await page.evaluate(delay => {
@@ -603,11 +599,9 @@ test('airborne poses, turning feet and backward sprint contacts follow the motor
 });
 
 test('the first frame after exiting the drone uses the exit position and on-foot camera', async ({ page }) => {
-  await page.addInitScript(() => {
-    Element.prototype.requestPointerLock = () => Promise.reject(new Error('Keyboard-only playtest'));
-  });
   await page.goto('/?offline&q=low&hour=14&weather=fair&name=Pilot');
-  await page.getByRole('button', { name: 'Come aboard' }).click();
+  await page.getByRole('button', { name: 'Join platform' }).click();
+  await setPointerLocked(page, true);
   await page.evaluate(([x, y, z]) => {
     const { player, controls } = (window as any).__oilrig;
     player.teleport([x, y + 0.05, z + 5.5], 0);
@@ -677,10 +671,11 @@ test('both walking and sprinting plant the supporting shoe on the visible stair 
 test('Esc frees the cursor without pausing: the world keeps running and the menu works', async ({ page }) => {
   await page.goto('/?offline&q=low&hour=12&name=Tester');
   await page.waitForFunction(() => (window as any).__oilrig?.stats.frames > 5, undefined, { timeout: 60_000 });
-  await page.click('button:has-text("Come aboard")');
-  await page.waitForTimeout(800);
-  await page.evaluate(() => document.exitPointerLock());
-  await expect(page.locator('.oh-rail')).toBeVisible();
+  await page.click('button:has-text("Join platform")');
+  await setPointerLocked(page, true);
+  await expect(page.locator('.oh-compass')).toBeVisible();
+  await setPointerLocked(page, false);
+  await expect(page.getByRole('region', { name: 'Tablet pages' })).toBeVisible();
   const f0 = await page.evaluate(() => (window as any).__oilrig.stats.frames);
   await page.waitForTimeout(1000);
   expect(await page.evaluate(() => (window as any).__oilrig.stats.frames)).toBeGreaterThan(f0 + 10);
@@ -694,24 +689,19 @@ test('Esc frees the cursor without pausing: the world keeps running and the menu
 test('Leave returns to the start screen, and coming back aboard works', async ({ page }) => {
   await page.goto('/?offline&q=low&hour=12&name=Tester');
   await page.waitForFunction(() => (window as any).__oilrig?.stats.frames > 5, undefined, { timeout: 60_000 });
-  await page.click('button:has-text("Come aboard")');
-  await page.waitForTimeout(800);
-  await page.evaluate(() => document.exitPointerLock());
-  await page.click('.oh-rail button:has-text("Leave")');
+  await page.click('button:has-text("Join platform")');
+  await page.click('.ag-footer button:has-text("Leave")');
   await expect(page.locator('.oh-dialog')).toBeVisible();
   await page.click('.oh-dialog button:has-text("Leave")');
   await expect(page.locator('.oh-join')).toBeVisible();
   await expect(page.locator('.oh-join__status')).toHaveText('You left the platform.');
   expect(await page.evaluate(() => (window as any).__oilrig.ui.joined)).toBe(false);
-  await page.click('button:has-text("Come aboard")');
-  await page.waitForTimeout(800);
-  expect(await page.evaluate(() => (window as any).__oilrig.ui.joined)).toBe(true);
+  await page.click('button:has-text("Join platform")');
+  await expect.poll(() => page.evaluate(() => (window as any).__oilrig.ui.joined)).toBe(true);
 });
 
 test('the platform is heard only while aboard: leaving silences it, coming back brings it back', async ({ page }) => {
   await page.addInitScript(() => {
-    // Without the pointer lock the machine's real pointer stays where it is; the keys and the menu still work.
-    Element.prototype.requestPointerLock = () => Promise.reject(new Error('off'));
     // Whatever is sent to the speakers also goes to a meter.
     const connect = AudioNode.prototype.connect as (this: AudioNode, ...args: unknown[]) => unknown;
     AudioNode.prototype.connect = function (this: AudioNode, ...args: unknown[]) {
@@ -733,12 +723,12 @@ test('the platform is heard only while aboard: leaving silences it, coming back 
   });
   await page.goto('/?offline&q=low&hour=12&weather=storm&name=Tester');
   await page.waitForFunction(() => (window as any).__oilrig?.stats.frames > 5, undefined, { timeout: 60_000 });
-  await page.click('button:has-text("Come aboard")');
+  await page.click('button:has-text("Join platform")');
   await expect.poll(heard).toBeGreaterThan(0.01);
-  await page.click('.oh-rail button:has-text("Leave")');
+  await page.click('.ag-footer button:has-text("Leave")');
   await page.click('.oh-dialog button:has-text("Leave")');
   await expect(page.locator('.oh-join')).toBeVisible();
   await expect.poll(heard).toBeLessThan(0.0005);
-  await page.click('button:has-text("Come aboard")');
+  await page.click('button:has-text("Join platform")');
   await expect.poll(heard).toBeGreaterThan(0.01);
 });

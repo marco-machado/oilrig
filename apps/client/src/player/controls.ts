@@ -43,7 +43,7 @@ export class Controls {
     this.element = element;
     document.addEventListener('keydown', (e) => {
       if (!this.enabled) return;
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || (e.target instanceof HTMLButtonElement && e.code === 'Space')) return;
       this.keys.add(e.code);
       if (e.code === 'Space') {
         if (!e.repeat) this.jumpQueued = true;

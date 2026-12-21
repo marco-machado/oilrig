@@ -13,6 +13,29 @@ const password = 'ocean breeze 2026';
 const loaded = (page: Page) => page.waitForFunction(() => (window as any).__oilrig?.stats.frames > 5, undefined, { timeout: 60_000 });
 const joined = (page: Page) => page.evaluate(() => (window as any).__oilrig.ui.joined as boolean);
 
+test('the signed-in join button keeps the live player count through a failed join', async ({ page }) => {
+  const user = { id: 'test', username: 'mariner', displayName: 'Mariner', color: '#92b6d5' };
+  await page.route('**/auth/me', (route) => route.fulfill({ json: { user, signups: false } }));
+  await page.route('**/auth/signout', (route) => route.fulfill({ json: { ok: true } }));
+  await page.route('**/healthz', (route) => route.fulfill({ json: { players: 3 } }));
+  await page.routeWebSocket('**/ws', (ws) => {
+    ws.onMessage(() => ws.send(JSON.stringify({ type: 'error', code: 'full', message: 'Platform full.' })));
+  });
+  await page.goto('/?q=low');
+  await loaded(page);
+  const join = page.getByRole('button', { name: 'Join platform', exact: true });
+  const count = page.getByText('3 connected', { exact: true });
+  await expect(join).toHaveAccessibleDescription('3 connected');
+  await join.getByText('3 connected').click();
+  await expect(page.locator('.oh-join__status')).toHaveText('Platform full.');
+  await expect(join).toBeEnabled();
+  await expect(join).toContainText('3 connected');
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page.locator('.oh-join__fields')).toBeVisible();
+  await expect(count).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toHaveText('Sign in');
+});
+
 test('the sign-up page says sign-ups are closed when ALLOW_SIGNUPS is not "true"', async ({ page }) => {
   await page.goto(`${CLOSED}/signup`);
   await expect(page.locator('.oh-signup__card')).toContainText('Sign-ups are closed.');

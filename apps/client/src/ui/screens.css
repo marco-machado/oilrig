@@ -1399,27 +1399,8 @@
 
 .oh-join__foot {
   position: absolute;
-  left: var(--intro-left);
   right: 40px;
   bottom: 30px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-}
-
-.oh-keys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  font-size: 12.5px;
-  color: var(--oh-ink-2);
-}
-
-.oh-keys > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 
 /* ---------- full-screen fade (respawn, log out) ---------- */
@@ -1553,6 +1534,121 @@
 .oh-join .oh-field__label, .oh-join .oh-input { font-size: 17px; }
 .oh-join .oh-input { height: 48px; border-radius: 4px; }
 .oh-join .oh-join__links { justify-content: flex-end; }
+
+/* Signed in: the whole row, including the live count, joins the platform. */
+.oh-join.is-signed-in .oh-intro__card {
+  gap: 18px;
+  min-width: 0;
+  /* Reserve space for a connection message without shifting the join button. */
+  min-height: 165px;
+  align-content: start;
+}
+
+.oh-join.is-signed-in .oh-join__status {
+  order: 1;
+}
+
+.oh-join.is-signed-in .oh-btn--primary {
+  width: 100%;
+  height: 70px;
+  padding: 0 22px;
+  border-radius: 13px;
+  font: 32px/1 var(--font-display);
+}
+
+.oh-join.is-signed-in .trail {
+  width: 24px;
+  height: 24px;
+}
+
+.oh-join .oh-btn .oh-pill {
+  margin-left: auto;
+  padding: 0 19px 0 22px;
+  border-left: 1px solid #37251a3d;
+  border-radius: 0;
+  color: #534337;
+  font: 600 13px/1.2 var(--font-ui);
+  letter-spacing: .01em;
+}
+
+.oh-join .oh-btn .oh-dot {
+  width: 7px;
+  height: 7px;
+  background: #42784b;
+  box-shadow: 0 0 0 3px #327b3921;
+}
+
+.oh-join.is-signed-in .oh-join__links {
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 3px;
+  gap: 14px;
+}
+
+.oh-join__links .oh-join__who {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 5px;
+  align-items: baseline;
+  overflow-wrap: anywhere;
+}
+
+.oh-join__handle {
+  font-size: 14px;
+  color: var(--oh-ink-3);
+}
+
+.oh-join.is-signed-in .oh-link {
+  flex: none;
+  font-size: 14px;
+  font-weight: 550;
+  text-decoration-color: #ffd9b066;
+}
+
+.oh-join.is-signed-in .oh-link:hover { text-decoration-color: currentColor; }
+
+@media (max-width: 680px) {
+  .oh-join.is-signed-in {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    --intro-left: 24px;
+  }
+  .oh-join.is-signed-in .oh-join__col {
+    position: relative;
+    top: auto;
+    transform: none;
+    width: calc(100% - 2 * var(--intro-left));
+    margin: auto 0 10dvh;
+    padding: 20px 0 0;
+  }
+  /* Keep the rig in frame without stretching the sky tiles in portrait. */
+  .oh-join.is-signed-in .ag-sky::before {
+    width: max(102%, 180dvh);
+    left: 89%;
+    transform: translateX(-89%);
+  }
+  .oh-join.is-signed-in .oh-join__scrim { background: linear-gradient(0deg, #08090ceb 10%, #08091226 76%); }
+  .oh-join.is-signed-in .oh-eyebrow { font-size: 10px; }
+  .oh-join.is-signed-in .oh-wordmark { font-size: clamp(75px, 27vw, 126px); }
+  .oh-join.is-signed-in .oh-btn--primary { font-size: 27px; padding: 0 16px; height: 62px; }
+  .oh-join.is-signed-in .oh-link { min-height: 44px; margin-block: -11px; }
+  .oh-join .oh-btn .oh-pill { padding: 0 10px 0 16px; font-size: 12px; }
+  .oh-join__links .oh-join__who { font-size: 14px; column-gap: 3px; }
+  .oh-join__handle { font-size: 13px; }
+}
+
+@media (max-width: 680px) and (min-height: 701px) {
+  .oh-join.is-signed-in .oh-join__foot { display: block; font-size: 9px; right: 24px; bottom: 23px; }
+}
+
+@media (max-width: 385px) {
+  .oh-join.is-signed-in { --intro-left: 17px; }
+  .oh-join.is-signed-in .oh-btn--primary { gap: 4px; font-size: 24px; }
+  .oh-join .oh-btn .oh-pill { font-size: 11px; padding: 0 2px; border: none; }
+  .oh-join__handle { display: none; }
+}
+
 @media (max-height: 700px) {
   .oh-join { overflow-y: auto; }
   .oh-join .ag-sky, .oh-join .oh-join__scrim { position: fixed; }

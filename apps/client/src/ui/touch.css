@@ -170,7 +170,6 @@
 }
 
 /* Keyboard hints mean nothing here. */
-.is-touch .oh-keys,
 .is-touch .oh-chatbox__hint,
 .is-touch .oh-nav__meta .oh-kbd {
   display: none;

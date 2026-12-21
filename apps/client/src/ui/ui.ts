@@ -21,7 +21,6 @@ import {
   icon,
   input,
   kbd,
-  keys,
   onTap,
   ownTouches,
   pill,
@@ -311,17 +310,17 @@ export class UI {
   });
   private readonly passInput = input({ type: 'password', id: 'oh-pass', maxlength: '256', autocomplete: 'current-password', placeholder: 'Your password' });
   private readonly credentials = el('div', { class: 'oh-join__fields' }, field('Username', this.userInput), field('Password', this.passInput));
-  private readonly whoLine = el('p', { class: 'oh-join__who' });
+  private readonly whoLine = el('span', { class: 'oh-join__who' });
   private readonly signUpLink = el('a', { class: 'oh-link', href: '/signup' }, 'Create an account');
   private readonly signOutLink = el('button', { type: 'button', class: 'oh-link' }, 'Sign out');
-  private readonly joinLinks = el('p', { class: 'oh-join__links' }, this.signUpLink, this.signOutLink);
+  private readonly joinLinks = el('p', { class: 'oh-join__links' }, this.whoLine, this.signUpLink, this.signOutLink);
   private readonly joinBtn = button({ label: 'Join platform', variant: 'primary', size: 'lg', block: true, trail: 'arrow', type: 'submit' });
   private readonly joinStatus = el('p', { class: 'oh-join__status', role: 'status' });
   /** The signed-in account; `undefined` until the server has said. */
   private account: Account | null | undefined = undefined;
   private signups = false;
   private accountSheet!: ReturnType<typeof buildAccount>;
-  private readonly conditions = el('span', { class: 'oh-eyebrow' });
+  private readonly conditions = el('span', { class: 'oh-join__foot oh-eyebrow oh-enter', style: '--i: 5' });
   /** 'local': ?offline, no server expected. */
   private server: 'checking' | 'online' | 'offline' | 'local' = 'checking';
   private connecting = false;
@@ -423,6 +422,7 @@ export class UI {
   // ---------------------------------------------------------------- sign in
 
   private buildJoin(localName: string) {
+    this.serverPill.el.id = 'oh-join-server';
     for (const i of [this.userInput, this.passInput]) {
       i.addEventListener('input', () => {
         if (!i.hasAttribute('aria-invalid')) return;
@@ -436,7 +436,6 @@ export class UI {
       { class: 'oh-intro__card oh-glass oh-glass--strong oh-enter', style: '--i: 3', novalidate: '' },
       this.serverLine,
       localName ? el('p', { class: 'oh-join__who' }, localName) : null,
-      this.whoLine,
       this.credentials,
       this.joinBtn,
       this.joinStatus,
@@ -446,13 +445,6 @@ export class UI {
       e.preventDefault();
       this.submitJoin();
     });
-    const essentials: Array<[string, string]> = [
-      ['W A S D', 'Move'],
-      ['Shift', 'Run'],
-      ['E', 'Use'],
-      ['T', 'Chat'],
-      ['Tab', 'Tablet'],
-    ];
     this.join.append(
       wallpaper(),
       el('div', { class: 'oh-join__scrim' }),
@@ -463,12 +455,7 @@ export class UI {
         el('h1', { class: 'oh-wordmark oh-enter', style: '--i: 1' }, 'Oilrig'),
         form,
       ),
-      el(
-        'div',
-        { class: 'oh-join__foot oh-enter', style: '--i: 5' },
-        el('div', { class: 'oh-keys' }, ...essentials.map(([k, l]) => el('span', {}, keys(k), l))),
-        this.conditions,
-      ),
+      this.conditions,
     );
     this.join.hidden = true;
     this.refreshAccount();
@@ -488,10 +475,14 @@ export class UI {
   private refreshAccount() {
     const online = this.server === 'online' || this.server === 'checking';
     const signedIn = !!this.account;
+    this.join.classList.toggle('is-signed-in', online && signedIn);
     this.credentials.hidden = !online || signedIn || this.account === undefined;
     this.whoLine.hidden = !online || !signedIn;
     if (this.account) {
-      this.whoLine.replaceChildren('Signed in as ', el('b', {}, this.account.displayName), ` (@${this.account.username})`);
+      this.whoLine.replaceChildren(
+        el('span', {}, 'Signed in as ', el('b', {}, this.account.displayName)),
+        el('span', { class: 'oh-join__handle' }, `@${this.account.username}`),
+      );
     }
     this.signUpLink.hidden = !online || signedIn || !this.signups || this.account === undefined;
     this.signOutLink.hidden = !online || !signedIn;
@@ -508,7 +499,7 @@ export class UI {
     }
     if (this.server === 'local' || this.account) {
       this.connecting = true;
-      setButton(this.joinBtn, 'Connecting…', { busy: true });
+      this.updateJoinButton('Connecting…');
       this.setStatus('');
       this.handlers.onJoin();
       return;
@@ -522,7 +513,7 @@ export class UI {
       return;
     }
     this.connecting = true;
-    setButton(this.joinBtn, 'Signing in…', { busy: true });
+    this.updateJoinButton('Signing in…');
     this.setStatus('');
     this.handlers.onSignIn(username, this.passInput.value);
   }
@@ -544,9 +535,22 @@ export class UI {
     this.passInput.focus();
   }
 
-  private updateJoinButton() {
-    const label = this.server === 'offline' ? 'Explore offline' : this.server === 'local' || this.account ? 'Join platform' : 'Sign in';
-    setButton(this.joinBtn, label, { trail: 'arrow' });
+  private updateJoinButton(busyLabel?: string) {
+    const showCount = this.server === 'online' && !!this.account;
+    this.serverLine.hidden = showCount || this.server === 'local';
+    const action = this.server === 'offline' ? 'Explore offline' : this.server === 'local' || this.account ? 'Join platform' : 'Sign in';
+    const label = busyLabel ?? action;
+    setButton(this.joinBtn, label, { busy: !!busyLabel });
+    // Keep the action's accessible name stable as the player count changes.
+    this.joinBtn.setAttribute('aria-label', label);
+    if (showCount && !busyLabel) {
+      this.joinBtn.append(this.serverPill.el);
+      this.joinBtn.setAttribute('aria-describedby', this.serverPill.el.id);
+    } else {
+      this.serverLine.append(this.serverPill.el);
+      this.joinBtn.removeAttribute('aria-describedby');
+    }
+    if (!busyLabel) this.joinBtn.append(icon('arrow', 'trail'));
   }
 
   /** A join that did not get in. `serverOffline`: the server could not be reached at all. */
@@ -561,15 +565,16 @@ export class UI {
 
   /** Whether the server is up, from the health check; the button and the password follow it. */
   setServer(s: { online: boolean; players?: number } | 'local') {
+    const previous = this.server;
     this.server = s === 'local' ? 'local' : s.online ? 'online' : 'offline';
-    this.serverLine.hidden = this.server === 'local';
     if (this.server === 'online') {
       const n = typeof s === 'object' ? s.players : undefined;
       this.serverPill.set('good', n === undefined ? 'Server ready' : n + ' connected');
+      // A routine poll only changes the count. Leave the button and account row in place.
+      if (previous === 'online') return;
     } else if (this.server === 'offline') this.serverPill.set('bad', 'Server offline');
     this.refreshAccount();
     if (this.connecting) return;
-    this.updateJoinButton();
     if (this.server === 'offline') this.setStatus('You can look around on your own. The button switches back when the server returns.');
     else if (this.joinStatus.textContent?.startsWith('You can look around')) this.setStatus('');
   }

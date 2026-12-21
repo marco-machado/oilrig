@@ -25,11 +25,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     concurrency: deploy
+    env:
+      API: https://srv1.aesir.works/api/v1
+      APP: i6zvvmc0pvmiop1sthsefovr
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
     steps:
+      # Coolify builds the app's git_commit_sha: pin it to the commit that passed, not the branch tip.
       - run: >-
-          curl --fail-with-body --request POST https://srv1.aesir.works/api/v1/deploy
+          curl --fail-with-body --request PATCH "$API/applications/$APP"
           --header "Authorization: Bearer $COOLIFY_TOKEN"
           --header 'Content-Type: application/json'
-          --data '{"uuid":"i6zvvmc0pvmiop1sthsefovr"}'
-        env:
-          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          --data "{\"git_commit_sha\":\"$GITHUB_SHA\"}"
+      - run: >-
+          curl --fail-with-body --request POST "$API/deploy"
+          --header "Authorization: Bearer $COOLIFY_TOKEN"
+          --header 'Content-Type: application/json'
+          --data "{\"uuid\":\"$APP\"}"

@@ -209,7 +209,7 @@ When deploying on **Coolify** using the **Dockerfile** build pack:
 | Persistent Storage | Volume mounted at `/data` (not a root-owned host bind mount) |
 | Dashboard Healthcheck | Disabled (the image's built-in `HEALTHCHECK` handles it) |
 
-Every push to `main` that passes CI is deployed: the `deploy` job in [check.yml](.github/workflows/check.yml) calls Coolify's deploy API with a token (deploy permission) kept in the `COOLIFY_TOKEN` repository secret.
+Every push to `main` that passes CI is deployed: the `deploy` job in [check.yml](.github/workflows/check.yml) pins the Coolify app to the commit that passed and deploys it, with a token (write and deploy permissions) kept in the `COOLIFY_TOKEN` repository secret.
 
 Run the end-to-end smoke check against a live deployment:
 

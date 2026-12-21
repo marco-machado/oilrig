@@ -1,4 +1,4 @@
-/* Afterglow. The bezel and thumb are cropped from a single 1672 × 941 frame. */
+/* Afterglow. The bezel and hands are cropped from a single 1672 × 941 frame. */
 .oh {
   --sunset: url('./art/sunset.webp');
   --skies: url('./art/skies.webp');
@@ -9,19 +9,11 @@
   z-index: 12;
   isolation: isolate;
   overflow: clip;
-  background: var(--oh-deep);
   animation: oh-fade-in var(--dur-2) both;
 }
 
 .oh-menu.is-leaving { animation: oh-fade-out var(--dur-2) forwards; }
-.oh-menu::before {
-  content: '';
-  position: absolute;
-  inset: -50px;
-  background: var(--frame) center/cover;
-  filter: blur(45px) brightness(.28) var(--ambient, brightness(1));
-  pointer-events: none;
-}
+.oh-hud.is-menu { visibility: hidden; }
 
 .ag-frame {
   position: absolute;
@@ -33,17 +25,32 @@
   overflow: clip;
 }
 
+/* Keep the wrists at the bottom edge when the viewport is taller than the art. */
+.ag-frame:not(.is-compact, .is-portrait) {
+  top: auto;
+  bottom: 0;
+  transform-origin: bottom center;
+  transform: translateX(-50%) scale(var(--scale, 1));
+}
+
 .ag-hands, .ag-grip {
   position: absolute;
   inset: 0;
+  pointer-events: none;
   background: var(--frame) center/cover;
   filter: var(--ambient, none);
   transition: filter .6s;
 }
 
+/* Trace the device and hands in the source's 1672 × 941 coordinates.
+   The second contour cuts out the baked-in screen so the live canvas shows through. */
+.ag-hands {
+  clip-path: path(evenodd, 'M0 941 Q0 857 9 811 Q10 796 21 792 L31 720 Q34 694 60 647 Q74 600 110 580 Q118 546 135 535 L158 478 Q165 456 190 458 L201 90 Q203 40 253 40 L1510 44 Q1558 44 1560 94 L1562 568 Q1594 560 1603 605 L1615 646 Q1630 669 1631 691 C1679 766 1655 824 1672 941 L1505 941 L1511 897 L311 894 L211 941 Z M245 65 L1515 65 Q1538 65 1538 89 L1541 844 Q1541 869 1516 869 L224 869 Q201 869 201 844 L222 88 Q222 65 245 65 Z');
+}
+
+/* Both thumbs overlap the glass and its shadow. */
 .ag-grip {
-  pointer-events: none;
-  clip-path: polygon(1498px 900px,1518px 844px,1532px 778px,1531px 706px,1526px 644px,1528px 608px,1536px 580px,1548px 569px,1567px 567px,1592px 584px,1622px 724px,1650px 900px);
+  clip-path: path('M190 458 C208 465 215 481 214 503 C213 541 207 561 190 583 Z M1510 888 L1549 803 Q1559 748 1536 682 Q1519 628 1538 587 Q1549 569 1570 568 L1570 888 Z');
 }
 
 .ag-display {
@@ -57,7 +64,8 @@
   transform-origin: top left;
   transform: perspective(3200px) rotateX(4.1deg) skewX(-1.46deg) scale(.995, .986);
   border-radius: 22px;
-  background: var(--oh-deep);
+  background: rgb(10 12 17 / 58%);
+  box-shadow: 0 0 0 5px #100e11;
   display: grid;
   grid-template: 119px minmax(0,1fr) 93px / minmax(0,1fr);
   padding: 0 58px;
@@ -79,13 +87,13 @@
 }
 
 .ag-display[data-page=home]::before {
-  background: linear-gradient(180deg,#0b090f99,transparent 30%,transparent 38%,#09080cdf 87%,#09080c),linear-gradient(105deg,#0e0a1047,transparent 52%);
+  background: linear-gradient(180deg,#0b090f66,transparent 32%,#09080c19 61%,#09080cc9);
 }
 .ag-display[data-page=env]::before {
   background: linear-gradient(#0d0b0ec4,transparent 28%,#100c10e0 55%,#100e11 83%),linear-gradient(90deg,#140e1499,transparent 70%);
 }
 
-/* A single sky selection drives the arrival, home and chapter backgrounds. */
+/* Only the arrival screen uses the illustrated sky. */
 .ag-sky {
   position: absolute;
   inset: 0;
@@ -103,10 +111,6 @@
   clip-path: inset(.7%);
 }
 .ag-sky::after { background: var(--wash); opacity: var(--tint); }
-[data-page=home] .ag-sky { bottom: 11%; mask-image: linear-gradient(black 82%,transparent); }
-[data-page=home] .ag-sky::before { top: var(--lift); bottom: auto; height: var(--sky-height); }
-[data-phase=Night]:is([data-weather=fair],[data-weather=clear]) [data-page=home] .ag-sky::before { right: -8%; }
-.ag-display:not([data-page=home],[data-page=env]) .ag-sky { opacity: .42; filter: blur(16px) saturate(.63); }
 [data-weather=rain] .ag-rain {
   position: absolute;
   inset: -60px;

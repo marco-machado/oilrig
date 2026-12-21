@@ -74,8 +74,6 @@ export function lighting(hour: number, phase: string, sky: WeatherKind) {
     '--picture': frame === -1 ? 'var(--sunset)' : 'var(--skies)',
     '--offset': frame === -1 ? 'center' : (frame % 2) * 100 + '% ' + (Math.floor(frame / 2) * 100) / 3 + '%',
     '--crop': frame === -1 ? '100% 100%' : '200% 400%',
-    '--lift': frame === -1 ? '-11.6%' : frame === 4 ? '-5%' : '-15%',
-    '--sky-height': frame === 4 ? '96%' : '113%',
     '--grade': 'brightness(' + shade * (rain ? 0.73 : 1) + ') saturate(' + (sky === 'clear' ? 1.13 : rain ? 0.65 : 1) + ')',
     '--wash': night ? 'linear-gradient(#081a37,#12305e)' : 'linear-gradient(165deg,#dd8561,#ffbe7c 48%,#834738)',
     '--tint': String(night ? (cloud ? 0.35 : sky === 'fair' ? 0.12 : 0) : frame === -1 ? 0 : warmth * 0.26),
@@ -161,10 +159,10 @@ export function buildTablet(menu: HTMLElement, pages: Record<Section, HTMLElemen
   );
   const exit = link('ag-jump', leave, 'Leave');
   const footer = el('nav', { class: 'ag-footer', 'aria-label': 'Tablet navigation' }, exit, action('Resume', resume));
-  const display = el('div', { class: 'ag-display' }, wallpaper(), heading, reel, pager, ...Object.values(pages), footer);
+  const display = el('div', { class: 'ag-display' }, heading, reel, pager, ...Object.values(pages), footer);
   const frame = el('div', { class: 'ag-frame' }, el('div', { class: 'ag-hands' }), display, el('div', { class: 'ag-grip' }));
   menu.append(frame);
-  // The painted frame, glass and foreground thumb share one coordinate space.
+  // The painted frame, glass and foreground thumbs share one coordinate space.
   new ResizeObserver(([entry]) => {
     const { width, height } = entry.contentRect;
     if (!width || !height) return;
@@ -175,7 +173,7 @@ export function buildTablet(menu: HTMLElement, pages: Record<Section, HTMLElemen
     frame.style.setProperty('--scale', String(scale));
   }).observe(menu);
   menu.addEventListener('click', (e) => {
-    if (e.target === menu || e.target === frame.firstChild) {
+    if (e.target === menu || e.target === frame) {
       if (display.dataset.page === 'map') open(null);
       else resume();
     }

@@ -1,6 +1,6 @@
 # Technology Stack
 
-Verified on 2026-12-06 at commit `81739b3`.
+Verified on 2026-12-15 at commit `4bd0048` (focus: MCP server implementation; full repo baseline originally verified on 2026-12-06 at `81739b3`).
 
 ## Core Sections (Required)
 
@@ -25,7 +25,7 @@ See the [workspace map](STRUCTURE.md) and [model architecture](../design-studio/
 | `hono` + `@hono/node-server` | 4.13.19 / ^2.1.11 | HTTP routing, static files, the Node listener | `apps/server/package.json`, `apps/server/src/server.ts` |
 | `@hono/zod-openapi` | 1.6.3 | REST routes and the OpenAPI 3.1 document from zod schemas | `apps/server/package.json`, `apps/server/src/api/rest.ts` |
 | `ws` | ^8.23.0 | The game WebSocket (`/ws`) | `apps/server/package.json`, `apps/server/src/server.ts` |
-| `@modelcontextprotocol/server` | 2.4.0 | MCP over Streamable HTTP at `/mcp` | `apps/server/package.json`, `apps/server/src/api/mcp.ts` |
+| `@modelcontextprotocol/server` | 2.4.0 | Stateless Streamable HTTP MCP server (`McpServer`, `createMcpHandler`) mounted at `ALL /mcp`, registering 14 tools per request | `apps/server/package.json`, `apps/server/src/api/mcp.ts` |
 | `@recast-navigation/core`, `/generators`, `/wasm` | 0.44.0 | Navmesh for server-simulated agents | `apps/server/package.json`, `apps/server/src/agents/navmesh.ts` |
 | `zod` | 4.6.7 | Protocol, account and API schemas (client, server, shared) | all three `package.json` files, `packages/shared/src/protocol/` |
 | `node:sqlite` (built in) | Node 24 | The one database, synchronous | `apps/server/src/db/database.ts` |
@@ -35,13 +35,15 @@ See the [workspace map](STRUCTURE.md) and [model architecture](../design-studio/
 
 | Tool | Purpose | Evidence |
 |------|---------|----------|
-| `typescript` 7.0.2 | Type check (five `tsc -p` projects) | `package.json` `typecheck` |
+| `typescript` 7.0.2 | Type check (seven `tsc -p` projects: root, client, design-studio, server, tests/unit, tests/server, examples/modelkit) | `package.json` `typecheck` |
 | `vitest` 5.1.1 | Test runner, projects `unit` and `server` | `vitest.config.ts` |
 | `@playwright/test` 1.65.1 | Browser suites with installed Chrome + WebGPU flags | `playwright.config.ts` |
-| `vite` 8.3.8 | Client dev server and build; second config for Design Studio | `apps/client/vite.config.ts`, `apps/design-studio/vite.config.ts` |
-| `@modelcontextprotocol/client` 2.4.0 | MCP client used by tests and `scripts/smoke.ts` | `package.json`, `scripts/smoke.ts` |
-| `scripts/check.ts` | Repo rules types cannot express (one rule: `name-case`) | `scripts/check.ts` |
+| `vite` 8.3.8 | Client dev server (proxies `/mcp`, `/api/`, `/auth/`, `/ws`, `/healthz`, `/refused` to server) and build; second config for Design Studio | `apps/client/vite.config.ts`, `apps/design-studio/vite.config.ts` |
+| `@modelcontextprotocol/client` 2.4.0 | MCP `Client` + `StreamableHTTPClientTransport` used by server tests and `scripts/smoke.ts` | `package.json`, `tests/server/mcp.test.ts`, `tests/server/private-chat.test.ts`, `scripts/smoke.ts` |
+| `scripts/check.ts` | Repo rules types cannot express (`name-case`, `native-dialog`) | `scripts/check.ts` |
+| `scripts/check-boundaries.ts` | Enforces private workspace boundaries | `scripts/check-boundaries.ts`, `package.json` |
 | `scripts/verify-auth.ts` | Interleaving checker for the `/auth` code | `scripts/verify-auth.ts` |
+| `scripts/verify-models.ts`, `scripts/verify-studio.ts` | Isolated model and Design Studio build/import checks | `package.json` `check` |
 | Linter / formatter | None configured | scan "LINTING AND FORMATTING CONFIG" found only tsconfig files |
 
 ### 4) Key Commands
@@ -51,8 +53,8 @@ pnpm install                 # install
 pnpm dev                     # Node server (8787) + Vite (5173), scripts/dev.ts
 pnpm build                   # Vite build of the client
 pnpm start                   # node apps/server/src/main.ts (serves the built client)
-pnpm check                   # scripts/check.ts + typecheck + vitest + verify:auth (what CI runs)
-pnpm typecheck               # tsc for root, client, server, tests/unit, tests/server
+pnpm check                   # check.ts + check:boundaries + typecheck + vitest + verify:auth + verify:models + verify:studio (CI)
+pnpm typecheck               # tsc for root, client, design-studio, server, tests/unit, tests/server, examples/modelkit
 pnpm test                    # vitest run (both projects)
 pnpm test:render             # Playwright render suite (needs a GPU)
 docker build -t oilrig .     # the container image
@@ -71,6 +73,7 @@ docker build -t oilrig .     # the container image
 
 - `package.json`, `pnpm-workspace.yaml`, `apps/client/package.json`, `apps/server/package.json`, `packages/shared/package.json`
 - `tsconfig.base.json`, `tsconfig.json`, `apps/client/tsconfig.json`, `apps/server/tsconfig.json`
-- `apps/server/src/config.ts`, `apps/client/vite.config.ts`, `scripts/dev.ts`
+- `apps/server/src/config.ts`, `apps/server/src/api/mcp.ts`, `apps/client/vite.config.ts`, `scripts/dev.ts`, `scripts/check.ts`, `scripts/smoke.ts`
 - `Dockerfile`, `.github/workflows/check.yml`
-- Terminal: `node -v` -> v24.22.1, `pnpm -v` -> 12.11.2
+- `apps/server/node_modules/@modelcontextprotocol/server/package.json`
+- Terminal: `node -v` -> v24.22.1, `pnpm -v` -> 12.11.2 (2026-12-06); scan.py output (2026-12-15)

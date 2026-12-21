@@ -1,6 +1,6 @@
 # Testing Patterns
 
-Verified on 2026-12-06 at commit `81739b3`. `pnpm vitest run` on that date: 27 files, 235 tests, all passed, 46.7 s.
+Verified on 2026-12-15 at commit `4bd0048` (focus: MCP server implementation). Earlier full Vitest run on 2026-12-06 at `81739b3`: 27 files, 235 tests, all passed, 46.7 s. [TODO] Re-run `pnpm vitest run` outside the sandboxed network environment (loopback `127.0.0.1`/`::1` connect is blocked with `EPERM` in sandboxed runs).
 
 ## Core Sections (Required)
 
@@ -28,7 +28,7 @@ pnpm perf | pnpm trace | pnpm screenshots | pnpm bench     # measurement, not pa
 ### 2) Test Layout
 
 - Test file placement pattern: a top-level `tests/` folder, one directory per project; none beside source.
-- Naming convention: `tests/unit/<topic>.test.ts` (19 files), `tests/server/<topic>.test.ts` (8 files), `tests/e2e/<topic>.spec.ts` (7 files).
+- Naming convention: `tests/unit/<topic>.test.ts` (28 files), `tests/server/<topic>.test.ts` (9 files), `tests/e2e/<topic>.spec.ts` (11 files).
 - Setup files and where they run:
   - `tests/server/helpers.ts`: its `beforeAll`/`afterAll` start and stop a real server per test file (port 0, a temp-directory database, `ALLOW_SIGNUPS=true`, `WEATHER_SEED=5`, drone away). Exports `request`, `member`, `createKey`, `restart`, `startTestServer(vars, limits)`.
   - `tests/unit/helpers.ts`: builds the real Rapier world from `getLayout()`, a `CharacterMotor`, and `walk()` through waypoints.
@@ -61,12 +61,24 @@ pnpm perf | pnpm trace | pnpm screenshots | pnpm bench     # measurement, not pa
   - Browser suites run only by hand on a GPU machine; a rendering regression cannot fail CI.
   - `tests/e2e/map.spec.ts` has no package script and is absent from the README's test section.
   - The client's rendering code has no Node-side tests apart from `tests/unit/audio.test.ts`, `drone-view.test.ts`, `gait.test.ts`, `chat-command.test.ts` and `environment.test.ts`; it is covered by Playwright.
+  - MCP-specific gaps: `tests/server/mcp.test.ts` (10 tests), `tests/server/private-chat.test.ts` (6 tests), `tests/server/lifecycle.test.ts` (1 unauthenticated `/mcp` probe check), and `scripts/smoke.ts` cover core tool workflows, auth rejection, dropped `wait_for_events`, unread suffixes, drone boarding, and private chat persistence — but do not test `/mcp` rate-limiting (`429`), malformed JSON-RPC / `415` / `413` responses, `list_places`, elevator button `interact` over MCP, or REST-vs-MCP differential/schema parity (also noted in `docs/audits/2026-12-14-agent-mistake-proofing.md` T5/T6).
   - Timeouts are long (unit 120 s, server 60 s, Playwright 120 s), so a hang is slow to surface.
 
 ### 6) Evidence
 
 - `vitest.config.ts`, `playwright.config.ts`, `package.json` scripts
-- `tests/server/helpers.ts`, `tests/unit/helpers.ts`, `tests/unit/tsconfig.json`
-- `scripts/verify-auth.ts` (header), `.github/workflows/check.yml`
-- `CLAUDE.md` ("Commands", rule table), `README.md` "Tests"
-- Terminal: `pnpm vitest run` output; `ls tests/e2e`; grep for `vi.(mock|fn|spyOn|useFakeTimers)`
+- `tests/server/helpers.ts`, `tests/server/mcp.test.ts`, `tests/server/private-chat.test.ts`, `tests/server/lifecycle.test.ts`, `tests/unit/helpers.ts`, `tests/unit/tsconfig.json`
+- `scripts/verify-auth.ts` (header), `scripts/smoke.ts`, `.github/workflows/check.yml`, `docs/audits/2026-12-14-agent-mistake-proofing.md`
+- `CLAUDE.md` ("Commands", rule table), `README.md`
+- Terminal: `ls tests/unit/*.test.ts | wc -l` (28), `ls tests/server/*.test.ts | wc -l` (9), `ls tests/e2e/*.spec.ts | wc -l` (11) (2026-12-15); `pnpm vitest run` (2026-12-06)
+
+## Extended Sections (Optional)
+
+### MCP Server Test Coverage Breakdown
+
+| File | MCP coverage | Client mechanism |
+|------|--------------|------------------|
+| `tests/server/mcp.test.ts` (10 tests) | 401 without API key; exact 14 tool names + `move_to` schema keys; `join_world` → `move_to` → `say` → `look` → `read_messages` → `leave_world` observed by WS player; `turn`, `walk`, automatic doors, `interact` range check, `get_world_status`; `move_to(wait:false)` + `stop`; `wait_for_events` delivery, timeout, and abort on `leave_world`; dropped HTTP request during `wait_for_events` not advancing cursor; `forAvatar` unread suffix isolation when a second avatar joins mid-call; boarding/leaving drone via `interact`; `recall_drone` + ETA + `already-coming`. | Real `@modelcontextprotocol/client` (`Client` + `StreamableHTTPClientTransport`) + raw `fetch` against `startTestServer` |
+| `tests/server/private-chat.test.ts` (6 tests) | Private `say(to)` errors (`unknown-recipient`, self-whisper); unread private suffix on `look` and immediate wakeup of `wait_for_events` even when `types` excludes `chat`; `read_messages` clearing unread; cross-key isolation across SSE, `wait_for_events`, `read_messages`, and `/api/v1/chat`; persistence of unread private messages across `leave_world` + rejoin (case-insensitive) and across full server `restart()`. | Real `@modelcontextprotocol/client` + REST `fetch` + WS `Player` |
+| `tests/server/lifecycle.test.ts` (`:51`) | Verifies `POST /mcp` without an API key returns `401` (`unauthorized`) without booting `WorldRuntime`. | Raw `fetch` against cold `startTestServer` |
+| `scripts/smoke.ts` (`:152-157`) | Live-deployment smoke check calling `get_world_status` over Streamable HTTP against `SMOKE_URL/mcp`. | `@modelcontextprotocol/client` |

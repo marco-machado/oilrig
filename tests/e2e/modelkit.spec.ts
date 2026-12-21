@@ -1,5 +1,6 @@
 import { studioURL } from './studio.ts';
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { setPointerLocked, test } from './game.ts';
 import { readFile } from 'node:fs/promises';
 import { DIMS } from '@oilrig/shared';
 
@@ -26,7 +27,9 @@ test('restores a complete preset, rejects incompatible files and leaves markers 
   await page.locator('#export-open').click();
   const snapshot = page.waitForEvent('download');
   await page.locator('[data-export=glb]').click();
-  const bytes = await readFile(await (await snapshot).path());
+  const glb = info.outputPath('aircraft.glb');
+  await (await snapshot).saveAs(glb);
+  const bytes = await readFile(glb);
   expect(JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12))).materials).toHaveLength(5);
   data.version = 'future';
   await page.locator('#glb-file').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });
@@ -63,13 +66,11 @@ test('runs a downloaded module in an opaque frame and reopens the configured cop
 });
 
 test('flies and lands the Rescue VTOL using the existing Oilrig controls', async ({ page }, info) => {
-  await page.addInitScript(() => {
-    Element.prototype.requestPointerLock = () => Promise.reject(new Error('Keyboard-only playtest'));
-  });
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?offline&aircraft=rescue-vtol&q=low&hour=14&weather=fair&name=Pilot');
-  await page.getByRole('button', { name: 'Come aboard' }).click();
+  await page.getByRole('button', { name: 'Join platform' }).click();
+  await setPointerLocked(page, true);
   await page.evaluate(([x,y,z]) => (window as any).__oilrig.player.teleport([x, y + 0.05, z + 6.3], 0), DIMS.DRONE.pad);
   await page.waitForFunction(() => (window as any).__oilrig.player.focus === 'drone');
   expect(await page.evaluate(() => (window as any).__oilrig.drone.rescue.validate().nacelleCount)).toBe(4);
@@ -84,7 +85,7 @@ test('flies and lands the Rescue VTOL using the existing Oilrig controls', async
     const { camera, drone } = (window as any).__oilrig;
     return camera.position.distanceTo(drone.group.position) > 13.7;
   });
-  await page.evaluate(() => (window as any).__oilrig.ui.setCursorFree(false));
+  await expect(page.locator('.oh-menu')).toBeHidden();
   await page.screenshot({ path: info.outputPath('rescue-flight.png') });
   await page.keyboard.down('ShiftLeft');
   await page.waitForFunction(() => (window as any).__oilrig.flight().grounded, undefined, { timeout: 15000 });

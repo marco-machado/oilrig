@@ -1,11 +1,10 @@
-/* The platform map (map.html, also opened from the game's menu): a chart in the sea's blues,
-   with the game's rig yellow for what is chosen, its buttons and its focus ring. */
+/* Platform chart, standalone or inside the tablet. */
 body {
-  --cool: #96c4cf;
+  --cool: #e8c8a6;
   --edge-x: clamp(24px, 3.8vw, 84px);
   --rail: clamp(236px, 21vw, 360px);
-  --stroke: #99eaff38;
-  background: #040c13;
+  --stroke: #fff2de38;
+  background: #100f11;
 }
 main {
   isolation: isolate;
@@ -16,15 +15,15 @@ main {
   grid-template-rows: auto 1fr auto;
   padding: 5vh var(--edge-x);
   background:
-    radial-gradient(ellipse at 75% 41%, #16465a66, transparent 50%),
-    radial-gradient(ellipse at 55% 68%, #0b334579, transparent 55%),
-    linear-gradient(110deg, #03090f 9%, #061623 53%, #06101b);
+    radial-gradient(ellipse at 75% 41%, #67402f66, transparent 50%),
+    radial-gradient(ellipse at 55% 68%, #48271e79, transparent 55%),
+    linear-gradient(110deg, #110f10 9%, #21191a 53%, #181416);
 }
 main::before, main::after {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
 }
 main::before {
-  background-image: radial-gradient(#85ddeb42 .75px, transparent 1px);
+  background-image: radial-gradient(#ffe7c542 .75px, transparent 1px);
   background-size: 30px 30px;
   mask-image: linear-gradient(95deg,transparent 12%,black 50%, #0007);
 }
@@ -39,13 +38,13 @@ header a, .eyebrow, #position, #places span, .coords, code, .badge b, #compass s
   font: 500 12px/1.35 var(--font-mono);
 }
 header a, .eyebrow, #position { color: var(--cool); text-transform: uppercase; letter-spacing: .16em; }
-header a { gap: 11px; width: fit-content; letter-spacing: .24em; color: #dcf1f6; }
+header a { gap: 11px; width: fit-content; letter-spacing: .24em; color: #fff1db; }
 h1, h2 { margin: 0; font: 400 clamp(42px, 4.15vw, 84px)/1 var(--font-display); letter-spacing: -.025em; }
 h1 { margin-top: 2.5vh; white-space: nowrap; }
 #levels { align-self: start; justify-self: center; gap: clamp(20px, 3vw, 65px); border-bottom: 1px solid var(--stroke); }
-#levels a { position: relative; padding: 13px 4px 17px; gap: 11px; font-size: 15px; font-weight: 550; color: #9bb7c4; transition: color .22s; }
+#levels a { position: relative; padding: 13px 4px 17px; gap: 11px; font-size: 15px; font-weight: 550; color: #d0c1b5; transition: color .22s; }
 #levels svg { stroke: currentColor; stroke-width: 1.3; width: 24px; }
-#levels a::after { content: ''; position: absolute; inset: auto 0 -1px; height: 2px; background: var(--oh-rig); box-shadow: 0 0 17px rgba(242, 180, 12, 0.47); transform: scaleX(0); transition: transform .4s var(--ease-out); }
+#levels a::after { content: ''; position: absolute; inset: auto 0 -1px; height: 2px; background: var(--oh-rig); box-shadow: 0 0 17px rgba(255, 185, 129, 0.47); transform: scaleX(0); transition: transform .4s var(--ease-out); }
 #levels a:hover, #places a:hover { color: white; }
 #levels a[aria-current=true] { color: var(--oh-rig); }
 #levels a[aria-current=true]::after { transform: scaleX(1); }
@@ -53,8 +52,8 @@ aside { align-self: center; min-height: 0; max-height: 100%; overflow: auto; scr
 .eyebrow { gap: 14px; font-size: 10px; margin: 8px 0 14px; }
 .eyebrow::after { content: ''; height: 1px; background: var(--stroke); flex: 1; }
 #count { order: 1; }
-#places a { position: relative; gap: 18px; min-height: clamp(35px, 5.15vh, 64px); font-size: clamp(14px, 1.08vw, 19px); color: #bed2da; transition: color .2s, padding .3s; }
-#places span { color: #668a99; font-size: 11px; }
+#places a { position: relative; gap: 18px; min-height: clamp(35px, 5.15vh, 64px); font-size: clamp(14px, 1.08vw, 19px); color: #eadfd4; transition: color .2s, padding .3s; }
+#places span { color: #b89f8d; font-size: 11px; }
 #places svg { width: 16px; margin-left: auto; margin-right: 10px; stroke: currentColor; stroke-width: 1.6; fill: none; opacity: 0; }
 #places a:hover svg, #places a[aria-current=true] svg { opacity: 1; }
 #places a[aria-current=true], #places a[aria-current=true] span { color: var(--oh-rig); }
@@ -62,34 +61,34 @@ aside { align-self: center; min-height: 0; max-height: 100%; overflow: auto; scr
 #places a[aria-current=true]:focus-visible { box-shadow: inset 2px 0 var(--oh-rig), var(--focus); }
 #chart { position: absolute; inset: max(12%, 88px) 1% 7% calc(var(--edge-x) + var(--rail)); }
 canvas, #markers { position: absolute; inset: 0; width: 100%; height: 100%; }
-canvas { filter: drop-shadow(0 0 24px #59d7fb24); animation: reveal .85s both; }
-.marker { position: absolute; color: #d7f6ff; }
+canvas { filter: drop-shadow(0 0 24px #ffb98124); animation: reveal .85s both; }
+.marker { position: absolute; color: #fff1db; }
 .marker:focus-visible { box-shadow: none; }
 .marker:is(:hover,:focus-visible,[aria-current=true]) { z-index: 1; color: var(--oh-rig); }
 .line, .badge, .pin, .pin::after { position: absolute; display: block; }
 .line { height: 1px; background: currentColor; opacity: .72; width: var(--len); transform-origin: left; transform: rotate(var(--angle)); pointer-events: none; }
-.pin { width: 10px; height: 10px; border-radius: 50%; background: currentColor; border: 2px solid #092331; box-shadow: 0 0 0 1px currentColor, 0 0 10px currentColor; transform: translate(-50%, -50%); }
+.pin { width: 10px; height: 10px; border-radius: 50%; background: currentColor; border: 2px solid #2c1911; box-shadow: 0 0 0 1px currentColor, 0 0 10px currentColor; transform: translate(-50%, -50%); }
 .pin::after { content: ''; inset: -10px; border: 1px solid transparent; border-radius: inherit; }
 .marker[aria-current=true] .pin::after { border-color: currentColor; animation: pulse 2.4s ease-out infinite; }
 .marker[aria-current=true] .pin { width: 15px; height: 15px; }
-.badge { left: var(--dx); top: var(--dy); transform: translate(-50%, -50%); display: flex; align-items: center; gap: 9px; white-space: nowrap; padding: 6px 10px; background: #081923ee; border: 1px solid #7ab8cc66; border-radius: 3px; font-weight: 550; font-size: clamp(12px, 1vw, 18px); transition: color .2s, background .2s, border-color .2s; }
+.badge { left: var(--dx); top: var(--dy); transform: translate(-50%, -50%); display: flex; align-items: center; gap: 9px; white-space: nowrap; padding: 6px 10px; background: #211a19ee; border: 1px solid #f9d0a566; border-radius: 3px; font-weight: 550; font-size: clamp(12px, 1vw, 18px); transition: color .2s, background .2s, border-color .2s; }
 .badge b { opacity: .75; font-size: 10px; }
-.marker:is(:hover,:focus-visible,[aria-current=true]) .badge { color: var(--oh-rig-ink); background: var(--oh-rig); border-color: var(--oh-rig); box-shadow: 0 0 26px rgba(242, 180, 12, 0.18); }
+.marker:is(:hover,:focus-visible,[aria-current=true]) .badge { color: var(--oh-rig-ink); background: var(--oh-rig); border-color: var(--oh-rig); box-shadow: 0 0 26px rgba(255, 185, 129, 0.18); }
 .marker:focus-visible .badge { box-shadow: var(--focus); }
 #markers .marker { animation: reveal .45s .1s both; }
 #detail { grid-column: 1; border-top: 1px solid var(--stroke); padding-top: 2.3vh; }
 #detail > * { animation: appear .4s var(--ease-out) both; }
 h2 { font-size: clamp(28px, 2.6vw, 52px); margin-bottom: 7px; }
 code { color: var(--oh-rig); }
-.coords { margin-top: 14px; justify-content: space-between; color: #d4e3e9; white-space: nowrap; }
-.coords b { margin-right: 6px; color: #7895a2; font-weight: 400; }
+.coords { margin-top: 14px; justify-content: space-between; color: #eadfd4; white-space: nowrap; }
+.coords b { margin-right: 6px; color: #d0c1b5; font-weight: 400; }
 #position { position: absolute; bottom: 5vh; right: var(--edge-x); font-size: 11px; }
 #tools { position: absolute; top: 5vh; right: var(--edge-x); flex-direction: column; gap: 8px; }
-#compass { width: 74px; position: relative; transform: rotate(-32deg); transition: transform .7s var(--ease-out); color: #b2d9e4; }
+#compass { width: 74px; position: relative; transform: rotate(-32deg); transition: transform .7s var(--ease-out); color: #f9d0a5; }
 #compass span { position: absolute; left: 50%; top: -4px; transform: translateX(-50%); color: var(--oh-rig); }
 .overhead #compass { transform: rotate(0); }
 /* The buttons are the game's (.oh-btn); "Top view" stays lit while it is on, as a weather tile does. */
-#view[aria-pressed=true] { border-color: rgba(242, 180, 12, 0.55); background: var(--oh-rig-tint); }
+#view[aria-pressed=true] { border-color: rgba(255, 185, 129, 0.55); background: var(--oh-rig-tint); }
 @keyframes reveal { from { opacity: 0; } to { opacity: 1; } }
 @keyframes pulse { from { transform: scale(.5); opacity: 1; } to { transform: scale(1.7); opacity: 0; } }
 @keyframes appear { from { transform: translateY(8px); opacity: 0; } }
@@ -138,4 +137,65 @@ code { color: var(--oh-rig); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::after { animation: none !important; transition: none !important; }
+}
+
+/* The tablet supplies the title, chapter links and backdrop. */
+.embedded, .embedded body, .embedded main { background: transparent; }
+.embedded main::after, .embedded h1, .embedded #position, .embedded .eyebrow { display: none; }
+.embedded #chart :is(canvas, svg) { filter: sepia(.9) saturate(.92) brightness(1.22); }
+.embedded #levels a { font-size: 20px; font-weight: 400; }
+.embedded #levels a::after { box-shadow: none; }
+.embedded .badge { font-size: 15px; font-weight: 450; padding: 5px 8px; }
+.embedded .badge b { display: none; }
+.embedded #detail { display: flex; flex-direction: column; gap: 14px; }
+.embedded h2 { font-size: 43px; margin: 0; }
+.embedded p { font-size: 20px; margin: 0; color: var(--oh-ink-2); }
+.location { height: 208px; flex: none; background: center/cover; }
+.location.fire, .location.steel, .location.bridge, .location.manta { background: url('../ui/art/covers.webp') 100% 50% / 200% 300%; }
+.location.steel { background-position: 100% 100%; }
+.location.bridge { background-position: 0 100%; }
+.location.manta { background-position: 0 50%; }
+.location.walk { background-image: url('../ui/art/lower-walkway.webp'); }
+.location.lift { background-image: url('../ui/art/elevator-from-landing.webp'); }
+.location.tender { background-image: url('../ui/art/tender.webp'); }
+.location.pad { background-image: url('../ui/art/helipad.webp'); }
+.map-actions { display: flex; align-items: center; gap: 8px; margin-top: auto; }
+.map-actions a { display: grid; place-items: center; width: 52px; height: 58px; border: 1px solid var(--oh-line); border-radius: 4px; }
+.map-actions a:hover { background: var(--oh-fill-hover); }
+.map-actions a:first-child svg { transform: rotate(180deg); }
+.map-actions .oh-btn { width: 228px; height: 58px; font: 30px/1 var(--font-display); margin-left: auto; }
+@media (min-width: 901px) {
+  .embedded, .embedded body { overflow: hidden; height: 100%; }
+  .embedded main {
+    display: grid;
+    height: 100%;
+    grid-template: 58px minmax(0,1fr) 64px / 1fr 396px;
+    gap: 0 34px;
+    padding: 0;
+  }
+  .embedded header { position: absolute; top: 9px; right: 432px; }
+  .embedded #levels { grid-area: 1/1; justify-self: start; gap: 26px; margin: 0; width: auto; }
+  .embedded #tools { top: 10px; right: 476px; }
+  .embedded #view { font-size: 16px; }
+  .embedded #chart { position: relative; inset: auto; grid-area: 2/1; margin: 0; height: auto; min-height: 0; }
+  .embedded #detail { grid-area: 1/2/4/3; padding: 0 0 0 32px; border: none; border-left: 1px solid var(--oh-line); }
+  .embedded aside { grid-area: 3/1; }
+  .embedded #places { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .embedded #places a { min-height: 30px; font-size: 15px; padding: 0; gap: 6px; background: none; box-shadow: none; }
+  .embedded #places a[aria-current=true] { text-decoration: underline; text-underline-offset: 4px; }
+  .embedded #places svg { display: none; }
+}
+@media (max-width: 900px) {
+  .embedded main { padding: 12px 0; }
+  .embedded #levels a, .embedded .badge { font-size: 13px; }
+  .embedded #tools { top: 12px; }
+  .embedded #detail { padding: 12px 0; }
+  .embedded #detail h2 { font-size: 30px; }
+  .embedded #detail p { font-size: 16px; }
+  .location { height: 32vw; }
+  .map-actions .oh-btn { height: 44px; width: auto; font-size: 23px; }
+  .map-actions a { height: 44px; width: 44px; }
+}
+@media (max-width: 620px) {
+  .embedded .badge b { display: block; }
 }

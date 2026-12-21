@@ -14,9 +14,10 @@ const root = path.resolve(import.meta.dirname, '..');
 const clientPort = process.env.CLIENT_PORT ?? '5173';
 const serverPort = process.env.SERVER_PORT ?? '8787';
 const env = { ...process.env, CLIENT_PORT: clientPort, SERVER_PORT: serverPort };
+const watch = process.argv.includes('--no-watch') ? [] : ['--watch-path=apps/server/src', '--watch-path=packages/shared/src', '--watch-preserve-output'];
 
 const children: ChildProcess[] = [
-  spawn(process.execPath, ['--watch-path=apps/server/src', '--watch-path=packages/shared/src', '--watch-preserve-output', 'apps/server/src/main.ts'], {
+  spawn(process.execPath, [...watch, 'apps/server/src/main.ts'], {
     cwd: root,
     env: { ...env, PORT: serverPort },
     stdio: 'inherit',

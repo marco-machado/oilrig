@@ -1,6 +1,7 @@
 import { type Account, type ApiKeyInfo, DisplayName, MAX_KEYS_PER_USER, NET, Password } from '@oilrig/shared';
 import { AuthError, auth } from '../net/auth.ts';
-import { type ConfirmDialog, button, el, field, group, icon, iconButton, input, row, section, setButton, setText, type sheet } from './components/index.ts';
+import { type ConfirmDialog, button, el, field, icon, iconButton, input, row, setButton, setText } from './components/index.ts';
+import { action, photo, tabs } from './tablet.ts';
 
 // The Account section of the menu: display name, password, and API keys for AI agents.
 
@@ -20,15 +21,21 @@ function status() {
 
 const errorText = (err: unknown) => (err instanceof AuthError ? err.message : 'Something went wrong.');
 
-export function buildAccount(s: ReturnType<typeof sheet>, dialog: ConfirmDialog, onChanged: (a: Account) => void) {
+export function buildAccount(page: HTMLElement, dialog: ConfirmDialog, onChanged: (a: Account) => void) {
   let account: Account | null = null;
-  s.setEyebrow('Signed in');
+  let session = 0;
 
   // Display name
   const nameInput = input({ type: 'text', maxlength: String(NET.nameMaxLength), autocomplete: 'nickname', 'aria-label': 'Display name' });
   const nameStatus = status();
-  const nameBtn = button({ label: 'Save', variant: 'secondary', type: 'submit' });
-  const nameForm = el('form', { class: 'oh-form', novalidate: '' }, field('Display name', nameInput, 'Shown above your avatar and in chat'), el('div', { class: 'oh-form__actions' }, nameBtn), nameStatus.el);
+  const nameBtn = action('Save name');
+  const nameForm = el(
+    'form',
+    { class: 'oh-form', novalidate: '' },
+    field('Display name', nameInput, 'Shown above your avatar and in chat'),
+    el('div', { class: 'oh-form__actions' }, nameBtn),
+    nameStatus.el,
+  );
   nameForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const parsed = DisplayName.safeParse(nameInput.value);
@@ -37,14 +44,16 @@ export function buildAccount(s: ReturnType<typeof sheet>, dialog: ConfirmDialog,
     setButton(nameBtn, 'Saving…', { busy: true });
     try {
       const { user } = await auth.rename(parsed.data);
+      if (user.username !== account?.username) return;
       account = user;
       nameInput.value = user.displayName;
-      nameStatus.set('Saved. Everyone aboard sees the new name.');
+      nameStatus.set('Saved. Your new name is visible to everyone.');
+      showProfile(user);
       onChanged(user);
     } catch (err) {
       nameStatus.set(errorText(err), true);
     } finally {
-      setButton(nameBtn, 'Save');
+      setButton(nameBtn, 'Save name', { trail: 'arrow' });
     }
   });
 
@@ -53,7 +62,7 @@ export function buildAccount(s: ReturnType<typeof sheet>, dialog: ConfirmDialog,
   const next = input({ type: 'password', autocomplete: 'new-password', 'aria-label': 'New password' });
   const again = input({ type: 'password', autocomplete: 'new-password', 'aria-label': 'New password again' });
   const pwStatus = status();
-  const pwBtn = button({ label: 'Change password', variant: 'secondary', type: 'submit' });
+  const pwBtn = action('Change password');
   const pwForm = el(
     'form',
     { class: 'oh-form', novalidate: '' },
@@ -76,18 +85,18 @@ export function buildAccount(s: ReturnType<typeof sheet>, dialog: ConfirmDialog,
     } catch (err) {
       pwStatus.set(errorText(err), true);
     } finally {
-      setButton(pwBtn, 'Change password');
+      setButton(pwBtn, 'Change password', { trail: 'arrow' });
     }
   });
 
-  // API keys
-  const keyList = el('div', { class: 'oh-group' });
-  const keyName = input({ type: 'text', maxlength: '40', placeholder: 'What it is for', 'aria-label': 'Key name' });
-  const keyBtn = button({ label: 'Create key', variant: 'secondary', icon: 'key', type: 'submit' });
+  // Agent credentials
+  const keyList = el('div', { class: 'ag-agents' });
+  const keyName = input({ type: 'text', maxlength: '40', placeholder: 'Agent name', 'aria-label': 'Agent name' });
+  const keyBtn = action('Create key');
   const keyStatus = status();
   const reveal = el('div', { class: 'oh-keybox' });
   reveal.hidden = true;
-  const keyForm = el('form', { class: 'oh-form oh-form--inline', novalidate: '' }, keyName, keyBtn);
+  const keyForm = el('form', { class: 'ag-actions', novalidate: '' }, keyName, keyBtn);
   let keys: ApiKeyInfo[] = [];
 
   const renderKeys = () => {
@@ -116,17 +125,21 @@ export function buildAccount(s: ReturnType<typeof sheet>, dialog: ConfirmDialog,
               }),
             ),
           )
-        : [el('div', { class: 'oh-row' }, el('div', { class: 'oh-row__desc' }, 'No keys yet.'))]),
+        : [el('div', { class: 'oh-row' }, el('div', { class: 'oh-row__desc' }, 'Name an agent to create its first key.'))]),
     );
     keyForm.hidden = keys.length >= MAX_KEYS_PER_USER;
+    setText(count, keys.length + ' of ' + MAX_KEYS_PER_USER);
   };
 
   const loadKeys = async () => {
+    const request = session;
     try {
-      keys = (await auth.keys()).keys;
+      const result = await auth.keys();
+      if (request !== session) return;
+      keys = result.keys;
       renderKeys();
     } catch (err) {
-      keyStatus.set(errorText(err), true);
+      if (request === session) keyStatus.set(errorText(err), true);
     }
   };
 
@@ -135,8 +148,10 @@ export function buildAccount(s: ReturnType<typeof sheet>, dialog: ConfirmDialog,
     const name = keyName.value.trim();
     if (!name) return keyStatus.set('Name the key first.', true);
     setButton(keyBtn, 'Creating…', { busy: true });
+    const request = session;
     try {
       const r = await auth.createKey(name);
+      if (request !== session) return;
       keyName.value = '';
       keyStatus.set('');
       const code = el('code', { class: 'oh-keybox__key' }, r.key);
@@ -145,49 +160,76 @@ export function buildAccount(s: ReturnType<typeof sheet>, dialog: ConfirmDialog,
         variant: 'ghost',
         size: 'sm',
         icon: 'copy',
-        onClick: () => {
-          void navigator.clipboard?.writeText(r.key).then(() => setButton(copy, 'Copied', { icon: 'check' }));
+        onClick: async () => {
+          try {
+            await navigator.clipboard.writeText(r.key);
+            setButton(copy, 'Copied', { icon: 'check' });
+          } catch {
+            keyStatus.set('Select the key and copy it manually.', true);
+          }
         },
       });
       reveal.replaceChildren(el('p', {}, icon('alert'), `Copy “${r.info.name}” now: it is shown only once.`), el('div', { class: 'oh-keybox__row' }, code, copy));
       reveal.hidden = false;
       await loadKeys();
     } catch (err) {
-      keyStatus.set(errorText(err), true);
+      if (request === session) keyStatus.set(errorText(err), true);
     } finally {
-      setButton(keyBtn, 'Create key', { icon: 'key' });
+      setButton(keyBtn, 'Create key', { trail: 'arrow' });
     }
   });
 
-  const who = el('p', { class: 'oh-caption' });
-  s.body.append(
-    section('Profile', who, group(el('div', { class: 'oh-row oh-row--stack' }, nameForm))),
-    section('Password', group(el('div', { class: 'oh-row oh-row--stack' }, pwForm))),
-    section(
-      'API keys',
-      el('p', { class: 'oh-caption' }, `Let AI agents come aboard through the REST API (/api/v1) or MCP (/mcp). Up to ${MAX_KEYS_PER_USER} keys; revoking one sends its avatars away.`),
-      keyList,
-      keyForm,
-      reveal,
-      keyStatus.el,
-    ),
+  const who = el('p');
+  const display = el('h2');
+  const initial = el('span', { class: 'ag-initial' });
+  const count = el('small');
+  const portrait = el('aside', { class: 'ag-aside ag-profile' }, photo(3), initial, display, who);
+  const agentPane = el(
+    'div',
+    { class: 'ag-agent-pane' },
+    el('div', { class: 'ag-between' }, el('h2', {}, 'Agent access'), count),
+    el('p', {}, 'Each agent uses its own key for MCP or the REST API.'),
+    keyList,
+    reveal,
+    keyStatus.el,
+    keyForm,
   );
+  const panes = [nameForm, pwForm, agentPane];
+  const nav = tabs('Account sections', ['Profile', 'Password', 'Agents'], (index) => {
+    panes.forEach((pane, i) => (pane.hidden = i !== index));
+    if (index === 2) void loadKeys();
+  });
+  page.append(portrait, el('div', { class: 'ag-details' }, nav.el, ...panes));
 
+  function showProfile(a: Account) {
+    setText(who, '@' + a.username);
+    setText(display, a.displayName);
+    setText(initial, Array.from(a.displayName)[0]?.toUpperCase() ?? '');
+    nameInput.value = a.displayName;
+  }
+  function close() {
+    session++;
+    current.value = next.value = again.value = keyName.value = '';
+    reveal.replaceChildren();
+    reveal.hidden = true;
+    keyList.replaceChildren();
+    count.textContent = '';
+    keyForm.hidden = true;
+    keyStatus.set('');
+    keys = [];
+  }
   return {
     setAccount(a: Account | null) {
+      if (account?.username !== a?.username) close();
       account = a;
-      if (!a) return;
-      setText(who, `Signed in as @${a.username}.`);
-      nameInput.value = a.displayName;
+      if (a) showProfile(a);
     },
-    /** When the section opens: fresh key list, cleared messages and passwords. */
     opened() {
+      nav.select(0);
       nameStatus.set('');
       pwStatus.set('');
-      keyStatus.set('');
-      reveal.hidden = true;
-      current.value = next.value = again.value = '';
-      void loadKeys();
+      if (account) showProfile(account);
     },
+    close,
   };
 }

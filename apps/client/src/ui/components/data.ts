@@ -2,7 +2,7 @@ import { el, setText } from './dom.ts';
 
 const GRAPH_MAX_MS = 50;
 
-/** Frame times as bars, with dashed 60 and 30 fps lines (labelled unless compact). */
+/** Frame times as a trace (compact bars on the HUD), with dashed 60 and 30 fps lines (labelled unless compact). */
 export function drawFrameGraph(canvas: HTMLCanvasElement, history: number[], compact: boolean) {
   const cssW = canvas.clientWidth;
   if (!cssW) return;
@@ -19,9 +19,9 @@ export function drawFrameGraph(canvas: HTMLCanvasElement, history: number[], com
   const y = (ms: number) => h - (ms / GRAPH_MAX_MS) * (h - 4 * k);
   g.lineWidth = k;
   g.setLineDash([3 * k, 4 * k]);
-  g.strokeStyle = 'rgba(232,239,242,0.16)';
-  g.fillStyle = 'rgba(232,239,242,0.42)';
-  g.font = `500 ${10 * k}px "JetBrains Mono Variable", monospace`;
+  g.strokeStyle = 'rgba(255,241,219,0.16)';
+  g.fillStyle = 'rgba(255,241,219,0.75)';
+  g.font = `500 ${(compact ? 10 : 15) * k}px "JetBrains Mono Variable", monospace`;
   g.textAlign = 'right';
   for (const [ms, label] of [
     [16.7, '60 fps'],
@@ -35,11 +35,26 @@ export function drawFrameGraph(canvas: HTMLCanvasElement, history: number[], com
   }
   g.setLineDash([]);
   const n = history.length;
+  if (!compact && n > 1) {
+    const fill = g.createLinearGradient(0, 0, 0, h);
+    fill.addColorStop(0, '#ffac738c');
+    fill.addColorStop(1, '#ffa25a08');
+    g.beginPath();
+    history.forEach((ms, i) => g.lineTo(i * w / (n - 1), Math.max(2 * k, y(ms))));
+    g.lineWidth = 2 * k;
+    g.strokeStyle = '#ffb981';
+    g.stroke();
+    g.lineTo(w, h);
+    g.lineTo(0, h);
+    g.fillStyle = fill;
+    g.fill();
+    return;
+  }
   const bw = w / Math.max(1, n);
   for (let i = 0; i < n; i++) {
     const v = history[i];
     const top = Math.max(2 * k, y(Math.min(v, GRAPH_MAX_MS)));
-    g.fillStyle = v > 33.4 ? '#ff6a5c' : v > 17.5 ? 'rgba(255,159,69,0.9)' : i === n - 1 ? '#7ff0bd' : 'rgba(82,212,154,0.7)';
+    g.fillStyle = v > 33.4 ? '#ff6a5c' : v > 17.5 ? 'rgba(255,159,69,0.9)' : i === n - 1 ? '#ffefcf' : 'rgba(239,204,159,0.7)';
     g.fillRect(i * bw, top, Math.max(k, bw - (bw > 2 * k ? k : 0)), h - top);
   }
 }

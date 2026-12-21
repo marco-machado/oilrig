@@ -310,7 +310,7 @@ function touchControls(ui: UI, seat: TouchSeat, thumb?: [number, number]) {
 }
 
 function openSection(ui: UI, label: string) {
-  const item = [...ui.root.querySelectorAll<HTMLElement>('.oh-nav__item')].find((b) => b.textContent?.includes(label));
+  const item = [...ui.root.querySelectorAll<HTMLElement>('.oh-nav__item, .ag-jump')].find((b) => b.textContent?.trim() === label);
   if (!item) throw new Error(`The menu has no "${label}"`);
   item.click();
 }
@@ -422,13 +422,13 @@ page.append(
     el('div', { class: 'g-grid' },
       card('Button · variants', line(...variants.map((v) => button({ label: v === 'quiet-danger' ? 'Leave' : v[0].toUpperCase() + v.slice(1), variant: v })))),
       card('Button · sizes', line(button({ label: 'Small', size: 'sm' }), button({ label: 'Default' }), button({ label: 'Large', size: 'lg', variant: 'primary' }))),
-      card('Button · icons and states', line(button({ label: 'Back to the world', variant: 'primary', icon: 'play' }), button({ label: 'Come aboard', variant: 'primary', trail: 'arrow' }), copy, busy, disabled)),
-      card('Button · block', stack(button({ label: 'Come aboard', variant: 'primary', size: 'lg', block: true, trail: 'arrow' }), button({ label: 'Leave', variant: 'quiet-danger', block: true, icon: 'logout' }))),
+      card('Button · icons and states', line(button({ label: 'Resume', variant: 'primary', icon: 'play' }), button({ label: 'Join platform', variant: 'primary', trail: 'arrow' }), copy, busy, disabled)),
+      card('Button · block', stack(button({ label: 'Join platform', variant: 'primary', size: 'lg', block: true, trail: 'arrow' }), button({ label: 'Leave', variant: 'quiet-danger', block: true, icon: 'logout' }))),
       card('Icon button and links', line(iconButton('close', 'Close', () => {}), iconButton('trash', 'Revoke', () => {}), el('a', { class: 'oh-link', href: '#components' }, 'Create an account'), el('button', { type: 'button', class: 'oh-link' }, 'Sign out'))),
       card('Keycaps', line(kbd('E'), keys('W A S D'), keys('Shift / C'), keys('T / Enter'), keys('Right stick click'), kbd('/w Name'))),
       card('Badges, pills and dots', stack(
         line(badge('AI'), badge('YOU', true)),
-        line(pill('good', 'Server online · 4 aboard').el, pill('warn', 'Uneven').el, pill('bad', 'Server offline').el),
+        line(pill('good', '4 connected').el, pill('warn', 'Uneven').el, pill('bad', 'Server offline').el),
         line(pill('checking', 'Checking the server…').el, pill('idle', 'Measuring').el),
         line(el('span', { class: 'oh-dot' }), el('span', { class: 'oh-dot oh-dot--good' }), el('span', { class: 'oh-dot oh-dot--warn' }), el('span', { class: 'oh-dot oh-dot--bad' }), el('span', { class: 'oh-spinner' })),
       )),
@@ -639,7 +639,7 @@ page.append(
 // ---------------------------------------------------------------- the menu
 
 {
-  const e = part('menu', 'Screens', 'The menu', 'Esc frees the cursor: the world keeps running and the rail opens over it, with one section sheet beside it at a time.');
+  const e = part('menu', 'Screens', 'The menu', 'Esc opens the tablet while the world keeps running.');
   const menu = (title: string, caption: string, section: string | null, then?: (ui: UI) => void, o: BoardOptions = {}) =>
     board(e, title, caption, { bg: backdrop.firepit, ...o }, (_, body) => {
       const ui = aboard();
@@ -648,31 +648,32 @@ page.append(
       if (section) openSection(ui, section);
       then?.(ui);
     });
-  menu('Menu', 'Who you are, the way back, the sections and Leave.', null);
+  menu('Menu', 'Browse three cards at a time, resume play or leave the platform.', null);
   menu('Account', 'Display name, password and API keys for AI agents; a new key is shown once.', 'Account', (ui) => {
+    ui.root.querySelectorAll<HTMLButtonElement>('.ag-account .ag-tabs button')[2].click();
     setTimeout(() => {
-      const form = ui.root.querySelector<HTMLFormElement>('.oh-form--inline')!;
+      const form = ui.root.querySelector<HTMLFormElement>('.ag-agent-pane form')!;
       form.querySelector('input')!.value = 'Harbour pilot';
       form.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true }));
     }, 1200);
   }, { h: 1180 });
   menu('Account · revoking a key', 'Revoking asks first, in the same dialog as Leave.', 'Account', (ui) => {
+    ui.root.querySelectorAll<HTMLButtonElement>('.ag-account .ag-tabs button')[2].click();
     setTimeout(() => ui.root.querySelector<HTMLElement>('button[aria-label^="Revoke"]')?.click(), 1200);
   });
-  menu('Time & weather', 'Shared with everyone aboard: the hour, how fast the day runs, and the weather.', 'Time & weather');
+  menu('Time & weather', 'Change the hour, clock speed and weather for everyone.', 'Time & weather');
   menu('Settings', 'Saved on the device.', 'Settings');
   menu('Performance', 'Frame times, counts, CPU by system, and the report to copy.', 'Performance', (ui) => afterLayout.push(() => ui.setPerf(report, frameTimes)), { h: 980 });
   menu('Controls', 'Keyboard and mouse, on foot and in the drone.', 'Controls', undefined, { h: 1100 });
-  menu('Controls · gamepad and touch screen', 'The same sheet, further down. On a touch screen its own section comes first.', 'Controls', (ui) => afterLayout.push(() => {
-    const scroller = ui.root.querySelector<HTMLElement>('.oh-sheet:not([hidden]) .oh-sheet__body');
-    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+  menu('Controls · gamepad and touch screen', 'Choose a device and switch between walking and flying.', 'Controls', (ui) => afterLayout.push(() => {
+    ui.root.querySelectorAll<HTMLButtonElement>('.ag-controls .ag-tabs button')[1].click();
   }), { h: 1100 });
   menu('Leave', 'Leaving asks first.', null, (ui) => {
-    const leave = [...ui.root.querySelectorAll<HTMLElement>('.oh-rail button')].find((b) => b.textContent?.trim() === 'Leave');
-    if (!leave) throw new Error('The rail has no Leave button');
+    const leave = [...ui.root.querySelectorAll<HTMLElement>('.ag-footer button')].find((b) => b.textContent?.trim() === 'Leave');
+    if (!leave) throw new Error('The tablet has no Leave button');
     leave.click();
   });
-  menu('Menu on a small window', 'The same rail and sheet on a narrow screen.', 'Settings', undefined, { w: 520, h: 900 });
+  menu('Menu on a small window', 'Settings on a narrow screen.', 'Settings', undefined, { w: 520, h: 900 });
 }
 
 // ---------------------------------------------------------------- other pages

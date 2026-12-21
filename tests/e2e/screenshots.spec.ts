@@ -7,7 +7,7 @@ import { test } from '@playwright/test';
 test.skip(!process.env.SHOTS, 'set SHOTS=1 to run');
 test.use({ viewport: { width: 1536, height: 1024 }, deviceScaleFactor: 1 });
 
-const OUT = path.resolve('docs/screenshots');
+const OUT = path.resolve(process.env.SHOTS_DIR ?? 'docs/screenshots');
 const SUMMER = 'date=2026-12-21';
 const SHOTS: Array<[string, string]> = [
   ['reference-view', `cam=ref&${SUMMER}&hour=8.4&weather=fair`],

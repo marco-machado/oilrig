@@ -24,7 +24,7 @@ export function drawSea(el: Element, w = window.innerWidth, h = Math.round(windo
       // Whole periods per window width keep the scroll seamless.
       const k1 = Math.max(1, Math.round(w / (2 * Math.PI * (60 + d * 260))));
       const k2 = k1 * 3 - 1;
-      g.strokeStyle = `rgba(127,216,227,${0.035 + d * 0.11 * (1 - d * 0.45)})`;
+      g.strokeStyle = `rgba(255,215,180,${0.035 + d * 0.11 * (1 - d * 0.45)})`;
       g.lineWidth = 0.8 + d * 1.1;
       g.beginPath();
       for (let x = 0; x <= w * 2; x += 8) {

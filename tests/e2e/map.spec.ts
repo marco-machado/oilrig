@@ -1,10 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './game.ts';
 import { getLayout } from '@oilrig/shared/layout/index.ts';
 
 test('the map covers every named place and supports direct links', async ({ page }) => {
-  await page.addInitScript(() => {
-    Element.prototype.requestPointerLock = () => Promise.reject(new Error('Disabled during tests'));
-  });
   await page.goto('/map.html#elevator-landing');
   await expect(page.locator('h2')).toHaveText('Elevator (boat landing)');
   await expect(page.locator('img')).toHaveCount(0);
@@ -37,7 +35,6 @@ test('the map covers every named place and supports direct links', async ({ page
 test('the overhead chart still works without WebGL or motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() => {
-    Element.prototype.requestPointerLock = () => Promise.reject(new Error('Disabled during tests'));
     HTMLCanvasElement.prototype.getContext = () => null;
   });
   await page.goto('/map.html#walkway-west');
@@ -51,18 +48,18 @@ test('the overhead chart still works without WebGL or motion', async ({ page }) 
 test('the in-game map stays over the world and returns focus to the menu', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.addInitScript(() => {
-    Element.prototype.requestPointerLock = () => Promise.reject(new Error('Disabled during tests'));
-  });
   await page.goto('/?offline&q=low&hour=11');
-  await page.getByRole('button', { name: 'Come aboard' }).click({ timeout: 60_000 });
-  const opener = page.getByRole('button', { name: 'Platform map' });
+  await page.getByRole('button', { name: 'Join platform' }).click({ timeout: 60_000 });
+  const opener = page.getByRole('button', { name: 'Platform map', exact: true });
   const dialog = page.getByRole('dialog', { name: 'Platform map' });
   const map = page.frameLocator('iframe[title="Platform map"]');
   const enabled = () => page.evaluate(() => (window as any).__oilrig.controls.enabled);
   await opener.click();
   await expect(dialog).toBeVisible();
   expect(await enabled()).toBe(false);
+  await map.getByRole('button', { name: 'Pin on HUD' }).click();
+  await expect(map.getByRole('button', { name: 'Unpin from HUD' })).toBeVisible();
+  await expect(page.locator('.ag-waypoint')).toContainText('Terrace');
   const history = await page.evaluate(() => window.history.length);
   await map.getByRole('link', { name: 'Landing', exact: true }).click();
   await map.locator('#places a[href="#elevator-landing"]').click();

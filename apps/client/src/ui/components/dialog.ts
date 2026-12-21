@@ -22,7 +22,10 @@ export function confirmDialog() {
   const title = el('h2', { class: 'oh-dialog__title', id: 'oh-dialog-title' });
   const body = el('p', { class: 'oh-dialog__body', id: 'oh-dialog-body' });
   let answer: ((ok: boolean) => void) | null = null;
+  let opener: HTMLElement | null = null;
   const settle = (ok: boolean) => {
+    opener?.focus({ preventScroll: true });
+    opener = null;
     reveal(backdrop, false, 200);
     answer?.(ok);
     answer = null;
@@ -41,6 +44,11 @@ export function confirmDialog() {
       el('div', { class: 'oh-dialog__actions' }, cancel, confirm),
     ),
   );
+  backdrop.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    e.preventDefault();
+    (e.target === cancel ? confirm : cancel).focus();
+  });
   backdrop.addEventListener('click', (e) => {
     if (e.target === backdrop) settle(false);
   });
@@ -49,6 +57,7 @@ export function confirmDialog() {
     el: backdrop,
     /** Asks, replacing any question still open (which counts as cancelled). */
     ask(q: Question): Promise<boolean> {
+      opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       answer?.(false);
       iconBox.replaceChildren(icon(q.icon));
       title.textContent = q.title;

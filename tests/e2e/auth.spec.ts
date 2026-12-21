@@ -1,4 +1,5 @@
-import { type Page, expect, test } from '@playwright/test';
+import { type Page, expect } from '@playwright/test';
+import { test } from './game.ts';
 
 // Accounts end to end against the dev server: sign up, come aboard, leave, the same account
 // in a second tab, sign out, sign back in. 5175 runs with sign-ups closed (the default).
@@ -16,6 +17,7 @@ test('the sign-up page says sign-ups are closed when ALLOW_SIGNUPS is not "true"
   await page.goto(`${CLOSED}/signup`);
   await expect(page.locator('.oh-signup__card')).toContainText('Sign-ups are closed.');
   await page.goto(`${CLOSED}/?q=low`);
+  await loaded(page);
   await expect(page.locator('.oh-join__fields')).toBeVisible();
   await expect(page.locator('a:has-text("Create an account")')).toBeHidden();
 });
@@ -36,24 +38,32 @@ test('sign up, come aboard, leave, lose the seat to a second tab, sign out and b
   await page.goto('/?q=low');
   await loaded(page);
   await expect(page.locator('.oh-join__who')).toContainText(displayName);
-  await page.click('button:has-text("Come aboard")');
+  await page.click('button:has-text("Join platform")');
   await expect.poll(() => joined(page), { timeout: 15_000 }).toBe(true);
-  await expect(page.locator('.oh-chat__log')).toContainText(`Welcome aboard, ${displayName}.`);
+  await expect(page.locator('.oh-chat__log')).toContainText(`Welcome, ${displayName}.`);
+
+  // Account pages share the tablet navigation and keep agent credentials under Agents.
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await expect(page.getByLabel('Display name', { exact: true })).toHaveValue(displayName);
+  await page.getByRole('button', { name: 'Password', exact: true }).click();
+  await expect(page.getByLabel('Current password', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Agents', exact: true }).click();
+  await expect(page.getByLabel('Agent name')).toBeVisible();
+  await page.getByRole('button', { name: 'Tablet home' }).click();
 
   // Leave: back to the start screen, still signed in.
-  await page.evaluate(() => document.exitPointerLock());
-  await page.click('.oh-rail button:has-text("Leave")');
+  await page.click('.ag-footer button:has-text("Leave")');
   await page.click('.oh-dialog button:has-text("Leave")');
   await expect(page.locator('.oh-join__status')).toHaveText('You left the platform.');
   await expect(page.locator('.oh-join__who')).toContainText(displayName);
-  await page.click('button:has-text("Come aboard")');
+  await page.click('button:has-text("Join platform")');
   await expect.poll(() => joined(page), { timeout: 15_000 }).toBe(true);
 
   // The same account in a second tab takes over; the first is told and stays out.
   const second = await context.newPage();
   await second.goto('/?q=low');
   await loaded(second);
-  await second.click('button:has-text("Come aboard")');
+  await second.click('button:has-text("Join platform")');
   await expect.poll(() => joined(second), { timeout: 15_000 }).toBe(true);
   await expect(page.locator('.oh-join__status')).toContainText('Signed in elsewhere', { timeout: 15_000 });
   expect(await joined(page)).toBe(false);

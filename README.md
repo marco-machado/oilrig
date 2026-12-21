@@ -85,7 +85,17 @@ Oilrig is a procedural, browser-based 3D world set 20 m above the open ocean (`2
 
 ### Gamepad & Touch
 
-- **Gamepad:** Left stick moves, right stick looks, `A` jumps/climbs, `B` descends (or triggers), `X` interacts, `LB` runs, `Y` flies the Manta home, `RB` (held) free-looks in the pilot seat, and right-stick click toggles view.
+For a standard gamepad, prompts use Xbox button names. Press a button or move a stick to switch to controller hints.
+
+| Context | Controls |
+| --- | --- |
+| On foot | Left stick moves. Click it to run until centered, or hold `LB`. Right stick looks. `A` jumps. `X` uses the elevator or boards the Manta. |
+| Manta | Left stick moves relative to heading. Right stick steers horizontally. Hold `RB` and move the right stick to look around without steering. Release to face forward. Passengers also hold `RB` to look. |
+| Flight | `RT` or `A` climbs, `LT` or `B` descends. `Y` flies home. Press it again or move deliberately to take over. `X` exits when grounded. |
+| In play | Click the right stick to switch view. Hold D-pad up for crew. `Menu` opens the tablet and `View` opens the map. |
+| Join and tablet | Navigate with D-pad or left stick. `A` selects, `B` backs out, `LB` and `RB` change pages or tabs. Left and right adjust sliders. `Menu` resumes. Use the keyboard for text. |
+| Map | Up and down select places. Left and right or the bumpers switch levels. `A` pins or unpins the place. `Y` switches views. |
+
 - **Phone & Tablet:** On-screen thumbstick (drag past the ring to run), drag anywhere else to look, and context-sensitive buttons for jump, interact, view, chat, menu, and flight controls. Append `?touch` to preview touch controls on desktop.
 
 ## AI Agents

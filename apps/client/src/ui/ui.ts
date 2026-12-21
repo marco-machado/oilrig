@@ -1,4 +1,6 @@
 import { getLayout, type PlaceDef } from '@oilrig/shared/layout/index.ts';
+import { Pad, type GamepadInput } from '../player/gamepad.ts';
+import { navigate, navigateMap } from './gamepad.ts';
 import { buildCrew } from './crew.ts';
 import { buildGuide } from './guide.ts';
 import { action, buildTablet, clockMinute, formatTime, lighting, tabs, wallpaper, type Section } from './tablet.ts';
@@ -104,7 +106,7 @@ export interface UIHandlers {
   onExploreOffline(): void;
   onMenu(): void;
   onResume(source?: 'escape'): void;
-  onMapChange(open: boolean): void;
+  onMapChange(frame: HTMLIFrameElement | null): void;
   onChat(text: string, recipient?: string): void;
   onSettings(s: Settings, qualityChanged: boolean): void;
   onEnv(change: EnvChange): void;
@@ -219,6 +221,9 @@ export class UI {
   private lastHistory: number[] = [];
 
   // Menu
+  private padActive = false;
+  private padCrew = false;
+  private readonly padHint = el('div', { class: 'ag-pad-hint oh-glass' });
   private readonly menu = el('div', { class: 'oh-menu' });
   private readonly pages = {
     map: el('dialog', { class: 'oh-map', 'aria-label': 'Platform map' }),
@@ -340,6 +345,7 @@ export class UI {
     this.crew = buildCrew(this.pages.crew, (text, recipient) => handlers.onChat(text, recipient));
     this.devices = buildGuide(this.pages.controls);
     this.tablet.display.append(this.confirm.el);
+    this.menu.append(this.padHint);
     // The tablet can be open before a card has focus. Consume paging keys
     // before the document's movement listener also treats them as strafing.
     document.addEventListener('keydown', (e) => {
@@ -588,6 +594,7 @@ export class UI {
     reveal(this.join, true);
     whenLoaded(() => {
       this.join.classList.add('is-ready');
+      if (!this.joined && this.padActive && this.credentials.hidden) this.joinBtn.focus({ preventScroll: true });
       if (!this.joined && !this.credentials.hidden) (this.userInput.value ? this.passInput : this.userInput).focus();
     });
   }
@@ -712,7 +719,7 @@ export class UI {
     }
     // "E · Open the door": the key becomes a keycap.
     const m = /^(\S+) · (.+)$/.exec(text);
-    this.prompt.replaceChildren(...(m ? [kbd(this.touchUse ? 'Tap' : m[1]), m[2]] : [text]));
+    this.prompt.replaceChildren(...(m ? [kbd(this.padActive ? 'X' : this.touchUse ? 'Tap' : m[1]), m[2]] : [text]));
     this.prompt.classList.toggle('is-plain', !m);
     this.prompt.hidden = false;
   }
@@ -893,6 +900,74 @@ export class UI {
 
   // ---------------------------------------------------------------- menu
 
+  setGamepad(active: boolean) {
+    this.padActive = active;
+    this.root.classList.toggle('is-gamepad', active);
+    this.tabletButton.replaceChildren(kbd(active ? 'Menu' : 'Tab'), 'Tablet');
+    const prompt = this.promptText;
+    this.promptText = null;
+    this.setPrompt(prompt);
+    this.devices.select(active ? 1 : this.touchUse ? 2 : 0);
+    if (active) {
+      this.padLegend();
+      if (!this.joined && this.credentials.hidden) this.joinBtn.focus({ preventScroll: true });
+      if (this.tabletOpen && !this.confirm.open && !document.activeElement?.matches('button, input, a')) this.focusTablet();
+    }
+  }
+
+  private padLegend() {
+    const hints = this.section === 'map'
+      ? [['↑ ↓', 'Place'], ['LB / RB', 'Level'], ['A', 'Pin'], ['Y', 'View'], ['B', 'Back']]
+      : [['D-pad', 'Move'], ['A', 'Select'], ['B', this.section ? 'Back' : 'Resume'], ['LB / RB', this.section ? 'Tabs' : 'Pages']];
+    this.padHint.replaceChildren(...hints.map(([key, label]) => el('span', {}, kbd(key), label)));
+  }
+
+  private focusTablet() {
+    if (!this.padActive) return;
+    this.padLegend();
+    if (this.section === 'map') return;
+    const page = this.section ? this.pages[this.section] : this.menu;
+    const start = this.section ? 'input:enabled, button:enabled' : '.oh-nav__item:not([hidden])';
+    if (!this.section && this.menu.contains(document.activeElement) && document.activeElement?.matches('button')) return;
+    const selected = this.section && page.querySelector<HTMLElement>('.ag-tabs [aria-pressed=true]');
+    (selected ?? page.querySelector<HTMLElement>(start))?.focus({ preventScroll: true });
+  }
+
+  handleGamepad(pad: GamepadInput) {
+    const crew = !!(this.joined && !this.tabletOpen && !this.chatOpen && pad.playing && pad.playing.held & Pad.Up);
+    if (crew !== this.padCrew) {
+      this.padCrew = crew;
+      this.togglePlayers(crew);
+    }
+    if (!pad.pressed && !pad.direction) return;
+    const back = pad.pressed & Pad.B;
+    const menu = pad.pressed & Pad.Menu;
+    if (!this.joined) {
+      if (!this.connecting && !this.join.hidden && this.join.classList.contains('is-ready')) navigate(this.join, pad, this.joinBtn);
+    } else if (this.chatOpen) {
+      if (back || menu) this.closeChat();
+    } else if (this.confirm.open) {
+      if (back || menu) this.confirm.dismiss();
+      else navigate(this.confirm.el, pad);
+    } else if (!this.tabletOpen) {
+      if (menu || pad.pressed & Pad.View) {
+        this.handlers.onMenu();
+        if (!menu) this.openSection('map');
+      }
+    } else if (menu || (back && !this.section)) {
+      this.handlers.onResume();
+    } else if (back) {
+      this.openSection(null);
+    } else if (this.section === 'map') {
+      navigateMap(this.pages.map.querySelector('iframe'), pad);
+    } else if (!this.section && pad.pressed & (Pad.LB | Pad.RB)) {
+      this.tablet.step(pad.pressed & Pad.RB ? 1 : -1);
+      this.menu.querySelector<HTMLElement>('.oh-nav__item:not([hidden])')?.focus();
+    } else {
+      navigate(this.tablet.display, pad);
+    }
+  }
+
   private refreshIdentity() {
     setText(this.tablet.count, this.connected ? this.players.length + ' connected' : 'Offline');
     this.crew.update(this.players, this.self, this.connected);
@@ -922,7 +997,7 @@ export class UI {
       this.lastPlace = frame?.contentWindow?.location.hash ?? '';
       map.close();
       frame?.remove();
-      this.handlers.onMapChange(false);
+      this.handlers.onMapChange(null);
     }
     if (this.section === 'account') this.accountSheet.close();
     if (this.section === 'env') this.dragging = false;
@@ -932,15 +1007,20 @@ export class UI {
       // The frame is same-origin. Drop its WebGL context when switching chapters.
       const frame = el('iframe', { title: 'Platform map', src: '/map.html' + this.lastPlace });
       frame.dataset.pin = this.destination?.id ?? '';
+      frame.addEventListener('load', () => {
+        if (this.padActive) navigateMap(frame);
+      });
       frame.addEventListener('resume', () => this.handlers.onResume());
       frame.addEventListener('waypoint', () => this.pin(getLayout().places.find((p) => p.id === frame.dataset.pin)));
       map.append(frame);
       map.show();
-      this.handlers.onMapChange(true);
+      this.handlers.onMapChange(frame);
     }
     if (id === 'perf' && this.lastReport) this.setPerf(this.lastReport, this.lastHistory);
     if (id === 'account') this.accountSheet.opened();
     if (id === 'crew') this.crew.opened();
+    if (id === 'controls' && this.padActive) this.devices.select(1);
+    this.focusTablet();
   }
 
   /** Closes the sections that need the cursor; the performance readout stays until F3. */
@@ -957,6 +1037,9 @@ export class UI {
 
   /** The world keeps running while the tablet is open. */
   setTabletOpen(open: boolean) {
+    // Restore focus to the parent before making the tablet inert. Otherwise
+    // removing a focused map frame can leave the game without document focus.
+    if (!open && this.section === 'map') this.openSection(null);
     this.tabletOpen = open && this.joined;
     this.hud.classList.toggle('is-menu', this.tabletOpen);
     this.hud.inert = this.tabletOpen;
@@ -966,6 +1049,7 @@ export class UI {
     if (this.tabletOpen) {
       this.refreshIdentity();
       reveal(this.menu, true);
+      this.focusTablet();
       return;
     }
     if (!this.menu.hidden) reveal(this.menu, false, 220);

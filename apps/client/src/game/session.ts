@@ -146,8 +146,11 @@ export class Session {
         this.enterWorld();
         g.ui.addChat({ system: 'The server is offline: you are exploring on your own.' });
       },
-      onMapChange: (open) => {
-        controls.enabled = g.joined && !open;
+      onMapChange: (frame) => {
+        controls.enabled = g.joined && !frame;
+        frame?.addEventListener('load', () => {
+          if (frame.contentDocument) controls.trackDevice(frame.contentDocument);
+        });
       },
       onMenu: () => controls.release(),
       onResume: (source) => controls.resume(source),

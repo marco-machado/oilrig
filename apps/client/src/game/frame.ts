@@ -56,6 +56,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
     timer.update();
     const rawDt = timer.getDelta();
     const dt = Math.min(rawDt, 0.1);
+    ui.handleGamepad(controls.pollGamepad());
     g.simTime += dt;
     const simTime = g.simTime;
     U.time.value = simTime;
@@ -133,7 +134,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
       camera.lookAt(6, 14, 0);
     } else if (player.seated && seat.mine !== null) {
       if (controls.takeView()) chase.toggle();
-      const input = controls.sampleFlight(dt);
+      const input = controls.sampleFlight(dt, seat.mine === 0 && !seat.autopilot);
       seat.pilot(dt, input);
       const pose = seat.current(realNow, renderT);
       if (input.interact) seat.climbOut(pose);
@@ -224,7 +225,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
     const summary = aboard && !chase.on && Math.abs(seat.viewPitch()) < 0.45
       && Math.cos(seat.viewYaw(dpose) - dpose.yaw) > 0.8
       && !drone.manta?.displayFits(camera);
-    seat.overlay.set(aboard && (chase.on || summary) ? flightReadout(g, dpose, under, mode) : null, summary);
+    seat.overlay.set(aboard && (chase.on || summary) ? flightReadout(g, dpose, under, mode) : null, summary, controls.usingGamepad);
     prof.end('drone');
 
     prof.begin('net');

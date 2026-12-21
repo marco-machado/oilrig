@@ -69,11 +69,18 @@ async function boot() {
     ui.setTouch(() => controls.press('interact'));
   }
 
+  controls.onDeviceChange = (gamepad) => {
+    ui.setGamepad(gamepad);
+    if (g.touch) {
+      document.documentElement.classList.toggle('is-touch', !gamepad);
+      g.touch.setActive(!gamepad && controls.locked && g.joined);
+    }
+  };
   controls.onModeChange = (mode) => {
     if (mode === 'idle') ui.togglePlayers(false);
     ui.setTabletOpen(mode === 'idle' && g.joined && !ui.chatOpen);
     ui.setMouseMode(mode);
-    g.touch?.setActive(mode === 'touch' && g.joined);
+    g.touch?.setActive(mode === 'touch' && g.joined && !controls.usingGamepad);
   };
   renderer.domElement.addEventListener('click', () => {
     if (!g.joined || ui.overlayVisible) return;

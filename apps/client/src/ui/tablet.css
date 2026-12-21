@@ -454,3 +454,30 @@
 @media (prefers-reduced-motion: reduce) {
   .ag-display *, .ag-sky::before, .ag-photo::before, .ag-rain { animation: none !important; transition: none !important; }
 }
+
+.oh.is-gamepad :is(.ag-display, .oh-join) :is(button, input, a):focus {
+  outline: 4px solid var(--oh-rig);
+  outline-offset: -4px;
+  box-shadow: inset 0 0 0 6px #24150c, 0 0 0 2px #24150c;
+}
+.oh.is-gamepad .oh-join .oh-btn:focus::before { content: 'A'; border: 1.5px solid; border-radius: 50%; font: 600 14px/22px var(--font-ui); width: 22px; }
+.is-gamepad .ag-hint > span { display: none; }
+.ag-pad-hint { display: none; }
+.is-gamepad .ag-pad-hint {
+  position: absolute;
+  display: flex;
+  bottom: 1.4%;
+  left: 50%;
+  transform: translateX(-50%);
+  gap: 20px;
+  padding: 6px 14px;
+  background: #151316ea;
+  white-space: nowrap;
+  border-radius: 6px;
+  pointer-events: none;
+}
+.ag-pad-hint span { display: flex; align-items: center; gap: 7px; font: 500 14px var(--font-ui); }
+.oh-menu:has(.oh-dialog-backdrop:not([hidden])) .ag-pad-hint { display: none; }
+@media (max-width: 1049px), (max-height: 594px), (orientation: portrait) {
+  .is-gamepad .ag-pad-hint { display: none; }
+}

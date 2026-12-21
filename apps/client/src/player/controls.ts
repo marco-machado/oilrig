@@ -1,3 +1,4 @@
+import { GamepadInput, Pad } from './gamepad.ts';
 import type { MoveInput } from '@oilrig/shared';
 
 const PITCH_LIMIT = Math.PI / 2 - 0.01;
@@ -28,10 +29,11 @@ export class Controls {
   private interactQueued = false;
   private homeQueued = false;
   private viewQueued = false;
-  /** Right mouse button (or RB) held: looking around without steering the drone. */
+  /** The right mouse button frees the view from the drone heading. */
   private lookHeld = false;
-  private padLook = false;
-  private padPrev = { jump: false, interact: false, home: false, view: false };
+  readonly pad = new GamepadInput();
+  usingGamepad = false;
+  onDeviceChange?: (gamepad: boolean) => void;
   private readonly element: HTMLElement;
   onModeChange: ((mode: ControlMode) => void) | null = null;
   touch = false;
@@ -48,6 +50,11 @@ export class Controls {
 
   constructor(element: HTMLElement) {
     this.element = element;
+    this.trackDevice(document);
+    window.addEventListener('gamepaddisconnected', (e) => this.pad.disconnect(e.gamepad.index));
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.clearInput();
+    });
     document.addEventListener('keydown', (e) => {
       if (!this.enabled || this.mode === 'idle') return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || (e.target instanceof HTMLButtonElement && e.code === 'Space')) return;
@@ -75,10 +82,10 @@ export class Controls {
     });
     document.addEventListener('keyup', (e) => this.keys.delete(e.code), { capture: true });
     window.addEventListener('blur', () => {
+      // Moving into the embedded map also blurs the top-level window.
+      if (document.activeElement instanceof HTMLIFrameElement && document.hasFocus()) return;
       this.cancelLockRetry();
-      this.keys.clear();
-      this.lookHeld = false;
-      this.drag = null;
+      this.clearInput();
     });
     let dragged = false;
     element.addEventListener('mousedown', (e) => {
@@ -103,6 +110,7 @@ export class Controls {
     element.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('mousemove', (e) => {
       if (this.mode === 'locked') {
+        if (Math.abs(e.movementX) + Math.abs(e.movementY) >= 2) this.setGamepad(false);
         this.look(e.movementX * 0.0022, e.movementY * 0.0022);
       } else if (this.drag && (e.buttons & 3)) {
         const dx = e.clientX - this.drag.x;
@@ -164,7 +172,7 @@ export class Controls {
 
   /** An on-screen button, as one press of its key. */
   press(action: TouchAction) {
-    if (!this.enabled) return;
+    if (!this.enabled || this.mode === 'idle') return;
     if (action === 'jump') this.jumpQueued = true;
     else if (action === 'interact') this.interactQueued = true;
     else if (action === 'view') this.viewQueued = true;
@@ -176,19 +184,14 @@ export class Controls {
     this.cancelLockRetry();
     this.mode = mode;
     this.drag = null;
-    if (mode === 'idle') {
-      this.keys.clear();
-      this.lookHeld = false;
-      this.setStick(0, 0, false);
-      this.touchClimb = 0;
-      this.touchLook = false;
-    }
+    if (mode === 'idle') this.clearInput(false);
     this.onModeChange?.(mode);
   }
 
   resume(source?: 'escape') {
+    this.pad.blockPlay();
     this.setMode(this.touch ? 'touch' : 'drag');
-    if (!this.touch && source !== 'escape' && typeof this.element.requestPointerLock === 'function') {
+    if (!this.touch && !this.usingGamepad && source !== 'escape' && typeof this.element.requestPointerLock === 'function') {
       this.retryOnMovement = true;
       // Request synchronously while the Tab keydown or Resume click is active.
       if (document.pointerLockElement === this.element) this.capture = 'after-exit';
@@ -238,41 +241,90 @@ export class Controls {
   takeView() {
     const v = this.viewQueued;
     this.viewQueued = false;
-    return v && this.enabled;
+    return v && this.enabled && this.mode !== 'idle';
   }
 
-  /** Whether the look-around button is held (right mouse button, RB, or the on-screen one). */
+  private clearInput(resetPad = true) {
+    this.keys.clear();
+    this.drag = null;
+    this.lookHeld = this.touchLook = false;
+    this.jumpQueued = this.interactQueued = this.homeQueued = this.viewQueued = false;
+    this.setStick(0, 0, false);
+    this.touchClimb = 0;
+    this.pad.blockPlay();
+    if (resetPad) this.pad.reset();
+  }
+
+  /** Events inside the same-origin map do not bubble to the main document. */
+  trackDevice(doc: Document) {
+    const standardInput = () => this.setGamepad(false);
+    doc.addEventListener('keydown', standardInput, true);
+    doc.addEventListener('pointerdown', standardInput, true);
+  }
+
+  private setGamepad(on: boolean) {
+    if (this.usingGamepad === on) return;
+    this.usingGamepad = on;
+    if (on) this.cancelLockRetry();
+    this.onDeviceChange?.(on);
+  }
+
+  pollGamepad() {
+    let pads: (Gamepad | null)[] = [];
+    try {
+      if (!document.hidden && document.hasFocus()) pads = navigator.getGamepads?.() ?? [];
+    } catch {
+      // An embedding browser may deny access to the Gamepad API.
+    }
+    this.pad.poll(pads, performance.now());
+    if (!this.pad.state) this.setGamepad(false);
+    else if (this.pad.active) this.setGamepad(true);
+    if (this.playPad && this.pad.pressed & Pad.RS) this.viewQueued = true;
+    return this.pad;
+  }
+
+  private get playPad() {
+    return this.enabled && this.mode !== 'idle' ? this.pad.playing : null;
+  }
+
   get looking() {
-    return this.enabled && (this.lookHeld || this.padLook || this.touchLook);
+    return this.enabled && this.mode !== 'idle' && (this.lookHeld || this.touchLook || !!((this.playPad?.held ?? 0) & Pad.RB));
   }
 
-  private gamepad(): Gamepad | null {
-    const pads = navigator.getGamepads?.() ?? [];
-    for (const p of pads) if (p && p.connected) return p;
-    return null;
-  }
-
-  /** Flying the drone: stick in the view frame, Space climbs, Shift or C descends, H (or Y) flies home, the right mouse button (or RB) looks around. */
-  sampleFlight(dt: number) {
-    const walk = this.sample(dt);
+  /** Keep gamepad camera deltas separate from the heading, even on the very first frame of RB. */
+  sampleFlight(dt: number, manual: boolean) {
+    const walk = this.sample(dt, true);
     const k = this.keys;
+    const pad = this.playPad;
     let up = 0;
-    if (this.enabled) {
+    if (this.enabled && this.mode !== 'idle') {
       if (k.has('Space')) up += 1;
       if (k.has('ShiftLeft') || k.has('ShiftRight') || k.has('KeyC')) up -= 1;
       up += this.touchClimb;
-      const pad = this.gamepad();
-      if (pad) up += (pad.buttons[7]?.value ?? 0) - (pad.buttons[6]?.value ?? 0) + (pad.buttons[0]?.pressed ? 1 : 0) - (pad.buttons[1]?.pressed ? 1 : 0);
     }
-    return { forward: walk.forward, right: walk.right, up: Math.max(-1, Math.min(1, up)), interact: walk.interact, home: walk.home, look: this.looking, yaw: this.yaw };
+    let orbit = null;
+    if (pad) {
+      up += Math.max(pad.rt, pad.held & Pad.A ? 1 : 0) - Math.max(pad.lt, pad.held & Pad.B ? 1 : 0);
+      const gain = dt * this.settings.sensitivity;
+      if (pad.held & Pad.RB) {
+        orbit = { yaw: -pad.look.x * 2.6 * gain, pitch: -pad.look.y * 2 * gain * (this.settings.invertY ? -1 : 1) };
+      } else if (manual && !this.looking) {
+        this.yaw -= pad.steer * 2.6 * gain;
+      }
+    }
+    return {
+      forward: walk.forward, right: walk.right, up: Math.max(-1, Math.min(1, up)),
+      interact: walk.interact, home: walk.home, look: this.lookHeld || this.touchLook, orbit, yaw: this.yaw,
+    };
   }
 
-  /** Samples the current input. Consumes queued jump/interact/home presses. */
-  sample(dt: number): MoveInput & { interact: boolean; home: boolean } {
+  /** Consume one frame of movement and queued button presses. */
+  sample(dt: number, flying = false): MoveInput & { interact: boolean; home: boolean } {
     let forward = 0;
     let right = 0;
     const k = this.keys;
-    if (this.enabled) {
+    const playing = this.enabled && this.mode !== 'idle';
+    if (playing) {
       if (k.has('KeyW') || k.has('ArrowUp')) forward += 1;
       if (k.has('KeyS') || k.has('ArrowDown')) forward -= 1;
       if (k.has('KeyD') || k.has('ArrowRight')) right += 1;
@@ -280,36 +332,18 @@ export class Controls {
       forward += this.stick.forward;
       right += this.stick.right;
     }
-    let run = k.has('ShiftLeft') || k.has('ShiftRight') || this.stick.run;
-    let jump = this.jumpQueued;
-    let interact = this.interactQueued;
-    let home = this.homeQueued;
-    this.jumpQueued = false;
-    this.interactQueued = false;
-    this.homeQueued = false;
-
-    const pad = this.enabled ? this.gamepad() : null;
+    const pad = this.playPad;
     if (pad) {
-      const dz = (v: number) => (Math.abs(v) < 0.15 ? 0 : v);
-      forward -= dz(pad.axes[1] ?? 0);
-      right += dz(pad.axes[0] ?? 0);
-      const lx = dz(pad.axes[2] ?? 0);
-      const ly = dz(pad.axes[3] ?? 0);
-      this.yaw -= lx * 2.6 * dt * this.settings.sensitivity;
-      this.pitch -= ly * 2.0 * dt * this.settings.sensitivity * (this.settings.invertY ? -1 : 1);
-      this.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, this.pitch));
-      const pj = !!pad.buttons[0]?.pressed;
-      const pi = !!pad.buttons[2]?.pressed;
-      const ph = !!pad.buttons[3]?.pressed;
-      const pv = !!pad.buttons[11]?.pressed;
-      if (pj && !this.padPrev.jump) jump = true;
-      if (pi && !this.padPrev.interact) interact = true;
-      if (ph && !this.padPrev.home) home = true;
-      if (pv && !this.padPrev.view) this.viewQueued = true;
-      this.padPrev = { jump: pj, interact: pi, home: ph, view: pv };
-      this.padLook = !!pad.buttons[5]?.pressed;
-      if (pad.buttons[10]?.pressed || pad.buttons[4]?.pressed) run = true;
-    } else this.padLook = false;
+      forward -= pad.move.y;
+      right += pad.move.x;
+      if (!flying) this.look(pad.look.x * 2.6 * dt, pad.look.y * 2 * dt);
+    }
+    const pressed = pad ? this.pad.pressed : 0;
+    const run = playing && (k.has('ShiftLeft') || k.has('ShiftRight') || this.stick.run || (!!pad && this.pad.running));
+    const jump = playing && (this.jumpQueued || !!(pressed & Pad.A));
+    const interact = playing && (this.interactQueued || !!(pressed & Pad.X));
+    const home = playing && (this.homeQueued || !!(pressed & Pad.Y));
+    this.jumpQueued = this.interactQueued = this.homeQueued = false;
     return { forward, right, run, jump, interact, home, yaw: this.yaw };
   }
 }

@@ -397,6 +397,8 @@ export class DroneSeat {
    * button go: it swings back by itself, and the stick and the mouse steer again meanwhile.
    */
   private readonly back = { yaw: 0, pitch: 0 };
+  // Camera only. Never add this to the pilot's heading, even when taking over from Fly home.
+  private readonly orbit = { yaw: 0, pitch: 0 };
   /** The seat this player sits in. */
   mine: number | null = null;
   /** The drone as the last frame drew it. */
@@ -447,6 +449,7 @@ export class DroneSeat {
     const seat = g.crew.indexOf(g.selfId);
     const next = seat < 0 ? null : seat;
     if (next === this.mine) return;
+    this.orbit.yaw = this.orbit.pitch = 0;
     const pose = this.last;
     if (next !== null) {
       // Sit down: the pilot looks where the drone points; passengers look relative to it.
@@ -460,7 +463,9 @@ export class DroneSeat {
         controls.yaw = 0;
       }
       controls.pitch = D.boardingPitch;
-      g.ui.addChat({ system: next === 0 ? `You take the pilot’s seat. ${g.touch ? 'Hold the up arrow' : 'Space'} to lift off.` : `You take the ${SEAT_NAMES[next]} seat.` });
+      const climb = controls.usingGamepad ? 'Hold RT or A' : g.touch ? 'Hold the up arrow' : 'Space';
+      const passenger = controls.usingGamepad ? ' Hold RB and move the right stick to look around.' : '';
+      g.ui.addChat({ system: next === 0 ? `You take the pilot’s seat. ${climb} to lift off.` : `You take the ${SEAT_NAMES[next]} seat.${passenger}` });
     } else {
       // Stood up (climbed out, or the server let us go): look the way we were looking.
       if (this.mine !== null && (this.mine > 0 || this.autopilot) && pose) controls.yaw += pose.yaw;
@@ -529,12 +534,12 @@ export class DroneSeat {
   /** Where the seated player looks: the pilot steers with the view, everyone else looks around the cabin. */
   viewYaw(pose: DronePose) {
     const { controls } = this.g.stage;
-    return this.mine === 0 && !this.autopilot ? controls.yaw + this.back.yaw : pose.yaw + controls.yaw;
+    return controls.yaw + this.orbit.yaw + (this.mine === 0 && !this.autopilot ? this.back.yaw : pose.yaw);
   }
 
   /** How far up or down the seated player looks. */
-  viewPitch() {
-    return Math.max(-VIEW_PITCH, Math.min(VIEW_PITCH, this.g.stage.controls.pitch + this.back.pitch));
+  viewPitch(includeOrbit = true) {
+    return Math.max(-VIEW_PITCH, Math.min(VIEW_PITCH, this.g.stage.controls.pitch + this.back.pitch + (includeOrbit ? this.orbit.pitch : 0)));
   }
 
   private endLook() {
@@ -560,7 +565,7 @@ export class DroneSeat {
     this.autopilot = new DroneAutopilot(p.position, (a, b) => droneClearPath(sw, a, b));
     // The view stops steering: keep looking the same way, now relative to the drone.
     controls.yaw += this.back.yaw - this.flight.yaw;
-    controls.pitch = this.viewPitch();
+    controls.pitch = this.viewPitch(false);
     this.endLook();
     g.ui.addChat({ system: 'Autopilot on: flying home to the helipad.' });
   }
@@ -584,7 +589,7 @@ export class DroneSeat {
     if (looking) {
       // Looking again before the view was back: go on from where it is.
       controls.yaw += back.yaw;
-      controls.pitch = this.viewPitch();
+      controls.pitch = this.viewPitch(false);
       back.yaw = 0;
       back.pitch = 0;
       this.held ??= { yaw: controls.yaw, pitch: controls.pitch };
@@ -606,13 +611,24 @@ export class DroneSeat {
     return controls.yaw;
   }
 
-  /** One frame in the pilot's seat: the stick or the autopilot flies the drone, in fixed steps. */
+  /** Update the camera in every seat. Only the pilot has a local flight model. */
   pilot(dt: number, input: ReturnType<Controls['sampleFlight']>) {
     const g = this.g;
+    const camera = this.orbit;
+    if (input.orbit) {
+      const base = this.viewPitch(false);
+      camera.yaw += input.orbit.yaw;
+      camera.yaw = Math.atan2(Math.sin(camera.yaw), Math.cos(camera.yaw));
+      camera.pitch = Math.max(-VIEW_PITCH - base, Math.min(VIEW_PITCH - base, camera.pitch + input.orbit.pitch));
+    } else {
+      const k = Math.abs(camera.yaw) + Math.abs(camera.pitch) < 0.004 ? 0 : Math.max(0, 1 - dt * 9);
+      camera.yaw *= k;
+      camera.pitch *= k;
+    }
     const flight = this.flight;
     if (!flight) return;
     if (input.home) this.toggleAutopilot();
-    else if (this.autopilot && Math.abs(input.forward) + Math.abs(input.right) + Math.abs(input.up) > 0.05) this.stopAutopilot('You have the controls.');
+    else if (this.autopilot && Math.max(Math.hypot(input.forward, input.right), Math.abs(input.up)) > 0.12) this.stopAutopilot('You have the controls.');
     const stick = this.autopilot ? input : { ...input, yaw: this.steer(input.look, dt) };
     // It waits above the pad while anyone (not aboard) stands on the landing circle.
     const padBusy = this.autopilot ? padOccupied(g.stage.avatars.standing((id) => g.crew.includes(id))) : false;
@@ -624,7 +640,7 @@ export class DroneSeat {
       this.pilotAcc -= PILOT_DT;
       steps++;
     }
-    if (this.autopilot?.stage === 'landed') this.stopAutopilot('Landed on the helipad. E to climb out.');
+    if (this.autopilot?.stage === 'landed') this.stopAutopilot(`Landed on the helipad. ${g.stage.controls.usingGamepad ? 'X' : g.touch ? 'Use' : 'E'} to climb out.`);
     else if (this.autopilot?.stage === 'stuck') this.stopAutopilot('The autopilot cannot find a way home from here: you have the controls.');
     if (!g.online) g.localDrone.track(flight.pose.position, flight.yaw);
   }

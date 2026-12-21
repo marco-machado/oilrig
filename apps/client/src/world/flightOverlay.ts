@@ -57,7 +57,7 @@ export class FlightOverlay {
   }
 
   /** The readout to show, or null to hide the overlay. Runs every frame. */
-  set(f: FlightReadout | null, summary = false) {
+  set(f: FlightReadout | null, summary = false, gamepad = false) {
     if (!f) {
       if (!this.root.hidden) this.root.hidden = true;
       return;
@@ -134,20 +134,30 @@ export class FlightOverlay {
       setText(b.apDistance, d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d)} m`);
     }
     reveal(b.ap, !!f.autopilot);
-    const mode = `${f.pilot}|${f.grounded}|${f.spooling}|${f.seats}|${!!f.autopilot}|${f.atPad}`;
+    const mode = `${gamepad}|${f.pilot}|${f.grounded}|${f.spooling}|${f.seats}|${!!f.autopilot}|${f.atPad}`;
     if (mode !== b.mode) {
       b.mode = mode;
-      const home: Array<[string | null, string]> = f.atPad ? [] : [['H', 'fly home']];
-      const view: [string | null, string] = ['V', 'view'];
-      const items: Array<[string | null, string]> = f.pilot
-        ? f.autopilot
-          ? [['H', 'take over'], [null, 'or move the stick'], [null, 'Mouse looks around'], view]
-          : f.grounded
-            ? [['Space', f.spooling ? 'hold to lift off' : 'lift off'], ...home, ['E', 'climb out'], view]
-            : [['W A S D', 'fly'], [null, 'Mouse steers'], ['Right\u00a0mouse', 'look around'], ['Space', 'climb'], ['Shift / C', 'descend'], ...home, view]
-        : f.grounded
-          ? [['E', 'climb out'], view]
-          : [[null, 'Riding along · look around with the mouse'], view];
+      type Hint = [string | null, string];
+      const home: Hint[] = f.atPad ? [] : [[gamepad ? 'Y' : 'H', 'fly home']];
+      const view: Hint = [gamepad ? 'R3' : 'V', 'view'];
+      const exit: Hint = [gamepad ? 'X' : 'E', 'climb out'];
+      const look: Hint = gamepad ? ['RB RS', 'free look'] : ['Right mouse', 'look around'];
+      const climb = gamepad ? 'RT / A' : 'Space';
+      let items: Hint[];
+      if (!f.pilot) {
+        items = gamepad ? [look, view] : [[null, 'Riding along · look around with the mouse'], view];
+        if (f.grounded) items.unshift(exit);
+      } else if (f.autopilot) {
+        items = [[gamepad ? 'Y' : 'H', 'take over'], [null, 'or move the stick'], gamepad ? look : [null, 'Mouse looks around'], view];
+      } else if (f.grounded) {
+        items = [[climb, f.spooling ? 'hold to lift off' : 'lift off'], ...home, exit, view];
+        if (gamepad) items.push(look);
+      } else {
+        items = [
+          [gamepad ? 'LS' : 'W A S D', 'fly'], gamepad ? ['RS ↔', 'steer'] : [null, 'Mouse steers'], look,
+          [climb, 'climb'], [gamepad ? 'LT / B' : 'Shift / C', 'descend'], ...home, view,
+        ];
+      }
       b.hint.replaceChildren(el('span', { class: 'oh-flight__seat' }, f.seats), ...items.map(([k, label]) => el('span', {}, k ? keys(k) : null, label)));
     }
   }

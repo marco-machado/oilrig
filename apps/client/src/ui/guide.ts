@@ -35,19 +35,26 @@ const bindings = [
     [
       ['Move', 'Left stick'],
       ['Look', 'Right stick'],
-      ['Run', 'LB'],
+      ['Run until stopped', 'L3'],
+      ['Run (hold)', 'LB'],
       ['Jump', 'A'],
       ['Use', 'X'],
       ['View', 'R3'],
+      ['Crew (hold)', 'D-pad ↑'],
+      ['Map', 'View'],
+      ['Tablet', 'Menu'],
     ],
     [
       ['Fly', 'Left stick'],
-      ['Look', 'Right stick'],
+      ['Steer', 'RS ↔'],
       ['Climb', 'RT / A'],
       ['Descend', 'LT / B'],
-      ['Look freely', 'RB'],
-      ['Fly home', 'Y'],
+      ['Free look', 'Hold RB RS'],
+      ['Home / take over', 'Y'],
       ['View', 'R3'],
+      ['Crew (hold)', 'D-pad ↑'],
+      ['Map', 'View'],
+      ['Tablet', 'Menu'],
       ['Exit on pad', 'X'],
     ],
   ],
@@ -88,7 +95,9 @@ export function buildGuide(page: HTMLElement) {
         el(
           'p',
           {},
-          mode ? 'Fly home returns the Manta to the helipad and lands it for you.' : 'Glass doors open as you approach. Take the elevator to reach the boat landing.',
+          device === 1
+            ? mode ? 'Steer left or right with the right stick. Hold RB to look around, then release to face forward.' : 'Click the left stick to run until it centers. Click the right stick to change view.'
+            : mode ? 'Fly home returns the Manta to the helipad and lands it for you.' : 'Glass doors open as you approach. Take the elevator to reach the boat landing.',
         ),
       ),
     );

@@ -1,4 +1,5 @@
 # Browser suites require a GPU and run locally. pnpm check also builds the isolated Studio.
+# A push to main that passes is deployed by Coolify (README "Deployment").
 name: check
 on:
   push:
@@ -18,3 +19,17 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
       - run: pnpm build
+  deploy:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: deploy
+    steps:
+      - run: >-
+          curl --fail-with-body --request POST https://srv1.aesir.works/api/v1/deploy
+          --header "Authorization: Bearer $COOLIFY_TOKEN"
+          --header 'Content-Type: application/json'
+          --data '{"uuid":"i6zvvmc0pvmiop1sthsefovr"}'
+        env:
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}

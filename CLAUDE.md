@@ -39,7 +39,7 @@ pnpm vitest run --project unit tests/unit/weather.test.ts -t "physical bounds"
 pnpm exec playwright test tests/e2e/render.spec.ts -g "tender"
 ```
 
-Static checks run through `pnpm typecheck`, `scripts/check.ts` and `scripts/check-boundaries.ts`. `.github/workflows/check.yml` runs `pnpm check` and `pnpm build` on pull requests and pushes to main.
+Static checks run through `pnpm typecheck`, `scripts/check.ts` and `scripts/check-boundaries.ts`. `.github/workflows/check.yml` runs `pnpm check` and `pnpm build` on pull requests and pushes to main, then has Coolify deploy a push to main that passed (the `COOLIFY_TOKEN` repo secret).
 
 - The server reads its settings from the environment (`apps/server/src/config.ts`): the world's variables (`DRONE_STAY_MINUTES=4 pnpm dev`), plus `PORT`, `HOST`, `DATA_DIR`, `STATIC_DIR` and `PUBLIC_ORIGIN`. The README's "Configuration" lists them.
 - The dev database is `apps/server/data/oilrig.db` (`DATA_DIR`; `:memory:` keeps nothing).

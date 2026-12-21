@@ -1590,7 +1590,21 @@
   gap: 10px;
   text-shadow: 0 1px 5px #000;
 }
-.ag-hint { bottom: 26px; right: 32px; font: 25px var(--font-display); }
+.ag-hint { bottom: 26px; right: 32px; font: 25px var(--font-display); gap: 20px; }
+.ag-hint > span { display: grid; text-align: right; font: 500 15px/1.4 var(--font-ui); }
+.oh-hud:not(.is-drag) .ag-hint > span { display: none; }
+.ag-hint button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-shadow: inherit;
+}
+.ag-hint button:enabled { pointer-events: auto; cursor: pointer; }
+.ag-hint button:hover { color: var(--oh-rig); }
 .ag-hint .oh-kbd { font-size: 13px; height: 26px; }
 .is-touch .ag-hint, .is-menu .ag-hint { display: none; }
 .ag-waypoint {
@@ -1626,10 +1640,13 @@
 }
 @media (max-width: 1099px) {
   .oh-status__seg:nth-child(n+3) { display: none; }
-  .oh-hud:has(.oh-flight:not([hidden])) .ag-hint { display: none; }
+  .oh-hud:not(.is-drag):has(.oh-flight:not([hidden])) .ag-hint { display: none; }
 }
+.is-drag:has(.oh-flight:not([hidden])) .ag-hint { bottom: calc(var(--flight-height, 0px) + 30px); }
 @media (max-width: 760px) {
   .ag-waypoint { top: 130px; }
   .oh-presence { font-size: 18px; }
-  .ag-hint { display: none; }
+  .oh-hud:not(.is-drag) .ag-hint { display: none; }
+  .ag-hint { right: 16px; bottom: 14px; gap: 12px; font-size: 20px; }
+  .is-drag .oh-chat { bottom: calc(var(--flight-height, 0px) + 78px); }
 }

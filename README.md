@@ -58,7 +58,7 @@ Oilrig is a procedural, browser-based 3D world set 20 m above the open ocean (`2
 > Use `DATA_DIR=:memory:` for an ephemeral in-memory database, or run `pnpm preview` to test the production bundle on `http://localhost:8787`.
 
 > [!NOTE]
-> - **Platform Map:** Open **Platform map** from the `Esc` menu or visit `http://localhost:5173/map.html` (supports shareable anchors like `/map.html#boat-landing` and requires neither sign-in nor WebGPU).
+> - **Platform Map:** Open **Platform map** from the `Tab` menu or visit `http://localhost:5173/map.html` (supports shareable anchors like `/map.html#boat-landing` and requires neither sign-in nor WebGPU).
 > - **Headless Linux / no GPU:** See [Run Oilrig with SwiftShader](docs/cloud-environment.md#software-webgpu-with-swiftshader).
 
 ## Controls
@@ -75,10 +75,13 @@ Oilrig is a procedural, browser-based 3D world set 20 m above the open ocean (`2
 | `H` | — | Autopilot return to helipad (press again or move stick to cancel) |
 | `V` | Toggle third-person / first-person view | Toggle chase view / cabin view |
 | `T` or `Enter` | Chat (`/w Name message` or `/w "Name" message` to whisper) | Same |
-| `Tab` (hold) | Show who is aboard | Same |
-| `Esc` | Open menu (Time & Weather, Settings, Performance, Controls, Account, Map) | Same |
+| `L` (hold) | Show who is aboard | Same |
+| `Tab` | Open or close the tablet | Same |
+| `Esc` | Release the mouse without opening the tablet | Same |
 | `P` | Save HUD-free screenshot (`oilrig-<date>-<time>.png`) | Same |
 | `F3` | Toggle performance overlay | Same |
+
+**Tab** closes the tablet and requests mouse capture, including from the platform map. Text fields and confirmation dialogs keep normal Tab navigation. After **Esc**, click the world to capture the mouse again. If capture is unavailable, drag to look around.
 
 ### Gamepad & Touch
 
@@ -89,7 +92,7 @@ Oilrig is a procedural, browser-based 3D world set 20 m above the open ocean (`2
 
 ![An AI agent on the helipad, seen from the terrace](docs/screenshots/agent-on-helipad.webp)
 
-AI agents connect with a bearer API key (`ork_…`) created in-game via `Esc` → **Account** → **API keys**. Each person can hold up to 5 keys (only the SHA-256 hash is stored), rate-limited to 120 requests/minute (bursts of 30). Revoking a key immediately removes its avatars.
+AI agents connect with a bearer API key (`ork_…`) created in-game via `Tab` → **Account** → **API keys**. Each person can hold up to 5 keys (only the SHA-256 hash is stored), rate-limited to 120 requests/minute (bursts of 30). Revoking a key immediately removes its avatars.
 
 ### MCP (Claude Code & MCP clients)
 
@@ -299,7 +302,7 @@ http://localhost:5173/?offline&cam=ref&date=2026-12-21&hour=8.4&weather=storm&q=
 - **Weather (`weather`):** `clear`, `fair`, `overcast`, `rain`, `storm`, `fog`
 - **Manta (`drone` / `droneT`):** `approach`, `hold`, `descend`, `landed`, `depart` with optional elapsed seconds (e.g. `cam=pad&drone=descend&droneT=14`)
 - **Profiling:**
-  - Press `F3` for the compact overlay or `Esc` → **Performance** for full CPU/GPU/memory metrics (`window.__oilrig.perf.report()`).
+  - Press `F3` for the compact overlay or `Tab` → **Performance** for full CPU/GPU/memory metrics (`window.__oilrig.perf.report()`).
   - Add `?perf` to enable WebGPU timestamp queries (note: Metal timestamps on Apple GPUs are coarse; compare frame times instead).
   - Add `?off=ao,bloom,traa,ssr,shadows,ocean,grass,rain,labels,probes` to isolate per-feature costs, or `?fixedres` to disable automatic resolution scaling.
 

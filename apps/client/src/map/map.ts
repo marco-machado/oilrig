@@ -16,7 +16,7 @@ const view = document.querySelector<HTMLButtonElement>('#view')!;
 const home = document.querySelector('header a')!;
 const frame = window.frameElement as HTMLIFrameElement | null;
 const dialog = frame?.closest('dialog');
-if (dialog) {
+if (dialog && frame) {
   document.documentElement.classList.add('embedded');
   const close = el('button', { type: 'button', class: 'oh-btn oh-btn--secondary oh-btn--sm close', 'aria-label': 'Close map' },
     icon('close'), el('span', {}, 'Close map'));
@@ -24,8 +24,11 @@ if (dialog) {
   close.onclick = () => dialog.close();
   close.focus({ preventScroll: true });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') {
+    if (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
+      // Keyboard events inside the iframe do not bubble to the tablet.
+      if (!e.repeat) frame.dispatchEvent(new Event('resume'));
+    } else if (e.key === 'Escape' && !e.repeat) {
       dialog.close();
     }
   });

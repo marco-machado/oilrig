@@ -285,7 +285,7 @@
 .ag-pills [aria-pressed=true], .ag-display .oh-seg button[aria-pressed=true], .ag-skies button[aria-pressed=true] { background: var(--oh-ink); color: var(--oh-rig-ink); }
 .ag-display .oh-seg button:hover, .ag-skies button:hover { border-color: var(--oh-sea); }
 .ag-keys { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 34px; }
-.ag-keys > div { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--oh-line); font-size: 20px; min-height: 70px; }
+.ag-keys > div { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--oh-line); font-size: 20px; min-height: 62px; }
 .ag-display .oh-kbd { font-size: 17px; min-width: 34px; height: 34px; padding: 0 9px; }
 .ag-options { display: grid; gap: 12px; }
 .ag-options h2 { margin: 6px 0; }

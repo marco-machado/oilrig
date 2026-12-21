@@ -56,41 +56,40 @@ async function boot() {
 
   const openChat = () => {
     // Close the tablet so the HUD can receive focus before opening chat.
-    ui.setCursorFree(false);
+    ui.setTabletOpen(false);
     ui.openChat();
-    controls.unlock();
+    controls.release();
   };
   // A touch screen: the on-screen stick and buttons, and no pointer lock (see Controls.touch).
   if (wantsTouchControls()) {
-    const touch = (g.touch = new TouchControls(controls, renderer.domElement, { onMenu: () => controls.unlock(), onChat: openChat }));
+    const touch = (g.touch = new TouchControls(controls, renderer.domElement, { onMenu: () => controls.release(), onChat: openChat }));
     controls.touch = true;
     document.documentElement.classList.add('is-touch');
     ui.mount(touch.root);
     ui.setTouch(() => controls.press('interact'));
   }
 
-  // Esc frees the cursor without pausing anything: the toolbar and panels become usable.
-  controls.onPointerLockChange = (locked) => {
-    ui.setCursorFree(!locked && g.joined && !ui.chatOpen);
-    g.touch?.setActive(locked && g.joined);
+  controls.onModeChange = (mode) => {
+    if (mode === 'idle') ui.togglePlayers(false);
+    ui.setTabletOpen(mode === 'idle' && g.joined && !ui.chatOpen);
+    ui.setMouseMode(mode);
+    g.touch?.setActive(mode === 'touch' && g.joined);
   };
   renderer.domElement.addEventListener('click', () => {
     if (!g.joined || ui.overlayVisible) return;
     // A thumb lifting from the stick under the menu or the chat is not a tap on the world.
     if (g.touch?.endedPlay) return;
-    // No Esc on a touch screen: a tap back into the world closes the chat (which resumes).
-    if (g.touch && ui.chatOpen) ui.closeChat();
-    else controls.lock();
+    if (ui.chatOpen) ui.closeChat();
   });
   document.addEventListener('keydown', (e) => {
     if (!g.joined || ui.overlayVisible) return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-    if (ui.cursorFree && (e.code === 'Tab' || e.code === 'Enter')) return;
+    if (ui.tabletOpen && e.code === 'Enter') return;
     if (e.code === 'KeyT' || e.code === 'Enter') {
       e.preventDefault();
       openChat();
     }
-    if (e.code === 'Tab') {
+    if (e.code === 'KeyL' && !e.repeat && !ui.tabletOpen && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       ui.togglePlayers(true);
     }
@@ -100,8 +99,9 @@ async function boot() {
     }
   });
   document.addEventListener('keyup', (e) => {
-    if (e.code === 'Tab') ui.togglePlayers(false);
+    if (e.code === 'KeyL') ui.togglePlayers(false);
   });
+  window.addEventListener('blur', () => ui.togglePlayers(false));
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;

@@ -115,9 +115,9 @@ window.fetch = async (request, init) => {
 
 // Screens focus their first field; on this page that would scroll to the last one built.
 HTMLElement.prototype.focus = () => {};
-// Every screen listens on the window; Esc and F3 would act on all of them at once.
+// Keep shared shortcuts from acting on all the preview screens at once.
 window.addEventListener('keydown', (e) => {
-  if ((e.code === 'Escape' || e.code === 'F3') && !(e.composedPath()[0] instanceof HTMLInputElement)) e.stopImmediatePropagation();
+  if (e.code === 'Tab' || ((e.code === 'Escape' || e.code === 'F3') && !(e.composedPath()[0] instanceof HTMLInputElement))) e.stopImmediatePropagation();
 }, true);
 
 /** Runs `f` with timers of two seconds or more held back, so toasts and chat lines stay up. */
@@ -237,6 +237,7 @@ function makeUI() {
       onSignOut: () => ui.setAccount(null, true),
       onAccountChanged() {},
       onExploreOffline: () => ui.setStatus('There is no world behind this page, only its interface.'),
+      onMenu() {},
       onResume() {},
       onMapChange() {},
       onChat: (text) => ui.addChat({ id: `mine${n++}`, from: me.id, name: me.name, text, t: 0 }),
@@ -585,7 +586,7 @@ page.append(
       nameTag('Tide', { x: 80, y: 52, agent: true }),
       nameTag('Jonas', { x: 38, y: 50, says: 'Meet you at the firepit after.', isPrivate: true }));
   });
-  board(e, 'Chat open, who’s aboard, performance, screenshot', 'T opens the chat box, Tab holds the list, F3 the readout, P takes a screenshot.', { bg: backdrop.firepit }, (_, body) => {
+  board(e, 'Chat open, who’s aboard, performance, screenshot', 'T opens chat, holding L shows the crew, F3 shows performance and P takes a screenshot.', { bg: backdrop.firepit }, (_, body) => {
     const ui = aboard();
     ui.setPrompt('E · Climb in');
     for (const c of chat) ui.addChat(c);
@@ -639,12 +640,12 @@ page.append(
 // ---------------------------------------------------------------- the menu
 
 {
-  const e = part('menu', 'Screens', 'The menu', 'Esc opens the tablet while the world keeps running.');
+  const e = part('menu', 'Screens', 'The menu', 'Tab opens and closes the tablet while the world keeps running.');
   const menu = (title: string, caption: string, section: string | null, then?: (ui: UI) => void, o: BoardOptions = {}) =>
     board(e, title, caption, { bg: backdrop.firepit, ...o }, (_, body) => {
       const ui = aboard();
       body.append(ui.root);
-      ui.setCursorFree(true);
+      ui.setTabletOpen(true);
       if (section) openSection(ui, section);
       then?.(ui);
     });

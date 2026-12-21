@@ -43,6 +43,7 @@ test('sign up, come aboard, leave, lose the seat to a second tab, sign out and b
   await expect(page.locator('.oh-chat__log')).toContainText(`Welcome, ${displayName}.`);
 
   // Account pages share the tablet navigation and keep agent credentials under Agents.
+  await page.keyboard.press('Tab');
   await page.getByRole('button', { name: 'Account', exact: true }).click();
   await expect(page.getByLabel('Display name', { exact: true })).toHaveValue(displayName);
   await page.getByRole('button', { name: 'Password', exact: true }).click();

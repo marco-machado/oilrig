@@ -675,6 +675,8 @@ test('Esc frees the cursor without pausing: the world keeps running and the menu
   await setPointerLocked(page, true);
   await expect(page.locator('.oh-compass')).toBeVisible();
   await setPointerLocked(page, false);
+  await expect(page.locator('.oh-menu')).toBeHidden();
+  await page.keyboard.press('Tab');
   await expect(page.getByRole('region', { name: 'Tablet pages' })).toBeVisible();
   const f0 = await page.evaluate(() => (window as any).__oilrig.stats.frames);
   await page.waitForTimeout(1000);
@@ -690,6 +692,7 @@ test('Leave returns to the start screen, and coming back aboard works', async ({
   await page.goto('/?offline&q=low&hour=12&name=Tester');
   await page.waitForFunction(() => (window as any).__oilrig?.stats.frames > 5, undefined, { timeout: 60_000 });
   await page.click('button:has-text("Join platform")');
+  await page.keyboard.press('Tab');
   await page.click('.ag-footer button:has-text("Leave")');
   await expect(page.locator('.oh-dialog')).toBeVisible();
   await page.click('.oh-dialog button:has-text("Leave")');
@@ -725,6 +728,7 @@ test('the platform is heard only while aboard: leaving silences it, coming back 
   await page.waitForFunction(() => (window as any).__oilrig?.stats.frames > 5, undefined, { timeout: 60_000 });
   await page.click('button:has-text("Join platform")');
   await expect.poll(heard).toBeGreaterThan(0.01);
+  await page.keyboard.press('Tab');
   await page.click('.ag-footer button:has-text("Leave")');
   await page.click('.oh-dialog button:has-text("Leave")');
   await expect(page.locator('.oh-join')).toBeVisible();

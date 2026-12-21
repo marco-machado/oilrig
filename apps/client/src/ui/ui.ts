@@ -7,6 +7,7 @@ import { whenLoaded } from '../loading.ts';
 import { buildAccount } from './account.ts';
 import { COORDS } from './coords.ts';
 import type { PerfReport } from '../perf.ts';
+import type { ControlMode } from '../player/controls.ts';
 import { defaultQualityName, QUALITY, type QualityName, isPhone } from '../render/quality.ts';
 import {
   type IconName,
@@ -102,7 +103,8 @@ export interface UIHandlers {
   onAccountChanged(a: Account): void;
   /** Look around alone, without the server. */
   onExploreOffline(): void;
-  onResume(): void;
+  onMenu(): void;
+  onResume(source?: 'escape'): void;
   onMapChange(open: boolean): void;
   onChat(text: string, recipient?: string): void;
   onSettings(s: Settings, qualityChanged: boolean): void;
@@ -146,11 +148,13 @@ export class UI {
   private readonly handlers: UIHandlers;
   settings: Settings;
   chatOpen = false;
-  cursorFree = false;
+  tabletOpen = false;
   private isJoined = false;
 
   // HUD
   private readonly hud = el('div', { class: 'oh-hud hud' });
+  private readonly tabletButton = el('button', { type: 'button', 'aria-label': 'Open tablet', disabled: '' }, kbd('Tab'), 'Tablet');
+  private readonly captureHint = el('span', { hidden: '' }, 'Click to capture');
   private readonly status = el('div', { class: 'oh-status oh-glass oh-joined-only' });
   private readonly clockEl = el('span', { class: 'oh-status__seg oh-status__time' }, '--:--');
   private readonly wxIcon = el('span', { class: 'oh-wx-icon' });
@@ -337,10 +341,30 @@ export class UI {
     this.crew = buildCrew(this.pages.crew, (text, recipient) => handlers.onChat(text, recipient));
     this.devices = buildGuide(this.pages.controls);
     this.tablet.display.append(this.confirm.el);
-    // The cursor can be free before a card has focus. Consume paging keys
+    // The tablet can be open before a card has focus. Consume paging keys
     // before the document's movement listener also treats them as strafing.
     document.addEventListener('keydown', (e) => {
-      if (!this.cursorFree || this.section || this.confirm.open) return;
+      if (!this.joined || this.chatOpen || e.isComposing) return;
+      if (this.confirm.open) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!e.repeat) this.confirm.dismiss();
+        }
+        return; // Leave Tab to the dialog's focus trap.
+      }
+      // Consume plain Tab before it moves focus, but preserve form navigation
+      // while editing and leave browser shortcuts and Shift+Tab alone.
+      if (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        if (e.target instanceof HTMLElement && e.target.matches('input:not([type=range]), textarea, select, [contenteditable]')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.repeat) return;
+        if (this.tabletOpen) this.handlers.onResume();
+        else this.handlers.onMenu();
+        return;
+      }
+      if (!this.tabletOpen || this.section) return;
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       e.preventDefault();
       e.stopPropagation();
@@ -348,7 +372,7 @@ export class UI {
     }, { capture: true });
     this.menu.addEventListener('keydown', (e) => {
       // Keep tablet commands out of the player's key queue and HUD chat shortcuts.
-      if (e.code !== 'Escape' && e.code !== 'F3') e.stopPropagation();
+      if (e.code !== 'F3') e.stopPropagation();
     });
     this.buildHud();
     this.buildJoin(localName);
@@ -372,12 +396,6 @@ export class UI {
         e.preventDefault();
         this.setPerfHud(!this.perfHudOn);
       }
-      // Esc with the cursor already free closes the dialog, then the open section.
-      if (e.code === 'Escape' && this.cursorFree && !this.chatOpen) {
-        if (this.confirm.open) this.confirm.dismiss();
-        else if (this.section) this.openSection(null);
-        else this.handlers.onResume();
-      }
     });
     this.chatInput.addEventListener('keydown', (e) => {
       e.stopPropagation();
@@ -385,8 +403,9 @@ export class UI {
         const t = this.chatInput.value.trim();
         if (t) this.handlers.onChat(t);
         this.closeChat();
-      } else if (e.key === 'Escape') {
-        this.closeChat();
+      } else if (e.key === 'Escape' && !e.isComposing) {
+        e.preventDefault();
+        this.closeChat('escape');
       }
     });
   }
@@ -432,7 +451,7 @@ export class UI {
       ['Shift', 'Run'],
       ['E', 'Use'],
       ['T', 'Chat'],
-      ['Esc', 'Menu'],
+      ['Tab', 'Tablet'],
     ];
     this.join.append(
       wallpaper(),
@@ -579,7 +598,7 @@ export class UI {
   /** After leaving (or being sent off): back to the start screen, with a word on why. */
   left(message = 'You left the platform.', error = false) {
     this.joined = false;
-    this.setCursorFree(false);
+    this.setTabletOpen(false);
     this.chatOpen = false;
     this.chat.classList.remove('is-open');
     this.chatBox.remove();
@@ -633,11 +652,12 @@ export class UI {
     this.perfHud.hidden = true;
     onTap(this.prompt, () => this.touchUse?.());
     ownTouches(this.prompt);
-    // No Esc on a touch screen: tapping back into the world closes the chat.
+    // Tapping back into the world closes chat on a touch screen.
     this.chatInput.addEventListener('blur', () => {
       if (this.touchUse && this.chatOpen) this.closeChat();
     });
     this.toast.hidden = true;
+    this.tabletButton.addEventListener('click', this.handlers.onMenu);
     this.hud.append(
       this.shutter,
       this.toast,
@@ -646,7 +666,7 @@ export class UI {
       this.compassDeg,
       this.presence,
       this.waypoint,
-      el('div', { class: 'ag-hint oh-joined-only' }, kbd('Esc'), 'Tablet'),
+      el('div', { class: 'ag-hint oh-joined-only' }, el('span', {}, this.captureHint, el('span', {}, 'Drag to look')), this.tabletButton),
       el('div', { class: 'oh-crosshair oh-joined-only' }),
       this.prompt,
       this.chat,
@@ -841,14 +861,14 @@ export class UI {
     this.chatInput.focus();
   }
 
-  closeChat() {
+  closeChat(source?: 'escape') {
     this.chatOpen = false;
     this.chatInput.blur();
     this.glideChat(() => {
       this.chat.classList.remove('is-open');
       this.chatBox.remove();
     });
-    this.handlers.onResume();
+    this.handlers.onResume(source);
   }
 
   setFade(on: boolean) {
@@ -907,6 +927,7 @@ export class UI {
       // The frame is same-origin. Drop its WebGL context when switching chapters.
       const frame = el('iframe', { title: 'Platform map', src: '/map.html' + this.lastPlace });
       frame.dataset.pin = this.destination?.id ?? '';
+      frame.addEventListener('resume', () => this.handlers.onResume());
       frame.addEventListener('waypoint', () => this.pin(getLayout().places.find((p) => p.id === frame.dataset.pin)));
       map.append(frame);
       map.show();
@@ -922,15 +943,22 @@ export class UI {
     this.openSection(null);
   }
 
-  /** Esc frees the cursor: the world keeps running and the menu opens over it. */
-  setCursorFree(free: boolean) {
-    this.cursorFree = free && this.joined;
-    this.hud.classList.toggle('is-menu', this.cursorFree);
-    this.hud.inert = this.cursorFree;
-    this.menu.inert = !this.cursorFree;
+  setMouseMode(mode: ControlMode) {
+    // Only suggest recapturing the mouse where it has worked in this session.
+    if (mode === 'locked') this.captureHint.hidden = false;
+    this.hud.classList.toggle('is-drag', mode === 'drag');
+    this.tabletButton.disabled = mode !== 'drag';
+  }
+
+  /** The world keeps running while the tablet is open. */
+  setTabletOpen(open: boolean) {
+    this.tabletOpen = open && this.joined;
+    this.hud.classList.toggle('is-menu', this.tabletOpen);
+    this.hud.inert = this.tabletOpen;
+    this.menu.inert = !this.tabletOpen;
     // The tablet carries its own status bar.
-    for (const e of [this.status, this.compass, this.compassDeg]) reveal(e, !this.cursorFree);
-    if (this.cursorFree) {
+    for (const e of [this.status, this.compass, this.compassDeg]) reveal(e, !this.tabletOpen);
+    if (this.tabletOpen) {
       this.refreshIdentity();
       reveal(this.menu, true);
       return;
@@ -1155,7 +1183,7 @@ export class UI {
   }
 
   get perfOpen() {
-    return this.perfHudOn || (this.cursorFree && this.section === 'perf');
+    return this.perfHudOn || (this.tabletOpen && this.section === 'perf');
   }
 
   /** Draws the frame-time graphs and the numbers. */
@@ -1170,7 +1198,7 @@ export class UI {
       drawFrameGraph(this.hudGraph, history, true);
       setText(this.hudCaption, `${r.frameMs.avg.toFixed(1)} ms · p95 ${r.frameMs.p95.toFixed(1)} · max ${r.frameMs.max.toFixed(0)}`);
     }
-    if (!this.cursorFree || this.section !== 'perf') return;
+    if (!this.tabletOpen || this.section !== 'perf') return;
     setText(this.fpsBig, fps);
     this.healthBig.set(tone, label);
     setText(this.frameLine, `${r.frameMs.avg.toFixed(1)} ms average · p95 ${r.frameMs.p95.toFixed(1)} · max ${r.frameMs.max.toFixed(0)}`);

@@ -50,6 +50,7 @@ test('the in-game map stays over the world and returns focus to the menu', async
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/?offline&q=low&hour=11');
   await page.getByRole('button', { name: 'Join platform' }).click({ timeout: 60_000 });
+  await page.keyboard.press('Tab');
   const opener = page.getByRole('button', { name: 'Platform map', exact: true });
   const dialog = page.getByRole('dialog', { name: 'Platform map' });
   const map = page.frameLocator('iframe[title="Platform map"]');
@@ -65,7 +66,7 @@ test('the in-game map stays over the world and returns focus to the menu', async
   await map.locator('#places a[href="#elevator-landing"]').click();
   await expect(map.locator('h2')).toHaveText('Elevator (boat landing)');
   expect(await page.evaluate(() => window.history.length)).toBe(history);
-  await page.keyboard.press('Escape');
+  await map.getByRole('button', { name: 'Close map' }).click();
   await expect(dialog).toBeHidden();
   await expect(opener).toBeFocused();
   // The dialog hides and hands focus back at once; its close event, which frees the controls, comes a task later.
@@ -79,5 +80,11 @@ test('the in-game map stays over the world and returns focus to the menu', async
   await page.mouse.click(5, 5);
   await expect(page.locator('.oh-map iframe')).toHaveCount(0);
   await expect(opener).toBeFocused();
+  await opener.click();
+  await expect(map.getByRole('button', { name: 'Close map' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.oh-menu')).toBeHidden();
+  await expect(page.locator('.oh-map iframe')).toHaveCount(0);
+  await expect.poll(enabled).toBe(true);
   expect(errors).toEqual([]);
 });

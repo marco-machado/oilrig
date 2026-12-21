@@ -69,7 +69,7 @@ export class Session {
       g.online = false;
       g.joined = false;
       controls.enabled = false;
-      controls.unlock();
+      controls.release();
       g.selfId = LOCAL_ID;
       avatars.selfId = LOCAL_ID;
       avatars.clear();
@@ -100,9 +100,7 @@ export class Session {
     g.stage.sound.setAudible(true);
     controls.enabled = true;
     g.ui.hideOverlay();
-    controls.lock();
-    // If the browser refuses the pointer lock, the cursor stays free: show the toolbar.
-    setTimeout(() => g.ui.setCursorFree(!controls.locked && !g.ui.chatOpen), 400);
+    controls.resume();
   }
 
   /** What the start screen, the chat and the panels ask of the game. */
@@ -151,9 +149,8 @@ export class Session {
       onMapChange: (open) => {
         controls.enabled = g.joined && !open;
       },
-      onResume: () => {
-        controls.lock();
-      },
+      onMenu: () => controls.release(),
+      onResume: (source) => controls.resume(source),
       onChat: (text, recipient) => {
         if (recipient !== undefined) {
           if (g.online && g.playerList.has(recipient) && recipient !== g.selfId) g.net.send({ type: 'chat', text, to: recipient });

@@ -12,7 +12,6 @@ export const test = base.extend({
 });
 
 // Exercise the game's normal lock-change handler without capturing the mouse.
-// A refused lock otherwise opens the tablet over the flight instruments.
 export async function setPointerLocked(page: Page, locked: boolean) {
   await page.evaluate((locked) => {
     if (locked) {

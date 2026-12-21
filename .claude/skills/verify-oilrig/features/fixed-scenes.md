@@ -37,8 +37,8 @@ Preconditions:
 
 - A URL without `cam=` shows the start screen. Offline it has `Come aboard` and no sign-in; choose it to walk the scene ([Moving about](./moving-about.md) works there, with nothing checked by a server).
 - An edit to a client file reloads the page, also in the middle of a capture. Capture "before" from the unchanged tree first (or from `git stash`), then make the change.
-- Frame times read here are a headless Chrome's on this machine with other work going on. Use `pnpm perf` or `pnpm bench timing` for numbers (CLAUDE.md), not `__oilrig.perf.report()` from this page.
+- Frame times read here are a headless Chrome's on this machine with other work going on. Use `pnpm perf` or `pnpm bench timing` for numbers (AGENTS.md), not `__oilrig.perf.report()` from this page.
 - Views that show the tender (the cameras `tender` and `lift`, and the wide `ref` views) differ by a few pixels from run to run, because the boat follows waves read back from the GPU. Compare those by eye, not by pixel.
-- Rain and storm are dark on purpose and lit only by the sky and the lamps (CLAUDE.md, "Under a closed sky there is no sun"). A dark picture there is not a failure.
+- Rain and storm are dark on purpose and lit only by the sky and the lamps (AGENTS.md, "Under a closed sky there is no sun"). A dark picture there is not a failure.
 - For the 27 reference pictures of a whole build, and a pixel comparison of two builds, use `pnpm bench shots` and `pnpm bench diff` (`docs/performance.md`) instead of capturing them one by one here.
 - `pnpm test:render` is what proves that every preset starts with no error on a clean server; this recipe looks at particular scenes.

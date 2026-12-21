@@ -25,7 +25,7 @@ Verified on 2026-12-15 at commit `4bd0048` (focus: MCP server implementation). 5
 | `.github/workflows/check.yml` | CI runs `pnpm check` and `pnpm build` on PRs and pushes to main | the file |
 | `.claude/` | Agent settings, the dev-server guard hook, launch configs, skills (ten `threejs-*` skills pinned in `skills-lock.json`, plus `verify-auth-races`) | `.claude/settings.json`, `skills-lock.json` |
 | `Dockerfile` | The container image | the file |
-| `CLAUDE.md`, `AGENTS.md`, `README.md` | Agent rules; Codex browser-test notes; features, API, deploy | the files |
+| `AGENTS.md`, `README.md` | Agent rules and browser-test notes in `AGENTS.md`. Features, API and deployment in `README.md` | the files |
 
 Not source (gitignored): `node_modules`, `dist`, `bench-results/` (1.1 GB), `output/` (106 MB), `test-results/`, `apps/server/data*`, `.idea/`. `.claude/worktrees/` (1.5 GB, three git worktrees) is excluded locally through `.git/info/exclude`, not `.gitignore`.
 
@@ -45,7 +45,7 @@ Not source (gitignored): `node_modules`, `dist`, `bench-results/` (1.1 GB), `out
 | `packages/shared/src/physics` | Colliders from the layout (`buildStaticWorld`), `CharacterMotor`, stairs, triangles | A second character controller |
 | `packages/shared/src/sim` | Deterministic models evaluated on both sides: astronomy, clock, weather, drone, elevator, doors | State that differs per side |
 | `packages/shared/src/protocol` | zod schemas for socket messages (`PROTOCOL_VERSION = 6`) and accounts | Transport code |
-| `apps/server/src/server.ts` | Everything platform-specific: HTTP listener, WS upgrade, static files, world lifecycle | World logic (CLAUDE.md) |
+| `apps/server/src/server.ts` | Everything platform-specific: HTTP listener, WS upgrade, static files, world lifecycle | World logic (AGENTS.md) |
 | `apps/server/src/world` | `World`, `WorldRuntime`, pose validation, budgets, the `WorldStore` interface | HTTP or socket knowledge |
 | `apps/server/src/agents` | Navmesh, agent bodies and tasks, perception, elevator rides | REST or MCP specifics |
 | `apps/server/src/api` | `ApiService` (shared behaviour), `rest.ts` (REST/SSE/auth middleware), `mcp.ts` (Streamable HTTP MCP server and 14 tools), `schemas.ts` (shared Zod schemas), `keys.ts` (key crypto + `RateLimiter`), `events.ts` (`EventLog`), `interactables.ts` (door/drone/elevator actions) | Behaviour implemented in only one of REST or MCP; direct HTTP listener wiring |
@@ -66,7 +66,7 @@ Not source (gitignored): `node_modules`, `dist`, `bench-results/` (1.1 GB), `out
 - `packages/shared/src/index.ts`, `packages/shared/package.json`
 - `apps/server/src/main.ts`, `apps/server/src/server.ts`, `apps/server/src/world/runtime.ts`
 - `apps/server/src/api/mcp.ts`, `apps/server/src/api/service.ts`, `apps/server/src/api/rest.ts`, `apps/server/src/api/schemas.ts`, `apps/server/src/api/keys.ts`, `apps/server/src/api/events.ts`, `apps/server/src/api/interactables.ts`
-- `CLAUDE.md` (stated boundaries, cross-checked against the imports in the files above)
+- `AGENTS.md` (stated boundaries, cross-checked against the imports in the files above)
 
 ## Extended Sections (Optional)
 

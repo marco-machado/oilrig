@@ -50,7 +50,7 @@ pnpm perf | pnpm trace | pnpm screenshots | pnpm bench     # measurement, not pa
 - Main mocking approach: none. Dependencies are swapped by injection, not mocks: `MemoryWorldStore` for the world's store, `:memory:` or temp-dir SQLite, env vars passed to `serverConfig`. `verify-auth.ts` replaces only the hash functions and the clock, and says so in its header.
 - Fake timers: `vi.useFakeTimers` in `tests/unit/snapshots.test.ts`, `riding.test.ts`, `drone.test.ts`.
 - Isolation guarantees: Vitest runs files in forked processes; each server test file gets a fresh server and database, removed in `afterAll`. Within a file tests share that server, so uniqueness comes from `uniqueName()` and the rule that a test sets up its own state.
-- Common failure mode in tests: a test relying on state left by the one before it (CLAUDE.md rule, fixed once in f2d9169; review only). For Playwright: a click on "Come aboard" takes pointer lock and moves the machine's real mouse pointer; the tender views differ by a few pixels run to run.
+- Common failure mode in tests: a test relying on state left by the one before it (AGENTS.md rule, fixed once in f2d9169; review only). For Playwright: a click on "Come aboard" takes pointer lock and moves the machine's real mouse pointer; the tender views differ by a few pixels run to run.
 
 ### 5) Coverage and Quality Signals
 
@@ -69,7 +69,7 @@ pnpm perf | pnpm trace | pnpm screenshots | pnpm bench     # measurement, not pa
 - `vitest.config.ts`, `playwright.config.ts`, `package.json` scripts
 - `tests/server/helpers.ts`, `tests/server/mcp.test.ts`, `tests/server/private-chat.test.ts`, `tests/server/lifecycle.test.ts`, `tests/unit/helpers.ts`, `tests/unit/tsconfig.json`
 - `scripts/verify-auth.ts` (header), `scripts/smoke.ts`, `.github/workflows/check.yml`, `docs/audits/2026-12-14-agent-mistake-proofing.md`
-- `CLAUDE.md` ("Commands", rule table), `README.md`
+- `AGENTS.md` ("Commands", rule table), `README.md`
 - Terminal: `ls tests/unit/*.test.ts | wc -l` (28), `ls tests/server/*.test.ts | wc -l` (9), `ls tests/e2e/*.spec.ts | wc -l` (11) (2026-12-15); `pnpm vitest run` (2026-12-06)
 
 ## Extended Sections (Optional)

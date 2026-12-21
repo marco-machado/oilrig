@@ -22,7 +22,7 @@ V=.claude/skills/verify-oilrig/scripts/verify.ts
 | Question | Use |
 |---|---|
 | Does this behaviour work in the running game or API? | This skill |
-| Did a rendering change break a preset, or cost frames? | `pnpm test:render`, `pnpm bench` (CLAUDE.md). Two tests of `test:render` take the real mouse pointer |
+| Did a rendering change break a preset, or cost frames? | `pnpm test:render`, `pnpm bench` (AGENTS.md). Two tests of `test:render` take the real mouse pointer |
 | Is a deployment healthy? | `SMOKE_URL=https://… pnpm smoke` |
 | A quick look at a fixed scene on the person's own server | `up --attach` below, or the Browser pane with `preview_start { name: "running" }` |
 
@@ -57,7 +57,7 @@ everything else as deployed, then waits until all of this is true:
 | `--run <name>` | A name for the evidence directory instead of the date and time |
 | `--attach <url>` | Drive a server this run did not start (below) |
 
-**The person's own server.** While something answers on 5173, `up` refuses: CLAUDE.md says to use
+**The person's own server.** While something answers on 5173, `up` refuses: AGENTS.md says to use
 their server and start no other unasked. Then either
 
 - `$V up --attach http://localhost:5173` starts only the browser and drives their server.

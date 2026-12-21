@@ -27,7 +27,7 @@ Verified on 2026-12-15 at commit `4bd0048` (focus: MCP server implementation; fu
 ### 3) Import and Module Conventions
 
 - Import grouping/order: Node built-ins (`node:` prefix), then third-party, then `@oilrig/shared`, then relative. Seen consistently in `server.ts`, `runtime.ts`, `tests/server/helpers.ts`; nothing enforces it.
-- Alias vs relative import policy: `@oilrig/shared` for the shared package; relative paths with the `.ts` extension everywhere else. Three is imported from `three/webgpu`, `three/tsl` and `three/addons/...`, never bare `three` (CLAUDE.md).
+- Alias vs relative import policy: `@oilrig/shared` for the shared package; relative paths with the `.ts` extension everywhere else. Three is imported from `three/webgpu`, `three/tsl` and `three/addons/...`, never bare `three` (AGENTS.md).
 - Public exports/barrel policy: one barrel, `packages/shared/src/index.ts` (`export *` of each module). Apps have no barrels except `apps/client/src/ui/components/index.ts`. Named exports throughout: no `export default` in `apps/*/src`, `packages/shared/src`, `scripts` or `tests`; only the Vite, Vitest and Playwright config files have one.
 
 ### 4) Error and Logging Conventions
@@ -46,12 +46,12 @@ Verified on 2026-12-15 at commit `4bd0048` (focus: MCP server implementation; fu
 
 - Test file naming/location rule: `tests/unit/*.test.ts`, `tests/server/*.test.ts`, `tests/e2e/*.spec.ts`; a `helpers.ts` in each Vitest project. No tests beside source.
 - Mocking strategy norm: no mocks. Tests drive the real motor, Rapier world and server; the only `vi.*` use is fake timers in three unit files.
-- A test sets up the state it needs and does not rely on the test before it (CLAUDE.md; review only).
+- A test sets up the state it needs and does not rely on the test before it (AGENTS.md; review only).
 - Coverage expectation: [TODO] none configured; see `[ASK USER]` in `CONCERNS.md`.
 
 ### 6) Evidence
 
-- `tsconfig.base.json`, `scripts/check.ts`, `CLAUDE.md` ("Conventions", rule table)
+- `tsconfig.base.json`, `scripts/check.ts`, `AGENTS.md` ("Conventions", rule table)
 - `apps/server/src/server.ts`, `apps/server/src/db/database.ts`, `apps/server/src/api/rest.ts`, `apps/server/src/api/mcp.ts`, `apps/server/src/api/service.ts`, `apps/server/src/agents/manager.ts`
 - `apps/client/src/net/auth.ts`, `packages/shared/src/index.ts`
 - Terminal: grep counts for `private`, `_`-prefixed and `#` members; `console.*` call sites; `vi.*` uses
@@ -61,5 +61,5 @@ Verified on 2026-12-15 at commit `4bd0048` (focus: MCP server implementation; fu
 ### Repo-specific commit conventions
 
 - Commit subjects are full imperative sentences describing behaviour (`git log`: "Mark lines read in the store before the inbox").
-- No AI attribution in commits, PRs, issues or code (`.claude/settings.json` `attribution`; CLAUDE.md).
+- No AI attribution in commits, PRs, issues or code (`.claude/settings.json` `attribution`; AGENTS.md).
 - Comments explain why, often citing the failure that motivated the code (`server.ts` socket comments).

@@ -196,7 +196,7 @@ export class Drone {
   readonly manta = D.model === 'manta' ? createManta() : undefined;
   readonly rescue = D.model === 'rescue-vtol' ? createRescueVTOL({ length: Number(D.parameters.length) }) : undefined;
   readonly group = this.manta?.group ?? new Group();
-  // Three lamps, all clustered point lights that only ever change intensity (CLAUDE.md,
+  // Three lamps, all clustered point lights that only ever change intensity (AGENTS.md,
   // "Rendering rules"): the headlamps' beam, aimed; the tail lamp's red spill; the cabin's glow.
   private readonly headLight = new PointLight(0xddefff, 0, 40, 2);
   private readonly tailLight = new PointLight(0xff0501, 0, 6, 2);

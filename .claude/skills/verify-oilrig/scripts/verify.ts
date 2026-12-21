@@ -26,7 +26,7 @@ const ROOT = path.resolve(import.meta.dirname, '../../../..');
 const SELF = import.meta.filename;
 const OUT = path.join(ROOT, 'output/verify');
 const CURRENT = path.join(OUT, '.current');
-/** The person's own dev server (CLAUDE.md: use theirs, do not start another unasked). */
+/** The person's own dev server (AGENTS.md: use theirs, do not start another unasked). */
 const THEIR_PORT = 5173;
 
 /** What `up` puts in the empty database. Fixture values, for a database that `down` deletes. */
@@ -197,7 +197,7 @@ async function up(argv: string[]) {
   const attach = typeof flags.attach === 'string' ? new URL(flags.attach).origin : null;
   if (!attach && !flags.beside && (await listening(THEIR_PORT))) {
     die(
-      `A dev server answers on ${THEIR_PORT}, probably the person's (CLAUDE.md: use theirs, start no other unasked).\n` +
+      `A dev server answers on ${THEIR_PORT}, probably the person's (AGENTS.md: use theirs, start no other unasked).\n` +
         `  ${rel(SELF)} up --attach http://localhost:${THEIR_PORT}   drives theirs: offline scenes and static pages only, nothing signed in\n` +
         `  ${rel(SELF)} up --beside                              a server of this run's own beside it: only once the person has said so`,
       2,
@@ -328,7 +328,7 @@ async function driver(dir: string, headed: boolean) {
     const had = sessions.get(who);
     if (had && !had.page.isClosed()) return had;
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-    // A real pointer lock moves the machine's real mouse pointer, headless or not (CLAUDE.md), so
+    // A real pointer lock moves the machine's real mouse pointer, headless or not (AGENTS.md), so
     // the page gets a pretend one: the same API and events, and Esc ends it as Chrome does, keeping
     // that key press to itself. `look` supplies the mouse movement a locked pointer would report.
     await context.addInitScript(() => {

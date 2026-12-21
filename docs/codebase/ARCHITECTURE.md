@@ -60,8 +60,8 @@ agent   --/api/v1 | /mcp (Bearer ork_...)--> server.ts api() --> WorldRuntime.ap
 ### 5) Known Architectural Risks
 
 - Single process and in-memory state: the world, rate-limit buckets, event log subscribers and sockets live in one process, so the server cannot be scaled horizontally and a restart drops everyone aboard (chat, clock, weather and keys survive in SQLite).
-- Two client pieces override or mirror private three.js internals and fail silently on an upgrade (`render/stableClusteredLighting.ts`, `InteriorLight.compileAsync()`), and a third depends on them (`env/ocean/simulation.ts` `deviceArray`) (CLAUDE.md "Rendering rules", `docs/startup-shader-compile.md`).
-- Several invariants are enforced only by review (CLAUDE.md rule table rows marked "Nothing"): store-before-memory outside `/auth`, test independence, lights changing `intensity` only.
+- Two client pieces override or mirror private three.js internals and fail silently on an upgrade (`render/stableClusteredLighting.ts`, `InteriorLight.compileAsync()`), and a third depends on them (`env/ocean/simulation.ts` `deviceArray`) (AGENTS.md "Rendering rules", `docs/startup-shader-compile.md`).
+- Several invariants are enforced only by review (AGENTS.md rule table rows marked "Nothing"): store-before-memory outside `/auth`, test independence, lights changing `intensity` only.
 - `verify-auth.ts` repeats the `keys` wiring from `server.ts` in its own `makeEnv` (stated in its header), so the two can drift.
 
 ### 6) Evidence
@@ -71,7 +71,7 @@ agent   --/api/v1 | /mcp (Bearer ork_...)--> server.ts api() --> WorldRuntime.ap
 - `apps/server/src/api/mcp.ts`, `api/service.ts`, `api/schemas.ts`, `api/keys.ts`, `api/rest.ts`, `api/events.ts`, `api/interactables.ts`, `auth/routes.ts`, `auth/origin.ts`, `db/database.ts`
 - `apps/server/src/agents/manager.ts`, `agents/agent.ts`
 - `packages/shared/src/index.ts`, `packages/shared/src/config.ts`
-- `scripts/verify-auth.ts` (header), `CLAUDE.md`, `README.md`
+- `scripts/verify-auth.ts` (header), `AGENTS.md`, `README.md`
 
 ## Extended Sections (Optional)
 
@@ -100,4 +100,4 @@ Key architectural mechanics verified in source:
 
 ### Timers and background work
 
-There are no queues or worker processes. Background work is `setInterval` timers: world snapshot and environment timers plus a 30 s `expirePlayers` (`world/world.ts`), the 30 s idle check and the socket heartbeat (`server.ts`). Agents advance inside the world's snapshot timer (CLAUDE.md; `World.beforeSnapshot`).
+There are no queues or worker processes. Background work is `setInterval` timers: world snapshot and environment timers plus a 30 s `expirePlayers` (`world/world.ts`), the 30 s idle check and the socket heartbeat (`server.ts`). Agents advance inside the world's snapshot timer (AGENTS.md; `World.beforeSnapshot`).

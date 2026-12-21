@@ -73,7 +73,7 @@ for (const file of files) {
 
 if (failures.length) {
   console.error(failures.join('\n\n'));
-  console.error(`\n${failures.length} problem(s). See the rule table in CLAUDE.md.`);
+  console.error(`\n${failures.length} problem(s). See the rule table in AGENTS.md.`);
   process.exit(1);
 }
 console.log(`check: ${RULES.length} rule(s), ${files.length} files, no problems`);

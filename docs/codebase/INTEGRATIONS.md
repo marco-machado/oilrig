@@ -44,7 +44,7 @@ File database settings: `PRAGMA journal_mode = WAL; synchronous = NORMAL`. `DATA
 - Timeout policy: socket heartbeat every 30 s closes a socket that missed a ping; backpressure limits `skipBytes` 256 KiB and `closeBytes` 2 MiB (`config.ts` `SOCKET_LIMITS`); WS `maxPayload` 16 KiB; shutdown grace 2 s (`server.ts`); `wait_for_events` clamped to `1..30 s`, default `25 s` (`api/service.ts` `WAIT_SECONDS`); blocking MCP/REST actions (`move_to`, `interact`, `walk`, `turn`) default to `90 s` (`service.ts:196`); MCP request body size inherits `@modelcontextprotocol/server` default `4 MiB` (`DEFAULT_MAX_REQUEST_BODY_SIZE`).
 - Reverse-proxy requirement: TLS proxies must disable response buffering on `/mcp` and `/api/v1/events` so Streamable HTTP and SSE flush immediately (`README.md`).
 - Rate limits: API 120 requests/minute per key with bursts of 30, answered `429` + `Retry-After` (`api/keys.ts`, `api/rest.ts`); per-person message budgets on the socket (`world/budget.ts`); five wrong passwords lock sign-in for a minute (`db/accounts.ts`).
-- Circuit-breaker or fallback behavior: none. The client has an offline mode (`?offline`) with local stand-ins (`apps/client/src/game/game.ts`, per CLAUDE.md).
+- Circuit-breaker or fallback behavior: none. The client has an offline mode (`?offline`) with local stand-ins (`apps/client/src/game/game.ts`, per AGENTS.md).
 
 ### 5) Observability for Integrations
 

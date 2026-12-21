@@ -3,7 +3,7 @@
  * browser suite asks the person first. They have said "they're already running", "use the same
  * server as i am" and "there's a server already running. do not run tests": a second server
  * shows the agent another world than theirs, and the Playwright suites take the real mouse
- * pointer (CLAUDE.md). Attach to theirs instead: preview_start { name: "running" }.
+ * pointer (AGENTS.md). Attach to theirs instead: preview_start { name: "running" }.
  */
 import { createConnection } from 'node:net';
 

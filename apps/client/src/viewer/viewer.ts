@@ -216,9 +216,16 @@ async function boot() {
   // ---------- info panel
 
   const fmt = (v: number) => (v < 1 ? `${Math.round(v * 100)} cm` : `${+v.toFixed(2)} m`);
-  const renderInfo = (e: Entry, b: Built) => {
+  let sizeFact: HTMLElement | null = null;
+  let geometryFact: HTMLElement | null = null;
+  const updateFacts = (b: Built) => {
     const m = measure(b.root);
     const size = m.box.getSize(new Vector3());
+    if (sizeFact) sizeFact.textContent = `${fmt(size.x)} wide × ${fmt(size.z)} deep × ${fmt(size.y)} high`;
+    if (geometryFact) geometryFact.textContent = `${m.triangles.toLocaleString('en')} triangles in ${m.meshes} mesh${m.meshes === 1 ? '' : 'es'}`;
+    return m;
+  };
+  const renderInfo = (e: Entry, b: Built) => {
     const where = Array.isArray(e.inWorld)
       ? el(
           'details',
@@ -227,26 +234,28 @@ async function boot() {
           el('p', { className: 'v-ids' }, ...e.inWorld.map((id) => el('code', {}, id))),
         )
       : e.inWorld;
-    const facts: Array<[string, Node | string]> = [
-      ['Size', `${fmt(size.x)} wide × ${fmt(size.z)} deep × ${fmt(size.y)} high`],
-      ['Geometry', `${m.triangles.toLocaleString('en')} triangles in ${m.meshes} mesh${m.meshes === 1 ? '' : 'es'}`],
-      ['In the game', where],
+    sizeFact = el('dd');
+    geometryFact = el('dd');
+    const facts: Array<[string, HTMLElement]> = [
+      ['Size', sizeFact],
+      ['Geometry', geometryFact],
+      ['In the game', el('dd', {}, where)],
       // Let long paths wrap after a slash, not mid-name.
-      ['Built by', el('code', {}, ...e.source.split('/').flatMap((part, i) => (i ? [el('wbr'), `/${part}`] : [part])))],
+      ['Built by', el('dd', {}, el('code', {}, ...e.source.split('/').flatMap((part, i) => (i ? [el('wbr'), `/${part}`] : [part]))))],
     ];
     info.replaceChildren(
       el('p', { className: 'v-cat' }, e.category),
       el('h2', {}, e.name),
       el('p', { className: 'v-about' }, e.about),
-      el('dl', { className: 'v-facts' }, ...facts.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])),
+      el('dl', { className: 'v-facts' }, ...facts.flatMap(([k, dd]) => [el('dt', {}, k), dd])),
       ...(b.controls.length ? [el('h3', {}, 'Try it'), el('div', { className: 'v-controls' }, ...b.controls.map((c) => controlRow(c)))] : []),
     );
-    return m;
+    return updateFacts(b);
   };
 
   const changed = (r: void | 'reframe') => {
     if (r !== 'reframe' || !entry || !built) return;
-    frame(entry, renderInfo(entry, built).box);
+    frame(entry, updateFacts(built).box);
   };
 
   let uid = 0;

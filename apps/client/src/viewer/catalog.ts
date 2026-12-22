@@ -1,8 +1,8 @@
 import { Box3, BoxGeometry, Group, Mesh, MeshStandardNodeMaterial, type Object3D } from 'three/webgpu';
 import {
+  type BoxElement,
   DIMS,
   type DoorDef,
-  type DronePose,
   type Element,
   type ElevatorPose,
   type FurnitureDef,
@@ -22,20 +22,23 @@ import { Avatars } from '../net/avatars.ts';
 import { QUALITY, type QualityName } from '../render/quality.ts';
 import { U } from '../state.ts';
 import { Doors } from '../world/doors.ts';
-import { Drone } from '../world/drone.ts';
 import { ElevatorView } from '../world/elevator.ts';
 import { buildFurniture } from '../world/furniture.ts';
 import { buildLights } from '../world/lights.ts';
 import type { MaterialSet } from '../world/materials/index.ts';
 import { buildProps } from '../world/props.ts';
 import { buildStructure } from '../world/structure.ts';
-import { buildTenderHull } from '../world/tender.ts';
+import { MooringLines, buildTenderHull } from '../world/tender.ts';
 
 // Every object the client builds, made with the game's own builders and moved to the
-// origin: footprint centred on (0, 0), floor at y = 0. Furniture, props, doors and light
-// fixtures come from the shared layout, so a new instance or size shows up here by itself.
+// origin: footprint centred on (0, 0), floor at y = 0. The models in packages/ are not here:
+// Design Studio shows them. Furniture, props, doors and light fixtures come from the shared
+// layout, so a new instance or size shows up here by itself.
+// The platform's structure stays at its place in the world (`inPlace`), where its materials
+// are painted. A new kind of element needs a part in ASSEMBLIES: tests/unit/object-viewer.test.ts
+// fails until it has one.
 
-export const CATEGORIES = ['Vehicles', 'People', 'Furniture', 'Fittings', 'Props', 'Light fixtures'] as const;
+export const CATEGORIES = ['Vehicles', 'People', 'Furniture', 'Fittings', 'Props', 'Light fixtures', 'Structure'] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 /** A setter may ask the viewer to measure and frame the object again (its size changed). */
@@ -65,6 +68,10 @@ export interface Entry {
   inWorld: string[] | string;
   /** Camera framing: a point to look at, a minimum radius, and the side to look from. */
   view?: { target?: Vec3; radius?: number; dir?: Vec3 };
+  /** Kinds of the layout's elements it draws. */
+  kinds?: string[];
+  /** Built at its world coordinates: the viewer brings the floor to it. */
+  inPlace?: boolean;
   build(materials: MaterialSet): Built | Promise<Built>;
 }
 
@@ -85,7 +92,6 @@ const EMPTY: Layout = {
 const only = (part: Partial<Layout>): Layout => ({ ...EMPTY, ...part });
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-const metres = (v: number) => `${+v.toFixed(2)} m`;
 
 function disposeGeometry(o: Object3D) {
   o.traverse((c) => (c as Mesh).geometry?.dispose());
@@ -111,52 +117,29 @@ function swapper<T>(root: Group, make: (v: T) => Object3D) {
   };
 }
 
-// ---------------------------------------------------------------- vehicles
+/** The "Size" control for objects that come in more than one: `dims` are the two measures in its label. */
+function sizeControl<T>(sizes: T[][], dims: (d: T) => [number, number], label: (d: T) => string, show: (d: T) => void): Control[] {
+  if (sizes.length < 2) return [];
+  return [
+    {
+      type: 'select',
+      label: 'Size',
+      options: sizes.map((s, i) => [
+        String(i),
+        `${dims(s[0])
+          .map((v) => +v.toFixed(2))
+          .join(' × ')} m (${s.map(label).join(', ')})`,
+      ]),
+      value: '0',
+      set: (v) => {
+        show(sizes[Number(v)][0]);
+        return 'reframe';
+      },
+    },
+  ];
+}
 
-const drone: Entry = {
-  id: 'drone',
-  name: 'Passenger drone',
-  category: 'Vehicles',
-  about:
-    'The Manta: a two-seat electric multicopter. A petrol-blue pod under a panoramic canopy, with cognac leather seats side by side and a flight display ahead of the pilot. A wishbone on each side carries two four-blade fans in slim rings at chest height. It stands on two skids, with a band of headlamps across the nose and a red lamp round the tail.',
-  source: 'apps/client/src/world/drone.ts',
-  inWorld: 'One, based on the helipad. Anyone can fly it; now and then it flies off on its own.',
-  view: { dir: [-1, 0.55, -1.25] },
-  build() {
-    const d = new Drone();
-    const root = new Group();
-    root.add(d.group);
-    const state = { rotor: 0, height: 0, occupied: false };
-    const pose = (): DronePose => ({
-      visible: true,
-      position: [0, state.height, 0],
-      velocity: [0, 0, 0],
-      yaw: 0,
-      pitch: 0,
-      roll: 0,
-      rotor: state.rotor,
-      altitude: state.height,
-    });
-    return {
-      root,
-      update: (dt) => d.update(pose(), dt, 0, state.occupied),
-      controls: [
-        {
-          type: 'range',
-          label: 'Rotor speed',
-          min: 0,
-          max: 1,
-          step: 0.01,
-          value: 0,
-          format: (v) => (v === 0 ? 'parked' : `${Math.round(v * 100)}% of hover`),
-          set: (v) => void (state.rotor = v),
-        },
-        { type: 'range', label: 'Height', min: 0, max: 4, step: 0.05, value: 0, format: metres, set: (v) => void (state.height = v) },
-        { type: 'toggle', label: 'Someone aboard (screens, cabin light)', value: false, set: (v) => void (state.occupied = v) },
-      ],
-    };
-  },
-};
+// ---------------------------------------------------------------- vehicles
 
 const tender: Entry = {
   id: 'tender',
@@ -169,11 +152,35 @@ const tender: Entry = {
   view: { dir: [-1, 0.5, -1.2] },
   build(m) {
     const root = new Group();
-    const hull = buildTenderHull(layout.vessels[0], m);
+    const def = layout.vessels[0];
+    const hull = buildTenderHull(def, m);
+    // The lines run through world space to the landing: lay them out from the hull at its
+    // mooring, then bring both back together.
+    hull.position.set(...def.position);
+    hull.rotation.y = def.rotationY;
+    const lines = new MooringLines(def, m, hull);
+    lines.update();
+    lines.mesh.visible = false;
+    const berth = new Group();
+    berth.add(hull, lines.mesh);
+    berth.applyMatrix4(hull.matrix.clone().invert());
     // Waterline at y = 0 in the game: lift the keel onto the floor.
-    hull.position.y = -new Box3().setFromObject(hull).min.y;
-    root.add(hull);
-    return { root, controls: [] };
+    berth.position.y -= new Box3().setFromObject(hull).min.y;
+    root.add(berth);
+    return {
+      root,
+      controls: [
+        {
+          type: 'toggle',
+          label: 'Mooring lines',
+          value: false,
+          set: (v) => {
+            lines.mesh.visible = v;
+            return 'reframe';
+          },
+        },
+      ],
+    };
   },
 };
 
@@ -278,21 +285,7 @@ function furnitureEntry(kind: FurnitureKind): Entry {
       return {
         root,
         update: (_dt, t) => fire?.(t),
-        controls:
-          sizes.length > 1
-            ? [
-                {
-                  type: 'select',
-                  label: 'Size',
-                  options: sizes.map((s, i) => [String(i), `${+s[0].size[0].toFixed(2)} × ${+s[0].size[2].toFixed(2)} m (${s.map((f) => f.id).join(', ')})`]),
-                  value: '0',
-                  set: (v) => {
-                    show(sizes[Number(v)][0]);
-                    return 'reframe';
-                  },
-                },
-              ]
-            : [],
+        controls: sizeControl(sizes, (f) => [f.size[0], f.size[2]], (f) => f.id, show),
       };
     },
   };
@@ -338,20 +331,7 @@ const doors: Entry = (() => {
               view?.setOpen(def!.id, v);
             },
           },
-          ...(sizes.length > 1
-            ? [
-                {
-                  type: 'select' as const,
-                  label: 'Size',
-                  options: sizes.map((s, i): [string, string] => [String(i), `${+Math.max(s[0].size[0], s[0].size[2]).toFixed(2)} × ${+s[0].size[1].toFixed(2)} m (${s.map((d) => d.name).join(', ')})`]),
-                  value: '0',
-                  set: (v: string) => {
-                    show(sizes[Number(v)][0]);
-                    return 'reframe' as const;
-                  },
-                },
-              ]
-            : []),
+          ...sizeControl(sizes, (d) => [Math.max(d.size[0], d.size[2]), d.size[1]], (d) => d.name, show),
         ],
       };
     },
@@ -410,12 +390,17 @@ interface PropInfo {
   y: (p: PropDef) => number;
   /** The real light that goes with it in the layout (the nearest of this kind). */
   light?: LightKind;
-  /** Kind of the layout elements that hold it up. */
+  /** Kind of the layout element that holds it. */
   mount?: string;
 }
 
 const PROPS: Record<PropKind, PropInfo> = {
-  grass: { name: 'Planter grass', about: 'Ornamental grass in the terrace planters, on a bed of soil. The blades sway with the wind.', y: () => 0.04 },
+  grass: {
+    name: 'Planter',
+    about: 'Weathering-steel boxes on the terrace, filled with soil and planted with ornamental grass. The blades sway with the wind.',
+    y: (p) => p.position[1] - DIMS.TERRACE.top,
+    mount: 'planter',
+  },
   windsock: {
     name: 'Windsock',
     about: 'Striped sock on a pole at the helipad corner. It turns with the wind and lifts as it strengthens; a red obstruction light blinks on top.',
@@ -433,7 +418,6 @@ const PROPS: Record<PropKind, PropInfo> = {
 function propEntry(kind: PropKind): Entry {
   const info = PROPS[kind];
   const defs = layout.props.filter((p) => p.kind === kind);
-  const first = defs[0];
   return {
     id: `prop-${kind}`,
     name: info.name,
@@ -442,30 +426,29 @@ function propEntry(kind: PropKind): Entry {
     source: ['apps/client/src/world/props.ts', ...(info.light ? ['lights.ts'] : []), ...(info.mount ? ['structure.ts'] : [])].join(', '),
     inWorld: defs.map((p) => p.id),
     view: kind === 'helipadLight' ? { radius: 0.8 } : undefined,
+    kinds: info.mount ? [info.mount] : undefined,
     build(m) {
       const root = new Group();
-      const anchor: Vec3 = [first.position[0], first.position[1] - info.y(first), first.position[2]];
-      const local = (v: Vec3) => sub(v, anchor);
       let density: QualityName = 'high';
+      let shown = defs[0];
       let animate: ((dt: number) => void) | null = null;
-      const show = swapper<QualityName>(root, (q) => {
-        const built = buildProps(only({ props: [{ ...first, position: local(first.position) }] }), m, QUALITY[q].grassDensity);
-        animate = built.update;
-        return built.group;
-      });
-      show(density);
       let lights: ReturnType<typeof buildLights> | null = null;
-      if (info.light) {
-        const near = layout.lights.filter((l) => l.kind === info.light).sort((a, b) => dist(a.position, first.position) - dist(b.position, first.position))[0];
+      const show = swapper<PropDef>(root, (p) => {
+        shown = p;
+        const anchor: Vec3 = [p.position[0], p.position[1] - info.y(p), p.position[2]];
+        const local = (v: Vec3) => sub(v, anchor);
+        const built = buildProps(only({ props: [{ ...p, position: local(p.position) }] }), m, QUALITY[density].grassDensity);
+        animate = built.update;
+        const near = layout.lights.filter((l) => l.kind === info.light).sort((a, b) => dist(a.position, p.position) - dist(b.position, p.position))[0];
         if (near) {
           lights = buildLights(only({ lights: [{ ...near, position: local(near.position) }] }), m);
-          root.add(lights.group);
+          built.group.add(lights.group);
         }
-      }
-      if (info.mount) {
-        const mount = layout.elements.filter((e) => e.kind === info.mount).map((e) => moveElement(e, local));
-        root.add(buildStructure(only({ elements: mount }), m));
-      }
+        const mount = mountOf(p);
+        if (mount) built.group.add(buildStructure(only({ elements: [moveElement(mount, local)] }), m));
+        return built.group;
+      });
+      show(shown);
       const wind: Control = { type: 'range', label: 'Wind', min: 0, max: 20, step: 0.5, value: U.windSpeed.value, format: (v) => `${v} m/s`, set: (v) => void (U.windSpeed.value = v) };
       return {
         root,
@@ -477,6 +460,15 @@ function propEntry(kind: PropKind): Entry {
           kind === 'grass'
             ? [
                 wind,
+                ...sizeControl(
+                  variants(defs, (p) => String(p.size)),
+                  (p) => {
+                    const { size } = mountOf(p) as BoxElement;
+                    return [size[0], size[2]];
+                  },
+                  (p) => p.id,
+                  show,
+                ),
                 {
                   type: 'select',
                   label: 'Density (quality)',
@@ -484,7 +476,7 @@ function propEntry(kind: PropKind): Entry {
                   value: density,
                   set: (v) => {
                     density = v as QualityName;
-                    show(density);
+                    show(shown);
                   },
                 },
               ]
@@ -494,6 +486,27 @@ function propEntry(kind: PropKind): Entry {
       };
     },
   };
+}
+
+/** The layout element that holds a prop: the nearest of its mount's kind. */
+function mountOf(p: PropDef): Element | undefined {
+  const away = (e: Element) => Math.min(...pointsOf(e).map((v) => dist(v, p.position)));
+  return layout.elements.filter((e) => e.kind === PROPS[p.kind].mount).sort((a, b) => away(a) - away(b))[0];
+}
+
+function pointsOf(e: Element): Vec3[] {
+  switch (e.type) {
+    case 'tube':
+    case 'ibeam':
+      return [e.a, e.b];
+    case 'box':
+      return [e.center];
+    case 'stair':
+      return [e.bottom, e.top];
+    case 'rail':
+    case 'hull':
+      return e.points;
+  }
 }
 
 function moveElement(e: Element, f: (v: Vec3) => Vec3): Element {
@@ -540,12 +553,180 @@ function fixtureEntry(kind: LightKind): Entry {
   };
 }
 
+// ---------------------------------------------------------------- structure
+
+interface Assembly {
+  id: string;
+  name: string;
+  about: string;
+  /** The kinds of layout elements it is made of, each with its label. */
+  parts: Record<string, string>;
+  view?: Entry['view'];
+}
+
+const ASSEMBLIES: Assembly[] = [
+  {
+    id: 'jacket',
+    name: 'Jacket',
+    about:
+      'The steel frame that carries the platform, from the seabed, 30 m down, up to the girders under the main deck. Four legs on piles, a second column beside each, X braces on every face and struts out to the deck edges. The paint rusts in the splash zone, and growth covers the steel below the waterline.',
+    parts: {
+      leg: 'Legs',
+      'pile-sleeve': 'Pile sleeves',
+      column: 'Columns',
+      'horizontal-brace': 'Horizontal braces',
+      'plan-brace': 'Plan braces',
+      'x-brace': 'X braces',
+      'deck-strut': 'Deck struts',
+    },
+  },
+  {
+    id: 'lower-walkway',
+    name: 'Lower walkway',
+    about:
+      'A ring of grating around the platform, 4 m below the main deck, with a rail on both sides. Outriggers and edge beams carry it and hangers tie its outer edge to the deck. Trusses on the leg lines join the beams beside it to the deck girders above.',
+    parts: {
+      walkway: 'Gratings',
+      'walkway-rail': 'Rails',
+      'walkway-edge': 'Edge beams',
+      outrigger: 'Outriggers',
+      hanger: 'Hangers',
+      'lower-beam': 'Lower beams',
+      'truss-post': 'Truss posts',
+      'truss-diagonal': 'Truss diagonals',
+    },
+  },
+  {
+    id: 'main-deck',
+    name: 'Main deck',
+    about:
+      'The 60 × 40 m deck, 20 m above the sea: grating on girders, edge beams and secondary beams. The grating leaves out the terrace and the opening for the north stair. The rail around the edge, topped with a strip of glass, opens at the helipad gangway and at the elevator.',
+    parts: { deck: 'Gratings', girder: 'Girders', 'edge-beam': 'Edge beams', 'deck-beam': 'Deck beams', 'deck-rail': 'Rails' },
+  },
+  {
+    id: 'north-stair',
+    name: 'North stair',
+    about: 'One flight of 21 grating steps from the main deck down to the lower walkway. Rails run along both sides and around the opening in the deck.',
+    parts: { stair: 'Flight', 'stair-rail': 'Stair rails', 'opening-rail': 'Opening rail' },
+  },
+  {
+    id: 'stair-tower',
+    name: 'Stair tower',
+    about: 'Switchback stair from the lower walkway down to the boat landing: 13 m in five flights, with a grating landing at the top and at every turn, inside a frame of eight posts.',
+    parts: { 'tower-stair': 'Flights', 'tower-landing': 'Landings', 'tower-post': 'Posts', 'tower-rail': 'Rails' },
+  },
+  {
+    id: 'boat-landing',
+    name: 'Boat landing',
+    about:
+      'Grating platform 3 m above the sea, where the tender moors. It stands on four piles that reach the seabed and is tied back to the southwest leg. The elevator shaft stands in the cut-out.',
+    parts: { 'boat-landing': 'Gratings', 'landing-beam': 'Beams', 'landing-rail': 'Rail', 'landing-pile': 'Piles', 'landing-tie': 'Ties' },
+  },
+  {
+    id: 'elevator-shaft',
+    name: 'Elevator shaft',
+    about:
+      'Glass shaft in a dark frame, from the boat landing up past the main deck, with a doorway at both stops, a head for the machinery on top and a gangway to the deck edge. The car and the doors have their own entry under Fittings.',
+    parts: {
+      'elevator-shaft': 'Glass panels',
+      'elevator-pit': 'Pit plates',
+      'elevator-head': 'Head',
+      'elevator-post': 'Posts',
+      'elevator-frame': 'Frame members',
+      'elevator-sill': 'Sills',
+      'elevator-gangway': 'Gangway',
+      'elevator-cheek': 'Cheek plates',
+      'elevator-bracket': 'Brackets',
+    },
+    // The doorways face north.
+    view: { dir: [0.8, 0.45, -1.3] },
+  },
+  {
+    id: 'helipad',
+    name: 'Helipad',
+    about:
+      'A 20 × 20 m helideck east of the main deck and level with it, marked with an H in a yellow circle. Beams from the deck and four struts from the east legs hold it out over the sea. A safety net with a rail surrounds it, open at the gangway.',
+    parts: {
+      helideck: 'Deck',
+      'helideck-beam': 'Beams',
+      'helideck-strut': 'Struts',
+      'safety-net': 'Safety nets',
+      'net-rail': 'Net rail',
+      'net-frame': 'Net frame tubes',
+      gangway: 'Gangway',
+      'gangway-rail': 'Gangway rails',
+    },
+  },
+  {
+    id: 'bridge',
+    name: 'The Bridge',
+    about:
+      'The glass room on the terrace: glass panels between dark mullions on a concrete floor, under a flat roof that overhangs them by 2 m and rests on slim columns. The doorways are open here, because the sliding doors have their own entry under Fittings.',
+    parts: {
+      'bridge-floor': 'Floor',
+      roof: 'Roof',
+      fascia: 'Fascias',
+      'roof-column': 'Roof columns',
+      'glass-wall': 'Glass panels',
+      mullion: 'Mullions',
+      'glazing-channel': 'Glazing channels',
+    },
+    // Low enough to look in under the roof.
+    view: { dir: [1, 0.25, 1.3] },
+  },
+  {
+    id: 'terrace',
+    name: 'Terrace',
+    about: 'Teak decking around the Bridge, 55 × 30.5 m, 5 cm above the grating of the main deck.',
+    parts: { terrace: 'Decking' },
+  },
+];
+
+function assemblyEntry({ id, name, about, parts, view }: Assembly): Entry {
+  const kinds = Object.keys(parts);
+  const elements = layout.elements.filter((e) => e.render && kinds.includes(e.kind));
+  const ofKind = (kind: string) => elements.filter((e) => e.kind === kind);
+  return {
+    id,
+    name,
+    category: 'Structure',
+    about,
+    source: 'apps/client/src/world/structure.ts',
+    inWorld: `One, made of ${elements.length} layout elements.`,
+    view,
+    kinds,
+    inPlace: true,
+    build(m) {
+      const root = new Group();
+      const show = swapper<Element[]>(root, (list) => buildStructure(only({ elements: list }), m));
+      show(elements);
+      return {
+        root,
+        controls:
+          kinds.length > 1
+            ? [
+                {
+                  type: 'select',
+                  label: 'Show',
+                  options: [['all', 'Everything'], ...kinds.map((k): [string, string] => [k, `${parts[k]} (${ofKind(k).length})`])],
+                  value: 'all',
+                  set: (v) => {
+                    show(v === 'all' ? elements : ofKind(v));
+                    return 'reframe';
+                  },
+                },
+              ]
+            : [],
+      };
+    },
+  };
+}
+
 // ---------------------------------------------------------------- the list
 
 const kindsOf = <T extends string>(list: Array<{ kind: T }>) => [...new Set(list.map((d) => d.kind))];
 
 export const CATALOG: Entry[] = [
-  drone,
   tender,
   avatar,
   ...kindsOf(layout.furniture).map(furnitureEntry),
@@ -555,4 +736,5 @@ export const CATALOG: Entry[] = [
   ...kindsOf(layout.lights)
     .filter((k) => FIXTURES[k])
     .map(fixtureEntry),
+  ...ASSEMBLIES.map(assemblyEntry),
 ];

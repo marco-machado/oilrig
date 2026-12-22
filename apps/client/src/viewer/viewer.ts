@@ -27,7 +27,7 @@ import { createMaterials } from '../world/materials/index.ts';
 import { type Built, CATALOG, CATEGORIES, type Control, type Entry } from './catalog.ts';
 
 // Standalone object viewer: every object the game builds, one at a time on a studio floor
-// with a 1 m grid. Open /viewer.html (deep links: /viewer.html#drone).
+// with a 1 m grid, and 10 m lines under the big ones. Open /viewer.html (deep links: /viewer.html#tender).
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -38,6 +38,8 @@ const LIGHTING = {
 } as const;
 type LightingName = keyof typeof LIGHTING;
 const SUN_DIR = new Vector3(0.55, 1, 0.4).normalize();
+/** The fog and the floor are sized for objects framed from this far (m); they grow with bigger ones. */
+const NEAR_VIEW = 25;
 
 const $ = <T extends Element>(sel: string) => document.querySelector(sel) as T;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...children: Array<Node | string>): HTMLElementTagNameMap[K] => {
@@ -47,7 +49,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string,
   return e;
 };
 
-function groundMaterial() {
+function groundMaterial(scale: any) {
   const m = new MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
   const p = positionWorld.xz;
   // Anti-aliased grid lines about a pixel wide, faded out where they would crowd closer than ~10 px.
@@ -56,7 +58,7 @@ function groundMaterial() {
     const g: any = abs(fract(q.sub(0.5)).sub(0.5)).div(fwidth(q));
     return float(1).sub(min(min(g.x, g.y), float(1))).mul(smoothstep(period / 8, period / 20, fwidth(p.x)));
   };
-  m.colorNode = mix(color(0x353a3f), color(0x5c646b), max(line(1).mul(0.8), line(0.1).mul(0.35)));
+  m.colorNode = mix(color(0x353a3f), color(0x5c646b), max(max(line(1).mul(0.8), line(0.1).mul(0.35)), line(10).mul(min(scale.sub(1), 1))));
   return m;
 }
 
@@ -72,13 +74,14 @@ function measure(root: Object3D) {
     const mesh = o as Mesh;
     if (mesh.isMesh) {
       const g = mesh.geometry;
-      // The avatar's geometry bounds describe its T-pose. Measure the displayed pose.
-      const skinned = mesh as SkinnedMesh;
-      if (skinned.isSkinnedMesh) skinned.computeBoundingBox();
+      const instanced = (mesh as InstancedMesh).isInstancedMesh;
+      // The avatar's geometry bounds describe its T-pose, and an instanced mesh's a single
+      // instance at its origin. Measure the displayed pose and all the instances.
+      const own = instanced || (mesh as SkinnedMesh).isSkinnedMesh ? (mesh as SkinnedMesh | InstancedMesh) : null;
+      if (own) own.computeBoundingBox();
       else if (!g.boundingBox) g.computeBoundingBox();
-      const bounds = skinned.isSkinnedMesh ? skinned.boundingBox : g.boundingBox;
-      box.union(tmp.copy(bounds!).applyMatrix4(mesh.matrixWorld));
-      const count = (mesh as InstancedMesh).isInstancedMesh ? (mesh as InstancedMesh).count : 1;
+      box.union(tmp.copy((own ?? g).boundingBox!).applyMatrix4(mesh.matrixWorld));
+      const count = instanced ? (mesh as InstancedMesh).count : 1;
       triangles += ((g.index ? g.index.count : g.getAttribute('position').count) / 3) * count;
       meshes++;
     }
@@ -126,9 +129,10 @@ async function boot() {
   const bgTop = uniform(new Color()) as any;
   const bgBottom = uniform(new Color()) as any;
   scene.backgroundNode = mix(bgBottom, bgTop, smoothstep(0.25, 1, screenUV.y.oneMinus()));
-  scene.fogNode = fog(bgBottom, rangeFogFactor(40, 140));
+  const scale = uniform(1) as any;
+  scene.fogNode = fog(bgBottom, rangeFogFactor(scale.mul(40), scale.mul(140)));
 
-  const ground = new Mesh(new CircleGeometry(200, 128).rotateX(-Math.PI / 2), groundMaterial());
+  const ground = new Mesh(new CircleGeometry(200, 128).rotateX(-Math.PI / 2), groundMaterial(scale));
   ground.receiveShadow = true;
   scene.add(ground);
   const sun = new DirectionalLight(0xffffff, 1);
@@ -191,6 +195,11 @@ async function boot() {
     controls.minDistance = r * 0.25;
     controls.maxDistance = dist * 5;
     controls.update();
+    scale.value = Math.max(1, dist / NEAR_VIEW);
+    ground.scale.setScalar(scale.value);
+    // A centimeter clear of an object in place: the underside of a grating would flicker against the floor.
+    if (e.inPlace) ground.position.set(sphere.center.x, box.min.y - 0.01, sphere.center.z);
+    else ground.position.set(0, 0, 0);
     // Fit the shadow camera round the object.
     const s = sun.shadow.camera;
     sun.position.copy(sphere.center).addScaledVector(SUN_DIR, r * 4 + 5);
@@ -200,6 +209,8 @@ async function boot() {
     s.near = 0.1;
     s.far = r * 8 + 12;
     s.updateProjectionMatrix();
+    // At least a texel of the shadow map, or the large faces of a big object shade themselves.
+    sun.shadow.normalBias = Math.max(0.02, (s.right - s.left) / sun.shadow.mapSize.x);
   };
 
   // ---------- info panel

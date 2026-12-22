@@ -7,5 +7,5 @@
   },
   "include": ["."],
   // These import the browser game (world/drone.ts): checked with the client, which has its types.
-  "exclude": ["audio.test.ts", "drone-view.test.ts"]
+  "exclude": ["audio.test.ts", "drone-view.test.ts", "object-viewer.test.ts"]
 }

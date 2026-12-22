@@ -13,6 +13,7 @@ import {
   Mesh,
   MeshPhysicalNodeMaterial,
   MeshStandardNodeMaterial,
+  type Object3D,
   Quaternion,
   TubeGeometry,
   Vector3,
@@ -179,6 +180,60 @@ const ropeScale = new Vector3();
 const ropeRot = new Quaternion();
 const ropeM = new Matrix4();
 
+/** The mooring lines from the hull's bow and stern cleats, just inboard of the tube, to the landing edge, in world space. */
+export class MooringLines {
+  readonly mesh: InstancedMesh;
+  private readonly hull: Object3D;
+  private readonly cleats: V[];
+  private readonly bollards: V[];
+
+  constructor(def: VesselDef, materials: MaterialSet, hull: Object3D) {
+    const [L, B, F] = def.size;
+    this.hull = hull;
+    this.cleats = [
+      [-(B / 2 - 0.47), F + 0.2, -L / 2 + 0.5],
+      [B / 2 - 0.4, F + 0.2, L / 2 - 0.4],
+    ];
+    const edgeZ = DIMS.LANDING.z1;
+    this.bollards = [
+      [def.position[0] - L / 2 - 0.6, DIMS.LANDING.top + 0.15, edgeZ],
+      [def.position[0] + L / 2 + 0.4, DIMS.LANDING.top + 0.15, edgeZ],
+    ];
+    const seg = new CylinderGeometry(0.018, 0.018, 1, 6, 1);
+    seg.translate(0, 0.5, 0);
+    seg.setAttribute('color', new BufferAttribute(new Float32Array(seg.getAttribute('position').count * 3).fill(0.75), 3));
+    this.mesh = new InstancedMesh(seg, materials.fabric, 24);
+    this.mesh.frustumCulled = false;
+    this.mesh.castShadow = true;
+  }
+
+  /** Lays the lines out from where the hull is now. */
+  update() {
+    const per = 12;
+    let k = 0;
+    for (let i = 0; i < this.cleats.length; i++) {
+      const a = this.hull.localToWorld(ropeA.fromArray(this.cleats[i]));
+      const b = ropeB.fromArray(this.bollards[i]);
+      const sag = Math.max(0.05, 0.25 * a.distanceTo(b) * 0.15);
+      // A point t of the way along the sagging line.
+      const at = (t: number, out: Vector3) => {
+        out.lerpVectors(a, b, t);
+        out.y -= sag * 4 * t * (1 - t);
+        return out;
+      };
+      for (let j = 0; j < per; j++) {
+        at(j / per, ropeP);
+        ropeD.copy(at((j + 1) / per, ropeQ)).sub(ropeP);
+        ropeScale.set(1, ropeD.length(), 1);
+        ropeM.compose(ropeP, ropeRot.setFromUnitVectors(ROPE_UP, ropeD.normalize()), ropeScale);
+        this.mesh.setMatrixAt(k++, ropeM);
+      }
+    }
+    this.mesh.count = k;
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
 interface Spring {
   x: number;
   v: number;
@@ -204,17 +259,14 @@ export class Tender {
   private readonly roll: Spring = { x: 0, v: 0 };
   private readonly surgeX: Spring = { x: 0, v: 0 };
   private readonly surgeZ: Spring = { x: 0, v: 0 };
-  private readonly ropes: InstancedMesh;
+  private readonly ropes: MooringLines;
   private readonly windscreen: [near: Mesh, far: Mesh];
-  private readonly cleats: V[];
-  private readonly bollards: V[];
   private time = 0;
   /** Latest sampled surface heights at bow, stern, port, starboard, centre (for tests and debugging). */
   readonly heights = new Float32Array(5);
 
   constructor(renderer: WebGPURenderer, ocean: Ocean, def: VesselDef, materials: MaterialSet) {
     this.def = def;
-    const [L, B, F] = def.size;
     this.sampler = new WaveSampler(renderer, ocean.sim.cascades, 5);
     this.hull = buildTenderHull(def, materials);
     this.windscreen = [this.hull.getObjectByName(WINDSCREEN) as Mesh, this.hull.getObjectByName(WINDSCREEN_FAR) as Mesh];
@@ -223,28 +275,12 @@ export class Tender {
     this.group.position.set(def.position[0], 0, def.position[2]);
     this.group.rotation.y = def.rotationY;
     this.group.name = 'tender';
-
-    // Mooring lines from bow and stern cleats, just inboard of the tube, to the landing edge.
-    this.cleats = [
-      [-(B / 2 - 0.47), F + 0.2, -L / 2 + 0.5],
-      [B / 2 - 0.4, F + 0.2, L / 2 - 0.4],
-    ];
-    const edgeZ = DIMS.LANDING.z1;
-    this.bollards = [
-      [def.position[0] - L / 2 - 0.6, DIMS.LANDING.top + 0.15, edgeZ],
-      [def.position[0] + L / 2 + 0.4, DIMS.LANDING.top + 0.15, edgeZ],
-    ];
-    const seg = new CylinderGeometry(0.018, 0.018, 1, 6, 1);
-    seg.translate(0, 0.5, 0);
-    seg.setAttribute('color', new BufferAttribute(new Float32Array(seg.getAttribute('position').count * 3).fill(0.75), 3));
-    this.ropes = new InstancedMesh(seg, materials.fabric, 24);
-    this.ropes.frustumCulled = false;
-    this.ropes.castShadow = true;
+    this.ropes = new MooringLines(def, materials, this.hull);
   }
 
   /** Mooring lines live in world space next to the boat. */
   get lines() {
-    return this.ropes;
+    return this.ropes.mesh;
   }
 
   /** `eye`: where the camera is, which decides how the windscreen is drawn. */
@@ -296,32 +332,7 @@ export class Tender {
     this.hull.rotation.set(this.pitch.x, 0, this.roll.x + 0.012 * Math.sin(this.time * 0.7));
     this.hull.rotation.y = 0.03 * Math.sin(this.time * 0.13) + 0.02 * Math.sin(this.time * 0.31);
     this.group.updateMatrixWorld(true);
-    this.updateRopes();
-  }
-
-  private updateRopes() {
-    const per = 12;
-    let k = 0;
-    for (let i = 0; i < this.cleats.length; i++) {
-      const a = this.hull.localToWorld(ropeA.fromArray(this.cleats[i]));
-      const b = ropeB.fromArray(this.bollards[i]);
-      const sag = Math.max(0.05, 0.25 * a.distanceTo(b) * 0.15);
-      // A point t of the way along the sagging line.
-      const at = (t: number, out: Vector3) => {
-        out.lerpVectors(a, b, t);
-        out.y -= sag * 4 * t * (1 - t);
-        return out;
-      };
-      for (let j = 0; j < per; j++) {
-        at(j / per, ropeP);
-        ropeD.copy(at((j + 1) / per, ropeQ)).sub(ropeP);
-        ropeScale.set(1, ropeD.length(), 1);
-        ropeM.compose(ropeP, ropeRot.setFromUnitVectors(ROPE_UP, ropeD.normalize()), ropeScale);
-        this.ropes.setMatrixAt(k++, ropeM);
-      }
-    }
-    this.ropes.count = k;
-    this.ropes.instanceMatrix.needsUpdate = true;
+    this.ropes.update();
   }
 
   /** For tests: the boat's heave/pitch/roll and how often the GPU heights arrived. */

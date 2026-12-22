@@ -38,7 +38,7 @@ Test-side debt (not production): no coverage measurement (`vitest.config.ts`); n
 | Risk | OWASP category (if applicable) | Evidence | Current mitigation | Gap |
 |------|--------------------------------|----------|--------------------|-----|
 | Cross-site requests to `/auth` and `/ws` | A01 | `auth/origin.ts`, `server.ts` `upgrade()` | Origin must equal the site's own; cookie is SameSite=Lax, HttpOnly, Secure on https | `same()` accepts a request with no `Origin` header (by design for non-browser clients) |
-| Wrong `PUBLIC_ORIGIN` behind a proxy | A05 | `auth/origin.ts` | README warns in bold | Unset behind TLS, the cookie is not `Secure` and the origin check goes by `Host` |
+| Wrong `PUBLIC_ORIGIN` behind a proxy | A05 | `auth/origin.ts` | `README.md` and `docs/deployment.md` warn in bold | Unset behind TLS, the cookie is not `Secure` and the origin check goes by `Host` |
 | Password and token storage | A02 | `auth/password.ts`, `api/keys.ts` | PBKDF2-SHA256 600k with constant-time compare; keys and sessions stored as SHA-256 | No password reset, no admin tools (README) |
 | Brute force and abuse | A07 | `db/accounts.ts` (`MAX_FAILURES` 5, `LOCK_MS` 60 s), `api/keys.ts`, `world/budget.ts` | Account lock, per-key rate limit, per-message budgets, 16 KiB message cap | The lock is per account; no per-IP limit on `/auth` or sign-up (sign-ups are closed by default) |
 | Missing security headers | A05 | grep, see Top Risks | none | CSP, frame and HSTS headers |
@@ -65,7 +65,7 @@ Churn is commits touching the file in the last 90 days (re-measured on 2026-12-1
 
 | Area | Why fragile | Churn signal | Safe change strategy |
 |------|-------------|-------------|----------------------|
-| `README.md` | Carries the full API and test description; must track code | 58 | Update with every behaviour change; it is the API reference |
+| `README.md` | Historically carried the full API and test description (now split into `docs/agents.md`, `docs/deployment.md`, `docs/development.md`, `docs/controls.md`) | 58 | Update the corresponding guide in `docs/` with every behaviour change |
 | `apps/server/src/world/world.ts` | 907 lines; owns players, chat, drone, elevator, doors | 25 | `pnpm test:unit`; do not replace or round stored `pose.p` (AGENTS.md) |
 | `apps/server/src/api/mcp.ts`, `rest.ts`, `service.ts` | Two transports over one service; subtle wait, unread, and cursor semantics | 24 / 17 / 15 | Put behaviour in `ApiService`; keep `forAvatar`/`withUnread` and `ctx.mcpReq.signal` abort handling intact; run `tests/server/mcp.test.ts`, `private-chat.test.ts`, and `api.test.ts` |
 | `apps/server/src/agents/manager.ts`, `agent.ts` | Agent tasks as state machines; name and id rules | 18 / 14 | `tests/unit/riding.test.ts`, `navigation.test.ts`, `chat.test.ts` |

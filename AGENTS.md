@@ -2,7 +2,7 @@
 
 ## What this is
 
-Oilrig: a first-person multiplayer WebGPU world (an offshore platform; the glass room on its deck is the Bridge, where a person works with their AI agents). Three.js r187 (`WebGPURenderer` + TSL), Rapier physics, recast-navigation, served by one Node process (Hono, `ws`, `node:sqlite`) that is deployed as a Docker container. pnpm workspace, Node >= 24, TypeScript 7. The README covers features, controls, the REST/MCP API, accounts, the server's variables and deployment in detail; read the relevant section there before changing those areas. `docs/codebase/` is a map of the codebase as it was on the date each file gives (stack, structure, architecture, conventions, testing, integrations, and the open concerns in `CONCERNS.md`): a place to start, to be checked against the code.
+Oilrig: a first-person multiplayer WebGPU world (an offshore platform; the glass room on its deck is the Bridge, where a person works with their AI agents). Three.js r187 (`WebGPURenderer` + TSL), Rapier physics, recast-navigation, served by one Node process (Hono, `ws`, `node:sqlite`) that is deployed as a Docker container. pnpm workspace, Node >= 24, TypeScript 7. The README is the overview and guide index; detailed documentation lives in `docs/controls.md` (controls), `docs/agents.md` (REST/MCP API), `docs/deployment.md` (accounts, server/world variables and deployment) and `docs/development.md` (commands and URL parameters); read the relevant guide before changing those areas. `docs/codebase/` is a map of the codebase as it was on the date each file gives (stack, structure, architecture, conventions, testing, integrations, and the open concerns in `CONCERNS.md`): a place to start, to be checked against the code.
 
 ## Commands
 
@@ -25,7 +25,7 @@ pnpm test:touch                   # Playwright: the game played by touch at a ph
 pnpm perf                         # frame times from six viewpoints (PERF_QUALITY=ultra for another preset)
 pnpm screenshots                  # writes PNG captures to docs/screenshots (gitignored; the README uses .webp copies)
 pnpm bench timing --build new=apps/client/dist/client   # frame pacing of a built client; docs/performance.md has the suites
-docker build -t oilrig .          # the container image (README "Deploy" has the Coolify settings)
+docker build -t oilrig .          # the container image (docs/deployment.md has the Coolify settings)
 SMOKE_URL=https://… pnpm smoke    # checks a running deployment end to end
 pnpm ui-page                      # rebuilds oilrig-ui.html (every interface element on one page) and checks it in headless Chrome
 ```
@@ -39,7 +39,7 @@ pnpm exec playwright test tests/e2e/render.spec.ts --workers=1 -g "tender"
 
 Static checks run through `pnpm typecheck`, `scripts/check.ts` and `scripts/check-boundaries.ts`. `.github/workflows/check.yml` runs `pnpm check` and `pnpm build` on pull requests and pushes to main, then has Coolify deploy a push to main that passed (the `COOLIFY_TOKEN` repo secret).
 
-- The server reads its settings from the environment (`apps/server/src/config.ts`): the world's variables (`DRONE_STAY_MINUTES=4 pnpm dev`), plus `PORT`, `HOST`, `DATA_DIR`, `STATIC_DIR` and `PUBLIC_ORIGIN`. The README's "Configuration" lists them.
+- The server reads its settings from the environment (`apps/server/src/config.ts`): the world's variables (`DRONE_STAY_MINUTES=4 pnpm dev`), plus `PORT`, `HOST`, `DATA_DIR`, `STATIC_DIR` and `PUBLIC_ORIGIN`. `docs/deployment.md` lists them.
 - The dev database is `apps/server/data/oilrig.db` (`DATA_DIR`; `:memory:` keeps nothing).
 - Reuse the dev server at `http://localhost:5173` if it is running. Start a second server only when asked. Give it separate ports and a separate database directory, for example `CLIENT_PORT=5180 SERVER_PORT=8790 DATA_DIR=apps/server/data-alt ALLOW_SIGNUPS=true pnpm dev`.
 - Each file of the `server` Vitest project starts its own server on a free port with a temporary database (`tests/server/helpers.ts`): sign-ups open, weather seed 5, drone away for the whole run.
@@ -158,7 +158,7 @@ From `docs/postmortem-stutter.md` and `docs/startup-shader-compile.md` (both par
 
 ## Verifying client changes
 
-- Fixed scenes by URL: `?offline&cam=ref&date=2026-12-21&hour=8.4&weather=storm&q=ultra` (camera, weather and drone-phase names are in `debug.ts` and the README's "Visual debug URLs"). `?perf` enables GPU timing and frame-gap logs; `?off=ao,bloom,traa,ssr,shadows,ocean,grass,rain,labels,probes` switches features off; `fixedres` turns automatic resolution off.
+- Fixed scenes by URL: `?offline&cam=ref&date=2026-12-21&hour=8.4&weather=storm&q=ultra` (all query parameters — cameras, weather, drone phases, `aircraft`, `touch`, etc. — are in `debug.ts` and `docs/development.md`). `?perf` enables GPU timing and frame-gap logs; `?off=ao,bloom,traa,ssr,shadows,ocean,grass,rain,labels,probes` switches features off; `fixedres` turns automatic resolution off.
 - `window.__oilrig` exposes state for checks (`stats.frames`, `perf.report()`, `tender.state`, …); the Playwright specs use it.
 - If the browser pane refuses pointer lock, verify fixed views with `?offline&cam=…` URLs and `__oilrig`. Use Playwright for tests that need pointer lock.
 - A hidden browser pane throttles the page to a frame every few hundred milliseconds and can stall loading: take timings and first-frame logs from Playwright or `pnpm bench`, not from the pane.

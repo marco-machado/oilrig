@@ -20,12 +20,12 @@ Verified on 2026-12-15 at commit `4bd0048` (focus: MCP server implementation). 5
 | `tests/server/` | Vitest project `server`: the real server over HTTP and WebSockets | `tests/server/helpers.ts` |
 | `tests/e2e/` | Playwright specs (render, auth, map, design-studio, perf, trace, screenshots) | `playwright.config.ts` |
 | `scripts/` | Node-run TypeScript tools: `dev`, `check`, `verify-auth`, `bench`, `smoke`, `bot`, `sfx`, `trace-report` | `package.json` scripts |
-| `docs/` | Performance notes, postmortems, cloud-session setup, Design Studio guide, place pictures, UI design reference | `docs/*.md` |
-| `assets/` | Sound masters (`assets/sfx`), encoded by `pnpm sfx --encode` into `apps/client/public/sfx` | `README.md`, `scripts/sfx.ts` |
+| `docs/` | Guides (`controls.md`, `agents.md`, `deployment.md`, `development.md`), performance notes, postmortems, cloud-session setup, Design Studio guide, place pictures, UI design reference | `docs/*.md` |
+| `assets/` | Sound masters (`assets/sfx`), encoded by `pnpm sfx --encode` into `apps/client/public/sfx` | `docs/development.md`, `scripts/sfx.ts` |
 | `.github/workflows/check.yml` | CI runs `pnpm check` and `pnpm build` on PRs and pushes to main | the file |
 | `.claude/` | Agent settings, the dev-server guard hook, launch configs, skills (ten `threejs-*` skills pinned in `skills-lock.json`, plus `verify-auth-races`) | `.claude/settings.json`, `skills-lock.json` |
 | `Dockerfile` | The container image | the file |
-| `AGENTS.md`, `README.md` | Agent rules and browser-test notes in `AGENTS.md`. Features, API and deployment in `README.md` | the files |
+| `AGENTS.md`, `README.md` | Agent rules and browser-test notes in `AGENTS.md`. Overview and doc index in `README.md` (guides in `docs/`) | the files |
 
 Not source (gitignored): `node_modules`, `dist`, `bench-results/` (1.1 GB), `output/` (106 MB), `test-results/`, `apps/server/data*`, `.idea/`. `.claude/worktrees/` (1.5 GB, three git worktrees) is excluded locally through `.git/info/exclude`, not `.gitignore`.
 

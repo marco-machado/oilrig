@@ -14,7 +14,7 @@ How the "Oilrig" cloud environment for Claude Code sessions (claude.ai/code) is 
 | `pnpm dev`, `pnpm preview` | start; the world itself needs WebGPU to draw (see below) |
 | `pnpm test:render`, `pnpm perf`, `pnpm trace`, `pnpm screenshots` | the default Chrome configuration targets a hardware GPU. For a Linux smoke test, use the SwiftShader setup below |
 | `pnpm test:auth` | partly: the account flow passes, the check that waits for the world to load times out |
-| Deploying | not from here: the server runs in a container on a VPS (README, "Deploy"), and the environment holds no credentials for it, on purpose |
+| Deploying | not from here: the server runs in a container on a VPS ([deployment guide](deployment.md)), and the environment holds no credentials for it, on purpose |
 
 ## Software WebGPU with SwiftShader
 

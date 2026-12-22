@@ -16,7 +16,7 @@ The running server calls no external service. Its only outbound dependency is th
 | REST + SSE `/api/v1` | HTTP (inbound) | AI agents; OpenAPI 3.1 at `/api/v1/openapi.json` | `Authorization: Bearer ork_<id>_<secret>` | med | `apps/server/src/api/rest.ts` |
 | MCP `/mcp` | Streamable HTTP, stateless per request (inbound), 14 tools, no resources/prompts | AI agents through MCP clients (Claude Code, `@modelcontextprotocol/client`) | Same bearer key (`apiAuth`: pre-boot `bearerKey` gate in `server.ts` + `apiAuth` token bucket in `runtime.ts`) | med | `apps/server/src/api/mcp.ts`, `world/runtime.ts`, `server.ts` |
 | ElevenLabs sound generation | External API, dev tool only | `pnpm sfx` generates sound effects (`https://api.elevenlabs.io/v1/sound-generation`) | `ELEVENLABS_API_KEY` env var | low (offline asset step) | `scripts/sfx.ts` |
-| FFmpeg | Local binary, dev tool only | Encodes footsteps and loops (`pnpm sfx --encode`) | n/a | low | `scripts/sfx.ts`, `README.md` |
+| FFmpeg | Local binary, dev tool only | Encodes footsteps and loops (`pnpm sfx --encode`) | n/a | low | `scripts/sfx.ts`, `docs/development.md` |
 | GitHub Actions | CI | `pnpm check` on PRs and pushes to main | Repository default | med | `.github/workflows/check.yml` |
 | Tripo, Gemini image (via `.claude/skills/threejs-*`) | External APIs used by agent skills, not by the app | Asset generation | [TODO] not inspected; outside the application code | low | `skills-lock.json` |
 
@@ -42,7 +42,7 @@ File database settings: `PRAGMA journal_mode = WAL; synchronous = NORMAL`. `DATA
 
 - Retry/backoff behavior: partial. The server retries nothing outbound (it has nothing outbound). World boot is retried on the next request after a failure (`ensureRuntime`). The client's `NetClient` reconnects automatically (`apps/client/src/net/client.ts`).
 - Timeout policy: socket heartbeat every 30 s closes a socket that missed a ping; backpressure limits `skipBytes` 256 KiB and `closeBytes` 2 MiB (`config.ts` `SOCKET_LIMITS`); WS `maxPayload` 16 KiB; shutdown grace 2 s (`server.ts`); `wait_for_events` clamped to `1..30 s`, default `25 s` (`api/service.ts` `WAIT_SECONDS`); blocking MCP/REST actions (`move_to`, `interact`, `walk`, `turn`) default to `90 s` (`service.ts:196`); MCP request body size inherits `@modelcontextprotocol/server` default `4 MiB` (`DEFAULT_MAX_REQUEST_BODY_SIZE`).
-- Reverse-proxy requirement: TLS proxies must disable response buffering on `/mcp` and `/api/v1/events` so Streamable HTTP and SSE flush immediately (`README.md`).
+- Reverse-proxy requirement: TLS proxies must disable response buffering on `/mcp` and `/api/v1/events` so Streamable HTTP and SSE flush immediately (`README.md`, `docs/deployment.md`).
 - Rate limits: API 120 requests/minute per key with bursts of 30, answered `429` + `Retry-After` (`api/keys.ts`, `api/rest.ts`); per-person message budgets on the socket (`world/budget.ts`); five wrong passwords lock sign-in for a minute (`db/accounts.ts`).
 - Circuit-breaker or fallback behavior: none. The client has an offline mode (`?offline`) with local stand-ins (`apps/client/src/game/game.ts`, per AGENTS.md).
 
@@ -58,7 +58,7 @@ File database settings: `PRAGMA journal_mode = WAL; synchronous = NORMAL`. `DATA
 - `apps/server/src/db/database.ts`, `db/accounts.ts`, `db/world-store.ts`
 - `apps/server/src/auth/routes.ts`, `auth/password.ts`, `auth/origin.ts`, `api/keys.ts`, `api/rest.ts`, `api/mcp.ts`, `api/service.ts`, `api/schemas.ts`, `api/events.ts`, `api/interactables.ts`
 - `apps/server/src/world/runtime.ts`, `apps/client/vite.config.ts`
-- `scripts/sfx.ts`, `scripts/smoke.ts`, `Dockerfile`, `.github/workflows/check.yml`, `README.md`
+- `scripts/sfx.ts`, `scripts/smoke.ts`, `Dockerfile`, `.github/workflows/check.yml`, `README.md`, `docs/agents.md`, `docs/deployment.md`, `docs/development.md`
 - Terminal: grep for `https?://` across `apps/*/src`, `packages/shared/src`, `scripts` (2026-12-06); grep for `mcp` and SDK inspection (2026-12-15)
 
 ## Extended Sections (Optional)

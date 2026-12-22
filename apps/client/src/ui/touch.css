@@ -225,6 +225,19 @@
   }
 }
 
+/*
+ * The compass and its heading carry a dark backing of their own, like a chat line's: looking down
+ * puts the pale horizon or a sunlit deck behind them, which the shade alone leaves too light.
+ */
+.is-touch .oh-hud .oh-compass {
+  background: linear-gradient(90deg, transparent, rgba(24, 18, 18, 0.6) 26%, rgba(24, 18, 18, 0.6) 74%, transparent);
+}
+
+.is-touch .oh-hud .oh-compass-deg {
+  background: rgba(24, 18, 18, 0.6);
+  line-height: 22px;
+}
+
 /* Keyboard hints mean nothing here. */
 .is-touch .oh-chatbox__hint,
 .is-touch .oh-nav__meta .oh-kbd {

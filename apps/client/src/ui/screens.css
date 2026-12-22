@@ -222,7 +222,8 @@
   font-weight: 500;
   white-space: nowrap;
   transform: translateX(-50%);
-  animation: oh-pop var(--dur-2) var(--ease-out) both;
+  /* Not `both`: Safari would hold the -50% of the width it had then, and a new text would sit off the middle. */
+  animation: oh-pop var(--dur-2) var(--ease-out) backwards;
 }
 
 .oh-prompt.is-plain {
@@ -319,6 +320,11 @@
 .oh-chat__line.is-faded {
   opacity: 0;
   transform: translateX(-12px);
+}
+
+/* Faded out, a line gives up its place: where the log hangs from the top (touch.css), the next one starts there. */
+.oh-chat__line.is-settled {
+  position: absolute;
 }
 
 .oh-chat.is-open .oh-chat__line.is-faded {

@@ -52,6 +52,36 @@ const heading = (page: Page) =>
     return Math.atan2(-d.x, -d.z);
   });
 
+/**
+ * The contrast (WCAG) of a text of the HUD with a white picture behind it, the palest the world
+ * can be: from its set color and the middle of its box as drawn without the text. Its shadow is not counted.
+ */
+async function contrastOverWhite(page: Page, text: string, box: string): Promise<number> {
+  const style = await page.addStyleTag({ content: `#app canvas { visibility: hidden } html, body { background: #fff !important } .oh-compass__tape, .oh-compass__mark { visibility: hidden } .oh-compass-deg { font-size: 0 !important }` });
+  const { x, y, width, height } = (await page.locator(box).boundingBox())!;
+  const png = await page.screenshot({ clip: { x: x + width * 0.3, y: y + height * 0.3, width: width * 0.4, height: height * 0.4 } });
+  await style.evaluate((s) => (s as HTMLStyleElement).remove());
+  return page.evaluate(
+    async ([data, selector]) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${data}`;
+      await img.decode();
+      const g = new OffscreenCanvas(img.width, img.height).getContext('2d')!;
+      g.drawImage(img, 0, 0);
+      const luminance = (rgb: ArrayLike<number>) => {
+        const [r, gr, b] = [0, 1, 2].map((i) => (rgb[i] <= 10 ? rgb[i] / 255 / 12.92 : ((rgb[i] / 255 + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r + 0.7152 * gr + 0.0722 * b;
+      };
+      const pixels = g.getImageData(0, 0, img.width, img.height).data;
+      let palest = 0;
+      for (let i = 0; i < pixels.length; i += 4) palest = Math.max(palest, luminance(pixels.subarray(i, i + 3)));
+      const ink = luminance(getComputedStyle(document.querySelector(selector)!).color.match(/[\d.]+/g)!.map(Number));
+      return (ink + 0.05) / (palest + 0.05);
+    },
+    [png.toString('base64'), text],
+  );
+}
+
 const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 test('a touch screen plays the game: stick, look and buttons, on foot and in the drone', async ({ page }, testInfo) => {
@@ -130,6 +160,8 @@ test('a touch screen plays the game: stick, look and buttons, on foot and in the
   const prompt = page.locator('.oh-prompt');
   await expect(prompt).toContainText('Tap');
   await expect(prompt).toContainText('Fly the drone');
+  // Once it has popped in, no animation holds its place: Safari keeps the old width's, and the next text sits off the middle.
+  await expect.poll(() => prompt.evaluate((p) => p.getAnimations().length)).toBe(0);
   await expect.poll(() => useLit(page)).toBe(true);
   await prompt.tap();
   await page.waitForFunction(() => (window as any).__oilrig.player.seated);
@@ -263,6 +295,40 @@ test('a touch screen plays the game: stick, look and buttons, on foot and in the
   expect(errors).toEqual([]);
 });
 
+test('a chat line that has faded gives up its place to the next', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?touch&offline&q=low&hour=14&weather=fair&name=Pilot');
+  await page.getByRole('button', { name: 'Join platform' }).tap();
+  await expect(page.locator('.oh-touch')).toBeVisible();
+  const say = (text: string) => page.evaluate((system) => (window as any).__oilrig.ui.addChat({ system }), text);
+  const line = (text: string) => page.locator('.oh-chat__line', { hasText: text });
+  // Where a line rests, once it has come in or glided.
+  const top = async (text: string) => {
+    await line(text).evaluate((l) => Promise.all(l.getAnimations().map((a) => a.finished)));
+    return (await line(text).boundingBox())!.y;
+  };
+
+  await say('First line');
+  await expect(line('First line')).toHaveClass(/is-settled/, { timeout: 20_000 });
+  await say('Second line');
+  const start = await top('Second line');
+  // The chat hangs from under the compass's heading, and the line is the first thing in it.
+  const chat = (await page.locator('.oh-chat').boundingBox())!;
+  expect(start - chat.y).toBeLessThan(40);
+  await say('Third line');
+  expect(await top('Third line')).toBeGreaterThan(start + 20);
+  // The second line fades before the third, which takes its place.
+  await expect(line('Second line')).toHaveClass(/is-settled/, { timeout: 20_000 });
+
+  // Open, the chat shows every line again, in order.
+  await page.touchscreen.tap(...(await centre(page, '.oh-touch__btn--chat')));
+  await expect(page.getByLabel('Chat message')).toBeFocused();
+  const [first, second, third] = [await top('First line'), await top('Second line'), await top('Third line')];
+  expect(second).toBeGreaterThan(first + 20);
+  expect(third).toBeGreaterThan(second + 20);
+  await expect(line('First line')).toHaveCSS('opacity', '1');
+});
+
 // The sizes a phone really gives the page, with the insets of its notch and home indicator: held
 // upright, and sideways in a browser that keeps its bars (an iPhone 17 Pro's Safari leaves
 // 874 × 338, and 292 of height with a second tab open).
@@ -297,6 +363,9 @@ for (const { width, height, insets } of PHONES) {
     expect(Math.hypot(...picture.crosshair)).toBeLessThan(0.5);
     expect(picture.shade).toEqual(['fixed', '0px', '0px', `${width}px`, `${height}px`]);
     expect(picture.fov).toBe(height > width ? 90 : 72);
+    // The heading and the compass's numbers read over anything the player looks down on.
+    expect(await contrastOverWhite(page, '.oh-compass-deg', '.oh-compass-deg')).toBeGreaterThan(4.5);
+    expect(await contrastOverWhite(page, '.oh-compass__pt', '.oh-compass')).toBeGreaterThan(4.5);
     await page.evaluate(() => (window as any).__oilrig.interact('drone'));
     await page.waitForFunction(() => (window as any).__oilrig.player.seated);
     await expect.poll(() => buttons(page)).toEqual(['jump', 'use', 'descend', 'home', 'look', 'view', 'chat', 'menu']);

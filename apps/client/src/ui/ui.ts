@@ -48,6 +48,8 @@ const COMPASS_PX = 2;
 const COMPASS_LEAD = 90;
 const compass = (deg: number) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+/** How long a chat line takes to fade out: .oh-chat__line's transition in screens.css, and a little more. */
+const CHAT_FADE_MS = 950;
 
 export interface Settings {
   quality: QualityName;
@@ -185,6 +187,7 @@ export class UI {
   private touchUse: (() => void) | null = null;
   private readonly chat = el('div', { class: 'oh-chat oh-joined-only' });
   private chatBurst = 0;
+  private settleTimer = 0;
   private readonly chatLog = el('div', { class: 'oh-chat__log', role: 'log', 'aria-live': 'polite' });
   private readonly chatInput = input({ type: 'text', maxlength: '280', placeholder: 'Say something…', 'aria-label': 'Chat message' });
   private readonly chatBox = el(
@@ -839,13 +842,27 @@ export class UI {
       this.chatLog.append(line);
       while (this.chatLog.childElementCount > 40) this.chatLog.firstElementChild?.remove();
     });
-    setTimeout(() => line.classList.add('is-faded'), 12000);
+    setTimeout(() => {
+      line.classList.add('is-faded');
+      this.settleChat();
+    }, 12000);
+  }
+
+  /** Once the faded lines are out of sight, takes them out of the layout; the lines still shown glide into their places. */
+  private settleChat() {
+    clearTimeout(this.settleTimer);
+    this.settleTimer = window.setTimeout(() => {
+      if (this.chatOpen) return;
+      this.glideChat(() => {
+        for (const l of this.chatLog.querySelectorAll('.is-faded')) l.classList.add('is-settled');
+      });
+    }, CHAT_FADE_MS);
   }
 
   /**
    * Runs a change to the chat's layout and lets the lines already shown glide to their new
    * places (a FLIP animation) instead of jumping: up to make room for a new line, down when
-   * the input box closes.
+   * the input box closes. A settled line has no place to glide from or to.
    */
   private glideChat(change: () => void) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -853,11 +870,13 @@ export class UI {
       return;
     }
     const lines = [...this.chatLog.children] as HTMLElement[];
-    const tops = lines.map((l) => l.getBoundingClientRect().top);
+    const placed = (l: HTMLElement) => l.isConnected && !l.classList.contains('is-settled');
+    const tops = lines.map((l) => (placed(l) ? l.getBoundingClientRect().top : null));
     change();
     lines.forEach((l, i) => {
-      if (!l.isConnected) return;
-      const dy = tops[i] - l.getBoundingClientRect().top;
+      const top = tops[i];
+      if (top === null || !placed(l)) return;
+      const dy = top - l.getBoundingClientRect().top;
       if (Math.abs(dy) < 0.5) return;
       l.animate([{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }], { duration: 420, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', composite: 'add' });
     });
@@ -869,6 +888,7 @@ export class UI {
     const lines = [...this.chatLog.children] as HTMLElement[];
     lines.forEach((l, i) => l.style.setProperty('--i', String(lines.length - 1 - i)));
     this.glideChat(() => {
+      for (const l of lines) l.classList.remove('is-settled');
       this.chat.classList.add('is-open');
       this.chat.append(this.chatBox);
     });
@@ -883,6 +903,7 @@ export class UI {
       this.chat.classList.remove('is-open');
       this.chatBox.remove();
     });
+    this.settleChat();
     this.handlers.onResume(source);
   }
 

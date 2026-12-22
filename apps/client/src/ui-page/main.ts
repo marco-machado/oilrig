@@ -298,10 +298,12 @@ function touchControls(ui: UI, seat: TouchSeat, thumb?: [number, number]) {
   const touch = new TouchControls({ look() {}, setStick() {}, setClimb() {}, setLook() {}, press() {} }, el('div', {}), { onMenu() {}, onChat() {} });
   touch.setSeat(seat);
   touch.setActive(true);
+  // On foot the board shows a prompt; in the air there is nothing to use.
+  touch.setUse(seat === 'foot');
   if (thumb) {
     // The ring as a thumb pushing forward and a little to the right leaves it.
     const ring = touch.root.querySelector<HTMLElement>('.oh-touch__ring')!;
-    ring.hidden = false;
+    ring.classList.add('is-held');
     ring.style.left = `${thumb[0]}px`;
     ring.style.top = `${thumb[1]}px`;
     ring.querySelector<HTMLElement>('.oh-touch__knob')!.style.transform = 'translate(16px, -34px)';
@@ -616,7 +618,7 @@ page.append(
     ui.mount(instruments({ mode: 'PARKED', altitude: 20, ground: 0, heading: 90, grounded: true, atPad: true }));
   });
   const phone = { w: 844, h: 390, htmlClass: 'is-touch' };
-  board(e, 'On foot, touch screen', 'A phone held sideways: the stick appears under the left thumb, a drag anywhere else looks around, and the prompt can be tapped.', { ...phone, bg: backdrop.bridge }, (_, body) => {
+  board(e, 'On foot, touch screen', 'A phone held sideways: the stick comes to the left thumb, a drag anywhere else looks around, and the prompt can be tapped.', { ...phone, bg: backdrop.bridge }, (_, body) => {
     const ui = aboard();
     touchControls(ui, 'foot', [150, 280]);
     ui.setPrompt('E · Call the elevator');

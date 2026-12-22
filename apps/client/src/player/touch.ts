@@ -21,15 +21,28 @@ export interface TouchHandlers {
 /** Where the player is, which decides the buttons shown: on foot, flying the drone, or riding in it. */
 export type TouchSeat = 'foot' | 'pilot' | 'passenger';
 
+/** Degrees added to the field-of-view setting on a screen held upright. */
+const UPRIGHT_FOV = 18;
+
+/**
+ * The vertical field of view (degrees) on a touch screen of this shape. The setting is the
+ * view's height, and on an upright phone 72° of height leave some 40° across, too little to
+ * find the way by: there the view opens to 90°.
+ */
+export function touchFov(setting: number, aspect: number): number {
+  return aspect < 1 ? setting + UPRIGHT_FOV : setting;
+}
+
 /** True where the main way of pointing is a finger (phones and tablets), or with ?touch in the URL. */
 export function wantsTouchControls(): boolean {
   return new URLSearchParams(location.search).has('touch') || isPhone();
 }
 
 /**
- * The on-screen controls of a touch screen: a stick that appears under the left thumb, a drag
- * anywhere else to look around, and buttons for what the keyboard does. All of it goes into
- * Controls, so the game reads touch like any other input.
+ * The on-screen controls of a touch screen: a stick that rests in the lower left corner and
+ * comes to the left thumb wherever it lands, a drag anywhere else to look around, and buttons
+ * for what the keyboard does. All of it goes into Controls, so the game reads touch like any
+ * other input.
  */
 export class TouchControls {
   /** The controls' element, for the HUD to hold. */
@@ -39,6 +52,7 @@ export class TouchControls {
   private readonly ring = el('div', { class: 'oh-touch__ring' });
   private readonly knob = el('div', { class: 'oh-touch__knob' });
   private readonly jump: HTMLButtonElement;
+  private readonly use: HTMLButtonElement;
   private readonly descend: HTMLButtonElement;
   /** The pilot's own buttons: fly home, and look around. */
   private readonly pilotRow = el('div', { class: 'oh-touch__row' });
@@ -58,10 +72,9 @@ export class TouchControls {
     this.surface = surface;
 
     this.ring.append(this.knob);
-    this.ring.hidden = true;
     this.ring.style.setProperty('--r', `${STICK_RADIUS}px`);
 
-    this.jump = this.button('up', 'Jump, or climb in the drone', 'oh-touch__btn--jump');
+    this.jump = this.button(null, 'Jump', 'oh-touch__btn--jump');
     this.hold(this.jump, (down) => {
       if (down) controls.press('jump');
       this.climbing = down ? 1 : 0;
@@ -72,9 +85,10 @@ export class TouchControls {
       this.descending = down ? 1 : 0;
       this.syncClimb();
     });
-    const use = this.button(null, 'Use', 'oh-touch__btn--use');
-    use.append('Use');
-    this.hold(use, (down) => down && controls.press('interact'));
+    this.use = this.button(null, 'Use', 'oh-touch__btn--use');
+    this.use.append('Use');
+    this.setUse(false);
+    this.hold(this.use, (down) => down && controls.press('interact'));
     const home = this.button('home', 'Fly home', 'oh-touch__btn--home');
     this.hold(home, (down) => down && controls.press('home'));
     // Held like the right mouse button, and the same finger then drags the view: the drone
@@ -96,7 +110,7 @@ export class TouchControls {
     this.root.append(
       this.ring,
       el('div', { class: 'oh-touch__top' }, view, chat, menu),
-      el('div', { class: 'oh-touch__pad' }, this.pilotRow, el('div', { class: 'oh-touch__row' }, this.descend, use, this.jump)),
+      el('div', { class: 'oh-touch__pad' }, this.pilotRow, el('div', { class: 'oh-touch__row' }, this.descend, this.use, this.jump)),
     );
     this.root.hidden = true;
     this.setSeat('foot');
@@ -117,17 +131,21 @@ export class TouchControls {
   }
 
   /**
-   * The buttons for where the player is. Flying the drone the jump button climbs, and descend,
-   * fly home and look around appear; a passenger has nothing to jump or climb with.
+   * The buttons for where the player is. Flying the drone the jump button climbs, and shows an
+   * arrow like descend's; descend, fly home and look around appear. A passenger has nothing to
+   * jump, climb or steer with.
    */
   setSeat(seat: TouchSeat) {
     if (seat === this.seat) return;
     this.seat = seat;
     const pilot = seat === 'pilot';
     this.jump.hidden = seat === 'passenger';
+    this.jump.replaceChildren(pilot ? icon('up') : 'Jump');
+    this.jump.setAttribute('aria-label', pilot ? 'Climb' : 'Jump');
     this.descend.hidden = !pilot;
     this.pilotRow.hidden = !pilot;
     this.root.classList.toggle('is-aboard', seat !== 'foot');
+    this.root.classList.toggle('is-passenger', seat === 'passenger');
     // A button that went away while a finger was on it is let go.
     if (seat === 'passenger') this.climbing = 0;
     if (!pilot) {
@@ -135,6 +153,13 @@ export class TouchControls {
       this.controls.setLook(false);
     }
     this.syncClimb();
+  }
+
+  /** Lights the Use button while there is something to use, and dims it in its place otherwise. */
+  setUse(ready: boolean) {
+    if (this.use.classList.contains('is-idle') === !ready) return;
+    this.use.classList.toggle('is-idle', !ready);
+    this.use.setAttribute('aria-disabled', String(!ready));
   }
 
   /**
@@ -205,7 +230,7 @@ export class TouchControls {
       const box = this.root.getBoundingClientRect();
       this.ring.style.left = `${e.clientX - box.left}px`;
       this.ring.style.top = `${e.clientY - box.top}px`;
-      this.ring.hidden = false;
+      this.ring.classList.add('is-held');
       this.setStick(0, 0);
     } else {
       this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -230,8 +255,16 @@ export class TouchControls {
     this.playing.delete(e.pointerId);
     this.looks.delete(e.pointerId);
     if (e.pointerId !== this.stickPointer) return;
+    this.restStick();
+  }
+
+  /** Lets go of the stick: it returns to its corner (touch.css), centered. */
+  private restStick() {
     this.stickPointer = null;
-    this.ring.hidden = true;
+    this.ring.classList.remove('is-held', 'is-running');
+    this.ring.style.left = '';
+    this.ring.style.top = '';
+    this.knob.style.transform = '';
     this.controls.setStick(0, 0, false);
   }
 
@@ -243,12 +276,10 @@ export class TouchControls {
   }
 
   private release() {
-    this.stickPointer = null;
+    this.restStick();
     this.looks.clear();
-    this.ring.hidden = true;
     this.climbing = 0;
     this.descending = 0;
-    this.controls.setStick(0, 0, false);
     this.controls.setLook(false);
     this.syncClimb();
   }

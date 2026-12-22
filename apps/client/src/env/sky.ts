@@ -55,11 +55,36 @@ export function closedSky(cover: number, thickness: number) {
   return Math.min(1, t * t * (3 - 2 * t) * thickness);
 }
 
+/** `level`: the sunE at which the scattered light needs no help. `max`: the most it is raised, by eye. */
+const LOW_SUN = { level: 840, max: 8 };
+
+/**
+ * How much the sky's scattered light is raised for this height of the sun. The Preetham terms
+ * let it fall with sunE to the power of 1.5 as the sun sinks, but the sunlight on the world
+ * (Atmosphere) loses only what the air takes out of it, so the two drift apart: 7° above the
+ * horizon the sky stood some 19 times too dark for its sun against a standard clear sky
+ * (illuminance of sky and sun, IES), 4 times at noon. This gives one power of sunE back, which
+ * keeps the sky about as bright from noon until the sun is 7° up. Below that it fades into dusk,
+ * and with the sun down nothing is raised. Raising it the full 19 times bleached the horizon.
+ *
+ * `clear` is how much of this sky is open air: 0 under a closed deck, which is dark on purpose,
+ * and in fog, whose own color comes from the horizon and whited everything out when raised.
+ * The shader (OceanSky.gain) and skyRadiance (SkyParams.gain) must be given the same value.
+ */
+export function skyGain(sunY: number, clear: number): number {
+  const e = sunE(sunY);
+  const open = Math.min(LOW_SUN.max, LOW_SUN.level / Math.max(e, 1));
+  const up = Math.min(1, e / sunE(0));
+  return 1 + (open - 1) * up * clear;
+}
+
 export class OceanSky extends Mesh {
   readonly turbidity = uniform(2.2);
   readonly rayleigh = uniform(1.2);
   readonly mieCoefficient = uniform(0.005);
   readonly mieDirectionalG = uniform(0.8);
+  /** See skyGain(). */
+  readonly gain = uniform(1);
   readonly sunPosition = uniform(new Vector3(0, 1, 0));
   readonly moonPosition = uniform(new Vector3(0, -1, 0));
   readonly moonIllumination = uniform(1);
@@ -158,6 +183,7 @@ export class OceanSky extends Mesh {
             clamp(pow(sub(1.0, vSunDirection.y), 5.0), 0.0, 1.0),
           ),
         );
+        Lin.mulAssign(this.gain);
         const L0 = vec3(0.1).mul(Fex);
         const sundisc = smoothstep(sunAngularDiameterCos, sunAngularDiameterCos.add(0.00002), cosTheta);
         const sundiscColor = min(vSunE.mul(Fex), 80.0).mul(760.0).mul(sundisc);
@@ -309,6 +335,8 @@ export interface SkyParams {
   rayleigh: number;
   mieCoefficient: number;
   mieDirectionalG: number;
+  /** See skyGain(). */
+  gain: number;
 }
 
 const TOTAL_RAYLEIGH = [5.804542996261093e-6, 1.3562911419845635e-5, 3.0265902468824876e-5];
@@ -361,7 +389,7 @@ export function skyRadiance(p: SkyParams, sun: Vector3, dir: Vector3, out: numbe
     const ratio = (R[i] * rPhase + M[i] * mPhase) / (R[i] + M[i]);
     let lin = Math.pow(E * ratio * (1 - FEX[i]), 1.5);
     lin *= 1 + (Math.sqrt(E * ratio * FEX[i]) - 1) * k;
-    out[i] = (lin + 0.1 * FEX[i]) * 0.04 + FLOOR[i];
+    out[i] = (lin * p.gain + 0.1 * FEX[i]) * 0.04 + FLOOR[i];
   }
   return out;
 }

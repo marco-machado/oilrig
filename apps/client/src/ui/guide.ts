@@ -66,7 +66,7 @@ const bindings = [
       ['Move', 'Left thumb'],
       ['Look', 'Drag'],
       ['Run', 'Past ring'],
-      ['Jump', 'Up arrow'],
+      ['Jump', 'Jump button'],
       ['Use', 'Tap prompt'],
       ['View', 'Camera'],
       ['Tablet', 'Menu'],

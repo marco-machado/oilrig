@@ -1672,7 +1672,7 @@
 }
 .oh-status__time { font: 30px var(--font-display); }
 .oh-presence { font: 23px var(--font-display); }
-.oh-compass-deg { font-size: 16px; color: var(--oh-sea); }
+.oh-compass-deg { font-size: 16px; }
 .oh-compass__pt { font-size: 12px; color: var(--oh-ink-2); }
 .oh-compass__pt::before { box-shadow: 0 1px 3px #100b09; }
 .oh-prompt, .oh-perfhud, .oh-aboard, .oh-chatbox .oh-input, .oh-autopilot { border-radius: 5px; }

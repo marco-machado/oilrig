@@ -96,7 +96,7 @@ For a standard gamepad, prompts use Xbox button names. Press a button or move a 
 | Join and tablet | Navigate with D-pad or left stick. `A` selects, `B` backs out, `LB` and `RB` change pages or tabs. Left and right adjust sliders. `Menu` resumes. For chat, open Crew and type with the keyboard. |
 | Map | Up and down select places. Left and right or the bumpers switch levels. `A` pins or unpins the place. `Y` switches views. |
 
-- **Phone & Tablet:** On-screen thumbstick (drag past the ring to run), drag anywhere else to look, and context-sensitive buttons for jump, interact, view, chat, menu, and flight controls. Append `?touch` to preview touch controls on desktop.
+- **Phone & Tablet:** On-screen thumbstick (it comes to the left thumb; drag past the ring to run), drag anywhere else to look, and buttons for jump, use (dimmed with nothing in reach), view, chat, menu, and flight controls. Held upright, the view opens by 18° (90° at the default setting). Append `?touch` to preview touch controls on desktop.
 
 ## AI Agents
 

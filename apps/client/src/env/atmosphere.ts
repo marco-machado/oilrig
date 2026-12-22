@@ -9,11 +9,11 @@ import {
   Vector3,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { Fn, cameraPosition, exp, float, fog, length, positionWorld, vec3 } from 'three/tsl';
+import { Fn, cameraPosition, exp, float, fog, length, positionWorld, uniform, vec3 } from 'three/tsl';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import type { Celestial, WeatherState } from '@oilrig/shared';
 import { U } from '../state.ts';
-import { OceanSky, type SkyParams, closedSky, skyRadiance, sunTransmittance } from './sky.ts';
+import { OceanSky, type SkyParams, closedSky, skyGain, skyRadiance, sunTransmittance } from './sky.ts';
 
 const SAMPLE_DIRS = [
   new Vector3(0, 1, 0),
@@ -22,6 +22,9 @@ const SAMPLE_DIRS = [
   new Vector3(0, 0.5, 1).normalize(),
   new Vector3(0, 0.5, -1).normalize(),
 ];
+
+/** The light of the "sea" below the horizon in the environment capture, as a share of the fog's. */
+const GROUND = 0.32;
 
 /** How much lamplight near the camera counts towards the exposure, against sky and sun. */
 const LAMP_ADAPTATION = 0.2;
@@ -42,6 +45,7 @@ export class Atmosphere {
   readonly sun = new SunLight(0xffffff, 1);
   private readonly pmrem: PMREMGenerator;
   private envTarget: CubeRenderTarget | null = null;
+  private readonly groundLevel = uniform(GROUND);
   private readonly envScene = new Scene();
   private readonly lastEnvSun = new Vector3(0, -2, 0);
   private lastEnvCloud = -1;
@@ -50,7 +54,7 @@ export class Atmosphere {
   private wet = 0;
   private flash = 0;
   private nextFlash = 5;
-  private readonly params: SkyParams = { turbidity: 2.2, rayleigh: 1.2, mieCoefficient: 0.005, mieDirectionalG: 0.8 };
+  private readonly params: SkyParams = { turbidity: 2.2, rayleigh: 1.2, mieCoefficient: 0.005, mieDirectionalG: 0.8, gain: 1 };
   private readonly sunVec = new Vector3();
   private readonly moonVec = new Vector3();
   private readonly tmp = new Vector3();
@@ -71,7 +75,7 @@ export class Atmosphere {
     // Dim "sea" below the horizon in the environment capture so the lower hemisphere
     // does not light the scene like a second sky.
     const groundMat = new MeshBasicNodeMaterial();
-    groundMat.colorNode = vec3(U.fogColor).mul(0.32);
+    groundMat.colorNode = vec3(U.fogColor).mul(this.groundLevel);
     const ground = new Mesh(new CircleGeometry(400, 32), groundMat);
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -2;
@@ -121,6 +125,13 @@ export class Atmosphere {
     sky.storm.value = w.storminess;
     this.params.turbidity = 2.2 + 5 * haze;
     sky.turbidity.value = this.params.turbidity;
+    const closed = closedSky(w.cloudCover, thickness);
+    const gain = skyGain(this.sunVec.y, (1 - closed) * (1 - smooth(0.05, 0.6, haze)));
+    this.params.gain = gain;
+    sky.gain.value = gain;
+    // The gain is the sky's. The sea and the deck do not shine with it: raised by it too, they
+    // lit the undersides of roofs in the color of the sunset.
+    this.groundLevel.value = GROUND / gain;
     // Cloud drift at the speed of a real layer: wind aloft (about twice the surface wind) over a
     // deck ~1.5 km up. The shader's cloud UV is (horizontal / height) * cloudScale / elevation, so
     // a layer moving at V m/s advances V / 1500 * cloudScale / elevation UV per second; cloudTime
@@ -146,7 +157,7 @@ export class Atmosphere {
     // sky closes the beam goes altogether, and the light that is left is the sky's own, by way
     // of the environment map: under rain or a storm nothing is sunlit and nothing casts a shadow.
     const cloudBlock = Math.pow(w.cloudCover, 1.5) * (0.45 + 0.5 * w.cloudDensity);
-    const open = 1 - closedSky(w.cloudCover, thickness);
+    const open = 1 - closed;
     const beam = open * open;
     const sunElev = c.sunElevation;
     const sunUp = smooth(-1.5, 2.5, sunElev);

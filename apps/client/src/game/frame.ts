@@ -2,6 +2,7 @@ import { Euler, Quaternion, type Scene, Timer, Vector3 } from 'three/webgpu';
 import { bodyToWorld, DIMS, PLAYER, type Vec3, type WeatherState, carPanel, celestialAt, elevatorPanels, elevatorPose, gateOpen, inCar, seatPosition, seatedFeet } from '@oilrig/shared';
 import { hideLoading } from '../loading.ts';
 import type { Interactable } from '../player/player.ts';
+import { touchFov } from '../player/touch.ts';
 import { lampLightAt } from '../render/localLight.ts';
 import type { createPipeline } from '../render/pipeline.ts';
 import { saveScreenshot } from '../screenshot.ts';
@@ -167,6 +168,8 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
         g.fovKick += ((shown.grounded ? 0 : 7 * Math.min(1, speed / DIMS.DRONE.maxSpeed)) - g.fovKick) * Math.min(1, dt * 3);
       }
       ui.setPrompt(null);
+      // Use climbs out, which takes a drone on the ground.
+      g.touch?.setUse(pose.grounded);
     } else {
       g.fovKick += (0 - g.fovKick) * Math.min(1, dt * 3);
       // What can be operated from here: elevator buttons, the drone if it is landed.
@@ -186,7 +189,9 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
           ui.setFade(false);
         }
       }
-      ui.setPrompt(promptFor(g, player.focus, liftNow));
+      const prompt = promptFor(g, player.focus, liftNow);
+      ui.setPrompt(prompt);
+      g.touch?.setUse(prompt?.startsWith('E · ') ?? false);
     }
     // Also run on the exact frame of disembarkation or respawn.
     if (chase.on && g.joined && !dbg.camera && !player.seated) {
@@ -195,7 +200,8 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
       selfWalk.pitch = controls.pitch;
       chase.place(camera, chaseAt.set(camera.position.x, camera.position.y + 0.3, camera.position.z), controls.yaw, clamp(controls.pitch, -1.35, 1.2), 3.4, dt, false);
     }
-    const fovNow = Math.round((g.baseFov + g.fovKick) * 10) / 10;
+    const fovBase = g.touch ? touchFov(g.baseFov, camera.aspect) : g.baseFov;
+    const fovNow = Math.round((fovBase + g.fovKick) * 10) / 10;
     if (fovNow !== camera.fov) {
       camera.fov = fovNow;
       camera.updateProjectionMatrix();

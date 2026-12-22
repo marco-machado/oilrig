@@ -9,14 +9,26 @@
   -webkit-touch-callout: none;
 }
 
+/* At rest in the corner, faint, to say what moves the player; the thumb takes it from there (touch.ts). */
 .oh-touch__ring {
   position: absolute;
+  left: calc(20px + var(--r));
+  top: calc(100% - 20px - var(--r));
   width: calc(var(--r) * 2);
   height: calc(var(--r) * 2);
   margin: calc(var(--r) * -1) 0 0 calc(var(--r) * -1);
   border-radius: 50%;
   border: 1.5px solid rgba(255, 241, 219, 0.34);
   background: rgba(24, 18, 18, 0.22);
+  opacity: 0.55;
+}
+
+.oh-touch__ring.is-held {
+  opacity: 1;
+}
+
+.oh-touch.is-passenger .oh-touch__ring {
+  display: none;
 }
 
 .oh-touch__ring.is-running {
@@ -71,6 +83,10 @@
   bottom: max(var(--lift), calc(var(--flight-height, 0px) + 32px));
 }
 
+.oh-touch.is-aboard .oh-touch__ring {
+  top: calc(100% - max(var(--lift), var(--flight-height, 0px) + 32px) - var(--r));
+}
+
 @media (max-width: 760px), (max-height: 540px) {
   .oh-touch {
     --lift: 126px;
@@ -80,6 +96,15 @@
 @media (max-width: 600px) {
   .oh-touch {
     --lift: 164px;
+  }
+}
+
+/* A phone held sideways: the resting stick is smaller, under the chat and beside the instruments. */
+@media (max-height: 540px) {
+  .oh-touch .oh-touch__ring:not(.is-held) {
+    left: calc(8px + var(--r) * 0.7);
+    top: calc(100% - 20px - var(--r) * 0.7);
+    transform: scale(0.7);
   }
 }
 
@@ -118,6 +143,11 @@
 .oh-touch__btn.is-down,
 .oh-touch__btn:active {
   background: rgba(255, 241, 219, 0.3);
+}
+
+/* Nothing to use here. The button keeps its place, so the others do not move under the thumb. */
+.oh-touch__btn--use.is-idle {
+  opacity: 0.35;
 }
 
 .oh-touch__btn .oh-i {
@@ -167,6 +197,32 @@
   right: env(safe-area-inset-right);
   bottom: env(safe-area-inset-bottom);
   left: env(safe-area-inset-left);
+}
+
+/*
+ * The crosshair marks the middle of the picture and the shade covers all of it, insets included.
+ * The shade is darkest behind the HUD's first row and still there under the compass's heading,
+ * whose text needs it against a noon sky, also on a phone held sideways.
+ */
+.is-touch .oh-crosshair {
+  position: fixed;
+}
+
+.is-touch .oh-hud.is-joined:not(.is-menu)::before {
+  --top: env(safe-area-inset-top, 0px);
+  --bottom: env(safe-area-inset-bottom, 0px);
+  --from: 0px;
+  --reach: max(16%, 150px);
+  position: fixed;
+  background: linear-gradient(#100a1066 calc(var(--top) + var(--from)), transparent calc(var(--top) + var(--reach)), transparent calc(78% - var(--bottom)), #100a104d calc(100% - var(--bottom)));
+}
+
+/* On a narrow screen the compass has a row of its own, and its numbers and the heading are lower. */
+@media (max-width: 760px) {
+  .is-touch .oh-hud.is-joined:not(.is-menu)::before {
+    --from: 55px;
+    --reach: 240px;
+  }
 }
 
 /* Keyboard hints mean nothing here. */

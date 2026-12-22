@@ -83,6 +83,16 @@ body {
   font-synthesis: none;
 }
 
+/*
+ * iOS lays out a page opened from the Home Screen short by the height of the status bar, and
+ * leaves a dead strip under it (https://bugs.webkit.org/show_bug.cgi?id=313800). A root as tall
+ * as the large viewport gives the page the whole screen back, innerHeight and dvh with it.
+ */
+.is-home-screen,
+.is-home-screen body {
+  height: 100lvh;
+}
+
 #app canvas {
   display: block;
   width: 100vw;

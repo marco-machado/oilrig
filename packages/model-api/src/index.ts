@@ -1,5 +1,6 @@
 export * from './character.ts';
-export type { Model } from './model.ts';
+export type * from './sound.ts';
+export type { Model, ModelContext, ModelFactory } from './model.ts';
 
 type Choice = { value: string; label: string };
 export type Parameter = { label: string } & (

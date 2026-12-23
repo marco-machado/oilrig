@@ -1,0 +1,23 @@
+{
+  "name": "@oilrig/bridge",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./definition": "./src/definition.ts",
+    "./floor": "./src/floor.ts",
+    "./roof": "./src/roof.ts",
+    "./facade": "./src/facade.ts",
+    "./sliding-door": "./src/sliding-door.ts",
+    "./audio": "./audio/index.ts"
+  },
+  "dependencies": {
+    "@oilrig/model-api": "workspace:*",
+    "@oilrig/geometry": "workspace:*",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0"
+  }
+}

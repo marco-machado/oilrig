@@ -1,0 +1,21 @@
+{
+  "name": "@oilrig/furniture",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./definition": "./src/definition.ts",
+    "./sofa": "./src/sofa.ts",
+    "./firepit": "./src/firepit.ts",
+    "./fire": "./src/fire.ts"
+  },
+  "dependencies": {
+    "@oilrig/model-api": "workspace:*",
+    "@oilrig/geometry": "workspace:*",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0"
+  }
+}

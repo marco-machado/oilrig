@@ -3,7 +3,11 @@
   "private": true,
   "type": "module",
   "sideEffects": false,
-  "exports": "./index.ts",
+  "exports": {
+    ".": "./index.ts",
+    "./finishes": "./finishes.ts",
+    "./structure": "./structure.ts"
+  },
   "dependencies": {
     "three": "0.187.0"
   },

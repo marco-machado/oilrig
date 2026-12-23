@@ -5,9 +5,11 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
-    "./definition": "./src/definition.ts"
+    "./definition": "./src/definition.ts",
+    "./audio": "./audio/index.ts"
   },
   "dependencies": {
+    "@oilrig/model-api": "workspace:*",
     "@oilrig/geometry": "workspace:*",
     "three": "0.187.0"
   },

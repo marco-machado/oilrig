@@ -1,0 +1,24 @@
+{
+  "name": "@oilrig/lighting",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./definition": "./src/definition.ts",
+    "./bollard-lamp": "./src/bollard-lamp.ts",
+    "./helipad-edge-light": "./src/helipad-edge-light.ts",
+    "./floodlight": "./src/floodlight.ts",
+    "./downlight": "./src/downlight.ts",
+    "./bulkhead-lamp": "./src/bulkhead-lamp.ts",
+    "./obstruction-light": "./src/obstruction-light.ts"
+  },
+  "dependencies": {
+    "@oilrig/model-api": "workspace:*",
+    "@oilrig/geometry": "workspace:*",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0"
+  }
+}

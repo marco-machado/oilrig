@@ -93,11 +93,15 @@ Press `F3` in-game for the compact performance overlay or `Tab` → **Performanc
 packages/shared/src       Shared kernel for client and server: procedural platform layout,
                           Rapier colliders, CharacterMotor, astronomy, seeded weather,
                           Manta flight model & autopilot, elevator timeline, zod schemas.
-packages/model-api        Host-independent model contract, registry and preset validation.
+packages/model-api        Model and sound contracts, registry and preset validation.
+packages/audio            Shared audio infrastructure and footsteps. Models own their other sounds.
 packages/model-studio     Embeddable Three.js inspector, controls, GLB tools and sandbox.
 packages/shared/geometry  Three.js geometry and instrument helpers shared by models and client.
 packages/models/aircraft  Private workspaces for Manta, Rescue VTOL and the archived OR-04.
 packages/models/characters Skipper, Fiddler, Courier, Medusa and Heron, one workspace per body.
+packages/models/world     Platform with elevator, Bridge with doors, deck equipment, lighting,
+                          furniture, landscaping and tender.
+packages/models/environment Sky, ocean and particle effects.
 apps/design-studio        Independent Vite app with a neutral stage, catalog, editor and offline exports.
 apps/server               Single Node 24 process (runs .ts directly):
   src/server.ts           Hono HTTP app, /ws upgrade & heartbeat, static files, lazy world lifecycle.

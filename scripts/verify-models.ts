@@ -2,13 +2,19 @@
 // installed there. No workspace resolution, game files or registry access.
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { globSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import type { Definition } from '@oilrig/model-api';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { bundle, modelIds } from '../apps/design-studio/studio-exports.ts';
+
+// These assets are independently importable without registration in the Studio.
+const assets = globSync('packages/models/{world,environment}/*/package.json').map(file => {
+  const manifest = JSON.parse(readFileSync(file, 'utf8'));
+  return { name: manifest.name as string, paths: Object.keys(manifest.exports) };
+});
 
 // Resolve actual entry points like the server does, following transitive imports.
 const hooks = registerHooks({
@@ -24,12 +30,39 @@ try {
     assert.equal(definition.id, id);
     definitions.set(id, definition);
   }
+  for (const { name, paths } of assets) {
+    const { definition } = await import(name + '/definition');
+    assert.equal('@oilrig/' + definition.id, name);
+    if (paths.includes('./audio')) assert.equal(typeof (await import(name + '/audio')).createSound, 'function');
+  }
+  for (const path of ['@oilrig/manta/audio', '@oilrig/rescue-vtol/audio', '@oilrig/audio/footsteps']) {
+    assert.equal(typeof (await import(path)).createSound, 'function');
+  }
+  await import('@oilrig/audio');
   await import('@oilrig/shared/layout/aircraft.ts');
 } finally {
   hooks.deregister();
 }
 
-const { preset } = await import('@oilrig/model-api');
+const { preset, Registry } = await import('@oilrig/model-api');
+const registry = new Registry<Definition>();
+for (const { name, paths } of assets) {
+  for (const path of paths) {
+    if (path === './definition' || path === './audio') continue;
+    const entry = name + path.slice(1);
+    const { definition, createModel } = await import(entry);
+    registry.register(definition);
+    const parameters = registry.resolve(JSON.parse(JSON.stringify(preset(definition)))).preset.parameters;
+    assert.equal(typeof createModel, 'function', entry);
+    if (name === '@oilrig/ocean') continue; // Requires an initialized WebGPU renderer.
+    const instance = createModel(parameters);
+    assert(instance.group.isObject3D, entry);
+    instance.update(1 / 60, {});
+    instance.dispose();
+  }
+}
+console.log('Standalone entries passed for ' + assets.map(asset => asset.name).join(', '));
+
 const { catalog } = await import('../apps/design-studio/src/catalog.ts');
 assert.deepEqual(catalog.map(entry => entry.id).sort(), [...modelIds].sort(), 'Every catalog entry needs a standalone factory');
 const scratch = mkdtempSync(join(tmpdir(), 'oilrig-models-'));

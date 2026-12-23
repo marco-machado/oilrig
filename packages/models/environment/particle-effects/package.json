@@ -1,0 +1,21 @@
+{
+  "name": "@oilrig/particle-effects",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./definition": "./src/definition.ts",
+    "./rain-streaks": "./src/rain-streaks.ts",
+    "./rain-splashes": "./src/rain-splashes.ts",
+    "./rotor-spray": "./src/rotor-spray.ts",
+    "./audio": "./audio/index.ts"
+  },
+  "dependencies": {
+    "@oilrig/model-api": "workspace:*",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0"
+  }
+}

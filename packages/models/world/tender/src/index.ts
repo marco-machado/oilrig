@@ -105,7 +105,7 @@ function buildTenderHull(L: number, B: number, F: number, materials: MaterialSet
   const tube = new MeshStandardNodeMaterial({ color: 0x3b4148, roughness: 0.75 });
   const dark = new MeshStandardNodeMaterial({ color: 0x1d1f22, roughness: 0.45, metalness: 0.2 });
   const glass = new MeshPhysicalNodeMaterial({ color: 0x9fb4bd, roughness: 0.05, transmission: 0.6, transparent: true, depthWrite: false, opacity: 0.5, side: DoubleSide });
-  // The windscreen as seen from afar: a plain transparent pane, with what the
+  // The windshield as seen from afar: a plain transparent pane, with what the
   // transmissive one lets through (60% transmission at 50% opacity: 0.5 + 0.3 × tint).
   const glassFar = new MeshPhysicalNodeMaterial({ color: new Color(0x9fb4bd).multiplyScalar(0.54), roughness: 0.05, transparent: true, opacity: 0.37, depthWrite: false, side: DoubleSide });
   const add = (g: BufferGeometry, m: Material) => {
@@ -116,9 +116,9 @@ function buildTenderHull(L: number, B: number, F: number, materials: MaterialSet
     return mesh;
   };
   add(hullGeometry(L, B, F), white);
-  add(deckGeometry(L, B, F), materials.teak);
+  add(deckGeometry(L, B, F), materials.teakZ);
   add(collarGeometry(L, B, F), tube);
-  // Centre console with windscreen, a bench seat and the outboard; console and bench stand on the floor.
+  // Center console with windshield, a bench seat and the outboard; console and bench stand on the floor.
   const box = (w: number, h: number, d: number, x: number, y: number, z: number) => {
     const geo = new BoxGeometry(w, h, d);
     geo.translate(x, y + h / 2, z);
@@ -127,26 +127,26 @@ function buildTenderHull(L: number, B: number, F: number, materials: MaterialSet
   const floorAt = (z: number) => deckY((L / 2 - z) / L, B, F);
   const consoleY = floorAt(0.1);
   add(mergeGeometries([box(0.75, 0.92, 0.65, 0, consoleY, 0.1), box(0.9, 0.42, 0.5, 0, floorAt(1.05), 1.05)], false)!, white);
-  const windscreen = box(0.72, 0.32, 0.03, 0, consoleY + 0.9, -0.18);
-  const near = add(windscreen, glass);
-  near.name = WINDSCREEN;
-  const far = add(windscreen, glassFar);
-  far.name = WINDSCREEN_FAR;
+  const windshield = box(0.72, 0.32, 0.03, 0, consoleY + 0.9, -0.18);
+  const near = add(windshield, glass);
+  near.name = WINDSHIELD;
+  const far = add(windshield, glassFar);
+  far.name = WINDSHIELD_FAR;
   far.visible = false;
   add(mergeGeometries([box(0.42, 0.55, 0.42, 0, 0.35, L / 2 + 0.2), box(0.22, 0.6, 0.22, 0, -0.25, L / 2 + 0.22)], false)!, dark);
-  add(tubeGeometry([0.25, consoleY + 0.92, 0.12], [-0.25, consoleY + 0.92, 0.12], 0.018, 8), materials.steelGrey);
+  add(tubeGeometry([0.25, consoleY + 0.92, 0.12], [-0.25, consoleY + 0.92, 0.12], 0.018, 8), materials.steelGray);
   return { hull, near, far };
 }
 
-const WINDSCREEN = 'tender-windscreen';
-const WINDSCREEN_FAR = 'tender-windscreen-far';
+const WINDSHIELD = 'tender-windscreen';
+const WINDSHIELD_FAR = 'tender-windscreen-far';
 /**
- * Beyond this the plain windscreen is drawn (m, with a band either side so it does not flicker).
+ * Beyond this the plain windshield is drawn (m, with a band either side so it does not flicker).
  * A transmissive material makes three copy the whole frame and build the copy's mip chain
  * whenever it is in view: at 1440p that was 12 render passes, a 37.5 MB texture and 3–4% of the
  * frame for a 0.7 m pane, which from 40 m is under 20 pixels wide.
  */
-const WINDSCREEN_NEAR_M = 40;
+const WINDSHIELD_NEAR_M = 40;
 
 /** Host supplies the local sea pose, with angles in degrees. The placement group stays fixed. */
 export function createModel(options: Values = {}) {
@@ -164,7 +164,7 @@ export function createModel(options: Values = {}) {
         hull.position.set(Number(v.surgeX), Number(v.heave), Number(v.surgeZ));
         hull.rotation.set(Number(v.pitch) * rad, Number(v.yaw) * rad, Number(v.roll) * rad, 'YXZ');
         const distance = Number(v.cameraDistance);
-        if (near.visible ? distance > WINDSCREEN_NEAR_M + 2 : distance < WINDSCREEN_NEAR_M - 2) {
+        if (near.visible ? distance > WINDSHIELD_NEAR_M + 2 : distance < WINDSHIELD_NEAR_M - 2) {
           near.visible = !near.visible;
           far.visible = !near.visible;
         }

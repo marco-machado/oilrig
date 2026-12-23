@@ -3,7 +3,8 @@ import type { Definition, Parameter, Parameters } from '@oilrig/model-api';
 const range = (label: string, initial: number, min = 0, max = 1): Parameter =>
   ({ type: 'range', label, min, max, step: 0.01, initial });
 const height = range('Ceiling height (m)', 3.2, 2.4, 5);
-const overhang = range('Roof overhang (m)', 2, 0.5, 4);
+// Columns are inset 0.4 m from the edge. Leave clearance for the moving panels and handles.
+const overhang = range('Roof overhang (m)', 2, 0.8, 4);
 const doorWidth = range('Door width (m)', 2.4, 1, 3);
 const night = range('Header lighting', 0);
 const wetness = range('Wetness', 0);

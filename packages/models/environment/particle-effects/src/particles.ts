@@ -1,12 +1,14 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Mesh, MeshBasicNodeMaterial, Sphere, Vector2, Vector3 } from 'three/webgpu';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Matrix4, Mesh, MeshBasicNodeMaterial, Sphere, Vector2, Vector3 } from 'three/webgpu';
 import {
   Fn,
+  If,
   attribute,
   cameraPosition,
   cameraProjectionMatrix,
   color,
   cross,
   mix,
+  modelWorldMatrix,
   modelWorldMatrixInverse,
   mx_noise_float,
   positionWorld,
@@ -41,6 +43,9 @@ export function uniforms() {
     surfaceHalf: uniform(new Vector2()),
     roof: uniform(new Vector3()),
     roofHalf: uniform(new Vector2()),
+    exclude: uniform(false),
+    worldToVolume: uniform(new Matrix4()),
+    halfExtents: uniform(new Vector3(1, 1, 1)),
     center: uniform(new Vector3()),
     strength: uniform(0),
     light: uniform(new Color()),
@@ -90,16 +95,22 @@ function additive() {
   return m;
 }
 
-/** What the rain shows of the light around it: the sky's (the fog's colour), lightning, and at night a little of the lamps'. */
+/** What the rain shows of the light around it: the sky's (the fog's color), lightning, and at night a little of the lamps'. */
 const rainLight = (U: Uniforms) => U.fogColor.mul(0.95).add(vec3(1, 0.84, 0.62).mul(U.nightLights.mul(0.03))).add(vec3(0.6, 0.65, 0.75).mul(U.lightning.mul(40)));
 
-/** The size of one pixel at `dist` metres (m). */
+/** The size of one pixel at `dist` meters (m). */
 const pixelAt = (dist: any) => dist.mul(2).div((cameraProjectionMatrix as any).element(1).element(1).abs().mul(screenSize.y));
 
 /** Streaks wrap around the camera and end where they meet a roof or the ground. */
 export function rainStreaks(U: Uniforms, count: number) {
   const box = vec3(BOX.x, BOX.y, BOX.z);
   const fall = float(9.5);
+  // A fourth-power superellipsoid encloses a cabin without requiring its mesh.
+  const inside = (q: any) => {
+    const local = U.worldToVolume.mul(modelWorldMatrix.mul(vec4(q, 1))).xyz.div(U.halfExtents);
+    const squared = local.mul(local);
+    return squared.dot(squared).lessThan(1);
+  };
   const m = additive();
   const vFade = varyingProperty('float', 'vRainFade');
   m.positionNode = Fn(() => {
@@ -111,7 +122,7 @@ export function rainStreaks(U: Uniforms, count: number) {
     const local = fract(sd.xyz.add(travel.div(box))).sub(0.5).mul(box);
     const base = cameraLocal.sub(fract(cameraLocal.div(box)).mul(box)).add(box.mul(0.5));
     let p: any = base.add(local);
-    // Re-centre on the camera along each axis.
+    // Re-center on the camera along each axis.
     p = p.add(select(p.sub(cameraLocal).x.greaterThan(box.x.mul(0.5)), vec3(box.x.negate(), 0, 0), vec3(0)));
     p = p.add(select(p.sub(cameraLocal).x.lessThan(box.x.mul(-0.5)), vec3(box.x, 0, 0), vec3(0)));
     p = p.add(select(p.sub(cameraLocal).z.greaterThan(box.z.mul(0.5)), vec3(0, 0, box.z.negate()), vec3(0)));
@@ -124,7 +135,11 @@ export function rainStreaks(U: Uniforms, count: number) {
     const baseY = select(underRoof(p.xz, U), max(U.surfaceY, U.roof.y), U.surfaceY);
     const room = p.y.sub(baseY).div(drop);
     const len = min(float(0.5).add(sd.w.mul(0.45)), room);
-    const shown = select(room.lessThan(0.04), float(0), smoothstep(sd.w, sd.w.add(0.05), U.rain));
+    const hidden = room.lessThan(0.04).toVar();
+    If(U.exclude, () => {
+      hidden.assign(hidden.or(inside(p)).or(inside(p.add(dir.mul(len)))));
+    });
+    const shown = select(hidden, float(0), smoothstep(sd.w, sd.w.add(0.05), U.rain));
     const toCam = cameraLocal.sub(p.add(dir.mul(len.mul(0.5))));
     const dist = length(toCam);
     // Never thinner than the pixels it is drawn on: further off a streak keeps a pixel and a
@@ -190,7 +205,7 @@ export function rainSplashes(U: Uniforms, count: number) {
     const shown = select(wet, smoothstep(sd.w, sd.w.add(0.05), U.rain), float(0));
     vLife.assign(life);
     vShow.assign(shown.mul(smoothstep(SPLASH_AREA * 0.5, SPLASH_AREA * 0.3, dist)));
-    // The ring spreads from a couple of centimetres to a hand's width; no smaller than three pixels.
+    // The ring spreads from a couple of centimeters to a hand's width; no smaller than three pixels.
     const radius = max(life.mul(0.07).add(0.02), pixelAt(dist).mul(1.5)).mul(shown);
     return at.add(vec3(c.x.mul(radius), 0, c.y.mul(radius)));
   })();

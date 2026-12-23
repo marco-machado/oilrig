@@ -41,7 +41,7 @@ const parts = {
   gangway: { wetness, variant: { type: 'select', label: 'Connection', initial: 'helipad',
     options: [{ value: 'helipad', label: 'Helipad' }, { value: 'elevator', label: 'Elevator' }] } },
   elevator: { wetness, ...lift },
-  'elevator-car': { night, travelling: toggle('Travelling', false) },
+  'elevator-car': { night, traveling: toggle('Traveling', false) },
   'elevator-doors': { doors },
   'elevator-button': { lit: toggle('Lit', false) },
 } satisfies Record<string, Parameters>;

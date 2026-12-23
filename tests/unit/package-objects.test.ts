@@ -155,7 +155,7 @@ describe('private world model factories', () => {
     model.dispose();
   });
 
-  it('poses the tender beneath the host and switches windscreens with hysteresis', () => {
+  it('poses the tender beneath the host and switches windshields with hysteresis', () => {
     const boat = tender.createModel({ heave: 1.5, roll: 10 });
     boat.group.position.set(8, 12, 0);
     boat.update(0, { cameraDistance: 44 });

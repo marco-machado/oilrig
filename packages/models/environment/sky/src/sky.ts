@@ -39,14 +39,14 @@ import {
 
 /**
  * Where cloud stops being broken: up to `from` of cover the sky counts as open, however cloudy,
- * and from `to` up it is one unbroken deck. In between the sun's beam goes and the sky turns grey.
+ * and from `to` up it is one unbroken deck. In between the sun's beam goes and the sky turns gray.
  */
 const CLOSING = { from: 0.55, to: 0.95 };
 const LUMA = [0.2126, 0.7152, 0.0722] as const;
 
 /**
  * How closed the sky is: 0 open, 1 under a thick unbroken deck. `thickness` is the sky's own
- * cloudDensity (0.35 thin to 1 thick). The shader shapes and greys its clouds by the same
+ * cloudDensity (0.35 thin to 1 thick). The shader shapes and grays its clouds by the same
  * measure.
  */
 export function closedSky(cover: number, thickness: number) {
@@ -102,6 +102,9 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
   /** Overall dimming under thick overcast and storms. */
   readonly dim = uniform(1);
   readonly cloudTime = uniform(0);
+  /** Set to the ocean cutoff for the main pass. Restore -2 for probes and environment maps. */
+  readonly hiddenBelow = uniform(-2);
+
   constructor() {
     const material = new NodeMaterial();
     super(new BoxGeometry(1, 1, 1), material);
@@ -151,162 +154,166 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
       const ONE_OVER_FOURPI = float(0.07957747154594767);
 
       const direction = normalize(positionWorld.sub(cameraPosition)).toVar();
-      const zenithAngle = acos(max(0.0, direction.y));
-      const inverse = float(1.0).div(
-        cos(zenithAngle).add(float(0.15).mul(pow(float(93.885).sub(zenithAngle.mul(180.0).div(pi)), -1.253))),
-      );
-      const sR = rayleighZenithLength.mul(inverse);
-      const sM = mieZenithLength.mul(inverse);
-      const Fex = exp(mul(vBetaR, sR).add(mul(vBetaM, sM)).negate()).toVar();
-      const cosTheta = dot(direction, vSunDirection);
-      const c = cosTheta.mul(0.5).add(0.5);
-      const rPhase = THREE_OVER_SIXTEENPI.mul(float(1.0).add(pow(c, 2.0)));
-      const betaRTheta = vBetaR.mul(rPhase);
-      const g2 = pow(this.mieDirectionalG, 2.0);
-      const inv = float(1.0).div(pow(float(1.0).sub(float(2.0).mul(this.mieDirectionalG).mul(cosTheta)).add(g2), 1.5));
-      const mPhase = ONE_OVER_FOURPI.mul(float(1.0).sub(g2)).mul(inv);
-      const betaMTheta = vBetaM.mul(mPhase);
-      const Lin = pow(vSunE.mul(add(betaRTheta, betaMTheta).div(add(vBetaR, vBetaM))).mul(sub(1.0, Fex)), vec3(1.5)).toVar();
-      Lin.mulAssign(
-        mix(
-          vec3(1.0),
-          pow(vSunE.mul(add(betaRTheta, betaMTheta).div(add(vBetaR, vBetaM))).mul(Fex), vec3(1.0 / 2.0)),
-          clamp(pow(sub(1.0, vSunDirection.y), 5.0), 0.0, 1.0),
-        ),
-      );
-      Lin.mulAssign(this.gain);
-      const L0 = vec3(0.1).mul(Fex);
-      const sundisc = smoothstep(sunAngularDiameterCos, sunAngularDiameterCos.add(0.00002), cosTheta);
-      const sundiscColor = min(vSunE.mul(Fex), 80.0).mul(760.0).mul(sundisc);
-      const texColor = add(Lin, L0).mul(0.04).add(sundiscColor).add(vec3(0.0, 0.0003, 0.00075)).toVar();
+      const sky = vec3(0).toVar();
+      If(direction.y.greaterThanEqual(this.hiddenBelow), () => {
+        const zenithAngle = acos(max(0.0, direction.y));
+        const inverse = float(1.0).div(
+          cos(zenithAngle).add(float(0.15).mul(pow(float(93.885).sub(zenithAngle.mul(180.0).div(pi)), -1.253))),
+        );
+        const sR = rayleighZenithLength.mul(inverse);
+        const sM = mieZenithLength.mul(inverse);
+        const Fex = exp(mul(vBetaR, sR).add(mul(vBetaM, sM)).negate()).toVar();
+        const cosTheta = dot(direction, vSunDirection);
+        const c = cosTheta.mul(0.5).add(0.5);
+        const rPhase = THREE_OVER_SIXTEENPI.mul(float(1.0).add(pow(c, 2.0)));
+        const betaRTheta = vBetaR.mul(rPhase);
+        const g2 = pow(this.mieDirectionalG, 2.0);
+        const inv = float(1.0).div(pow(float(1.0).sub(float(2.0).mul(this.mieDirectionalG).mul(cosTheta)).add(g2), 1.5));
+        const mPhase = ONE_OVER_FOURPI.mul(float(1.0).sub(g2)).mul(inv);
+        const betaMTheta = vBetaM.mul(mPhase);
+        const Lin = pow(vSunE.mul(add(betaRTheta, betaMTheta).div(add(vBetaR, vBetaM))).mul(sub(1.0, Fex)), vec3(1.5)).toVar();
+        Lin.mulAssign(
+          mix(
+            vec3(1.0),
+            pow(vSunE.mul(add(betaRTheta, betaMTheta).div(add(vBetaR, vBetaM))).mul(Fex), vec3(1.0 / 2.0)),
+            clamp(pow(sub(1.0, vSunDirection.y), 5.0), 0.0, 1.0),
+          ),
+        );
+        Lin.mulAssign(this.gain);
+        const L0 = vec3(0.1).mul(Fex);
+        const sundisc = smoothstep(sunAngularDiameterCos, sunAngularDiameterCos.add(0.00002), cosTheta);
+        const sundiscColor = min(vSunE.mul(Fex), 80.0).mul(760.0).mul(sundisc);
+        const texColor = add(Lin, L0).mul(0.04).add(sundiscColor).add(vec3(0.0, 0.0003, 0.00075)).toVar();
 
-      // Night: deep blue airglow, stars fixed to the rotating celestial sphere, moon.
-      const night = smoothstep(0.05, -0.18, vSunDirection.y).toVar();
-      const horizonFade = smoothstep(-0.02, 0.12, direction.y);
-      const horizonGlow = float(1).sub(max(direction.y, 0.0)).pow(3.0).mul(2.0).add(1.0);
-      texColor.addAssign(vec3(0.0022, 0.0034, 0.0075).mul(night).mul(horizonGlow));
-      const eq = vec3(dot(direction, this.starEx), dot(direction, this.starEy), dot(direction, this.starPole));
-      // Stars and the moon cost a few hashes and a noise per pixel: only where they can show.
-      const starAcc = float(0).toVar();
-      const scales = [140, 260];
-      If(night.greaterThan(0.0), () => {
-        for (const scale of scales) {
-          const cell = floor(eq.mul(scale));
-          const h: any = hash3(cell);
-          const center = cell.add(0.5).add(h.sub(0.5).mul(0.7)).div(scale);
-          const d = length(normalize(eq).sub(normalize(center))).mul(scale);
-          const present = smoothstep(0.93, 0.97, h.x);
-          const mag = pow(h.z, 6.0).mul(2.2).add(0.12);
-          const tw = sqrt(fract(h.y.mul(91.7).add(this.time.mul(h.y.add(0.5)).mul(150.0)))).mul(0.4).add(0.6);
-          starAcc.addAssign(present.mul(mag).mul(tw).mul(smoothstep(0.22, 0.0, d)));
-        }
-      });
-      texColor.addAssign(vec3(0.8, 0.86, 1.0).mul(starAcc).mul(0.06).mul(night).mul(horizonFade).mul(float(1).sub(this.haze)));
+        // Night: deep blue airglow, stars fixed to the rotating celestial sphere, moon.
+        const night = smoothstep(0.05, -0.18, vSunDirection.y).toVar();
+        const horizonFade = smoothstep(-0.02, 0.12, direction.y);
+        const horizonGlow = float(1).sub(max(direction.y, 0.0)).pow(3.0).mul(2.0).add(1.0);
+        texColor.addAssign(vec3(0.0022, 0.0034, 0.0075).mul(night).mul(horizonGlow));
+        const eq = vec3(dot(direction, this.starEx), dot(direction, this.starEy), dot(direction, this.starPole));
+        // Stars and the moon cost a few hashes and a noise per pixel: only where they can show.
+        const starAcc = float(0).toVar();
+        const scales = [140, 260];
+        If(night.greaterThan(0.0), () => {
+          for (const scale of scales) {
+            const cell = floor(eq.mul(scale));
+            const h: any = hash3(cell);
+            const center = cell.add(0.5).add(h.sub(0.5).mul(0.7)).div(scale);
+            const d = length(normalize(eq).sub(normalize(center))).mul(scale);
+            const present = smoothstep(0.93, 0.97, h.x);
+            const mag = pow(h.z, 6.0).mul(2.2).add(0.12);
+            const tw = sqrt(fract(h.y.mul(91.7).add(this.time.mul(h.y.add(0.5)).mul(150.0)))).mul(0.4).add(0.6);
+            starAcc.addAssign(present.mul(mag).mul(tw).mul(smoothstep(0.22, 0.0, d)));
+          }
+        });
+        texColor.addAssign(vec3(0.8, 0.86, 1.0).mul(starAcc).mul(0.06).mul(night).mul(horizonFade).mul(float(1).sub(this.haze)));
 
-      const moonDir = normalize(this.moonPosition);
-      const moonVisible = smoothstep(-0.05, 0.03, moonDir.y).toVar();
-      If(moonVisible.greaterThan(0.0), () => {
-        const moonR = float(0.0095);
-        const md = direction.sub(moonDir.mul(dot(direction, moonDir)));
-        const mr = length(md).div(moonR);
-        const facing = smoothstep(0.0, 0.001, dot(direction, moonDir));
-        const moonDisc = smoothstep(1.0, 0.94, mr).mul(facing).toVar();
-        const surface = float(0).toVar();
-        If(moonDisc.greaterThan(0.0), () => {
-          const sphereN = normalize(md.div(moonR).sub(moonDir.mul(sqrt(max(float(1).sub(mr.mul(mr)), 0.0)))));
-          const lit = smoothstep(-0.08, 0.12, dot(sphereN, vSunDirection));
-          const maria = mx_noise_float(md.div(moonR).mul(2.3)).mul(0.5).add(0.5).mul(0.3).add(0.72);
-          surface.assign(moonDisc.mul(lit).mul(maria).mul(0.18));
-        });
-        const moonGlow = pow(max(dot(direction, moonDir), 0.0), 900.0).mul(0.004).add(pow(max(dot(direction, moonDir), 0.0), 40.0).mul(0.0006));
-        texColor.addAssign(vec3(1.0, 0.97, 0.9).mul(surface.add(moonGlow.mul(this.moonIllumination))).mul(moonVisible));
-      });
-
-      If(direction.y.greaterThan(0.0).and(this.cloudCoverage.greaterThan(0.0)), () => {
-        const gradient: any = Fn(([i]: any[]) => {
-          const p: any = fract(i.xyx.mul(vec3(0.1031, 0.103, 0.0973))).toVar();
-          p.addAssign(dot(p, p.yzx.add(33.33)));
-          return fract(p.xx.add(p.yz).mul(p.zy)).mul(2.0).sub(1.0);
-        });
-        const noise = Fn(([p]: any[]) => {
-          const i: any = floor(p);
-          const f: any = fract(p);
-          const u = f.mul(f).mul(f).mul(f.mul(f.mul(6.0).sub(15.0)).add(10.0));
-          const a = dot(gradient(i), f);
-          const b = dot(gradient(i.add(vec2(1.0, 0.0))), f.sub(vec2(1.0, 0.0)));
-          const cc = dot(gradient(i.add(vec2(0.0, 1.0))), f.sub(vec2(0.0, 1.0)));
-          const d = dot(gradient(i.add(vec2(1.0, 1.0))), f.sub(vec2(1.0, 1.0)));
-          return mix(mix(a, b, u.x), mix(cc, d, u.x), u.y).mul(1.6);
-        });
-        const fbm = Fn(([position, drift]: any[]) => {
-          const p: any = vec2(position).toVar();
-          const result = float(0.0).toVar();
-          const amplitude = float(1.0).toVar();
-          Loop(5, () => {
-            result.addAssign(amplitude.mul(noise(p)));
-            amplitude.mulAssign(0.5);
-            p.mulAssign(2.0).addAssign(drift);
+        const moonDir = normalize(this.moonPosition);
+        const moonVisible = smoothstep(-0.05, 0.03, moonDir.y).toVar();
+        If(moonVisible.greaterThan(0.0), () => {
+          const moonR = float(0.0095);
+          const md = direction.sub(moonDir.mul(dot(direction, moonDir)));
+          const mr = length(md).div(moonR);
+          const facing = smoothstep(0.0, 0.001, dot(direction, moonDir));
+          const moonDisc = smoothstep(1.0, 0.94, mr).mul(facing).toVar();
+          const surface = float(0).toVar();
+          If(moonDisc.greaterThan(0.0), () => {
+            const sphereN = normalize(md.div(moonR).sub(moonDir.mul(sqrt(max(float(1).sub(mr.mul(mr)), 0.0)))));
+            const lit = smoothstep(-0.08, 0.12, dot(sphereN, vSunDirection));
+            const maria = mx_noise_float(md.div(moonR).mul(2.3)).mul(0.5).add(0.5).mul(0.3).add(0.72);
+            surface.assign(moonDisc.mul(lit).mul(maria).mul(0.18));
           });
-          return result;
+          const moonGlow = pow(max(dot(direction, moonDir), 0.0), 900.0).mul(0.004).add(pow(max(dot(direction, moonDir), 0.0), 40.0).mul(0.0006));
+          texColor.addAssign(vec3(1.0, 0.97, 0.9).mul(surface.add(moonGlow.mul(this.moonIllumination))).mul(moonVisible));
         });
-        const elevation = mix(1.0, 0.1, this.cloudElevation);
-        const cloudUV = direction.xz.div(direction.y.mul(elevation)).toVar();
-        cloudUV.mulAssign(this.cloudScale);
-        cloudUV.addAssign(vec2(this.windDir.x, this.windDir.y).mul(this.cloudTime.mul(this.cloudSpeed)));
-        const evolve = this.cloudTime.mul(this.cloudSpeed).mul(300.0);
-        const cloudNoise = fbm(cloudUV.mul(1000.0), evolve).mul(0.7).add(0.5).clamp(0.0, 1.0).toVar();
-        const region = noise(cloudUV.mul(300.0)).mul(0.37).add(0.5).toVar();
-        const cov = clamp(this.cloudCoverage.add(region.sub(0.5).mul(mix(0.6, 0.0, smoothstep(0.75, 0.95, this.cloudCoverage)))).add(smoothstep(0.8, 1.0, this.cloudCoverage).mul(0.5)), 0.0, 1.5);
-        const threshold = sub(1.0, cov).toVar();
-        const cloudMask = smoothstep(threshold, threshold.add(0.3), cloudNoise).toVar();
-        const hf = smoothstep(0.0, add(0.03, mul(0.06, this.cloudElevation)), direction.y);
-        cloudMask.mulAssign(hf);
-        const dayFactor = smoothstep(-0.08, 0.3, vSunDirection.y);
-        const sunColor = vSunE.mul(Fex).mul(0.22).mul(0.04).toVar();
-        const skyAmbient = Lin.mul(0.04).add(vec3(0.0, 0.0003, 0.00075));
-        const depth = max(0.0, cloudNoise.sub(threshold)).toVar();
-        const beer = exp(depth.mul(-4.0)).toVar();
-        const powder = sub(1.0, beer.mul(beer));
-        const shade = mix(0.45, 1.0, beer.mul(powder).mul(2.6).clamp(0.0, 1.0));
-        const silver = float(0.51).div(pow(sub(1.49, cosTheta.mul(1.4)), 1.5)).clamp(0.0, 3.0);
-        const edge = cloudMask.mul(sub(1.0, cloudMask)).mul(4.0);
-        const cloudColor = skyAmbient.add(sunColor.mul(shade)).toVar();
-        cloudColor.addAssign(sunColor.mul(silver).mul(edge).mul(0.6));
-        cloudColor.mulAssign(dayFactor.max(0.03));
-        // Moonlit cloud tops and storm darkening.
-        cloudColor.addAssign(vec3(0.0016, 0.0018, 0.0024).mul(this.moonIllumination).mul(shade).mul(night).mul(moonVisible));
-        // Thick overcast is grey rather than sky-blue; storm cores darker still.
-        const overcast = this.cloudCoverage.mul(this.cloudCoverage).mul(this.cloudDensity).clamp(0, 1);
-        const cl = dot(cloudColor, vec3(0.2126, 0.7152, 0.0722));
-        cloudColor.assign(mix(cloudColor, vec3(cl).mul(vec3(0.96, 1.0, 1.05)), overcast));
-        // A closed deck has no gaps to give it shape, so its thickness shows as light and
-        // dark instead: brighter where it is thin, darker under the cores.
-        const closed = smoothstep(CLOSING.from, CLOSING.to, this.cloudCoverage).mul(this.cloudDensity).clamp(0, 1).toVar();
-        const billow = mix(1.22, 0.72, smoothstep(0.2, 0.85, cloudNoise)).mul(mix(1.1, 0.86, region));
-        cloudColor.mulAssign(mix(1.0, billow, closed));
-        cloudColor.mulAssign(float(1).sub(this.storm.mul(0.4).mul(depth.mul(2.0).clamp(0.3, 1.0))));
-        const alpha = sub(1.0, exp(depth.mul(this.cloudDensity).mul(-12.0))).mul(hf).toVar();
-        texColor.subAssign(L0.mul(0.04).add(sundiscColor).mul(alpha));
-        texColor.assign(max(texColor, vec3(0)));
-        // The air between the eye and the cloud. Under broken cloud the sun lights it and it
-        // scatters the blue of the open sky, more of it the further the cloud is. Under a closed
-        // deck only the deck lights it: it pales the cloud towards the horizon just the same,
-        // but to grey, and by the same amount in every colour.
-        const luma = vec3(...LUMA);
-        const air = mix(texColor, vec3(dot(texColor, luma)).mul(vec3(0.96, 1.0, 1.05)), closed);
-        const reach = mix(Fex, vec3(dot(Fex, luma)), closed);
-        const cloudAerial = mix(air, cloudColor, reach);
-        texColor.assign(mix(texColor, cloudAerial, alpha));
-      });
 
-      // Haze/fog toward the horizon, then lightning.
-      const lum = dot(texColor, vec3(0.2126, 0.7152, 0.0722));
-      const hazeCol = vec3(lum).mul(vec3(0.95, 1.0, 1.06)).max(vec3(0.0006, 0.0008, 0.001));
-      const hazeAmt = this.haze.mul(float(1).sub(smoothstep(0.0, mix(0.15, 0.6, this.haze), abs(direction.y))));
-      texColor.assign(mix(texColor, hazeCol, hazeAmt.clamp(0, 1)));
-      texColor.mulAssign(this.dim);
-      texColor.addAssign(vec3(0.75, 0.8, 1.0).mul(this.lightning).mul(0.6));
-      return vec4(texColor, 1.0);
+        If(direction.y.greaterThan(0.0).and(this.cloudCoverage.greaterThan(0.0)), () => {
+          const gradient: any = Fn(([i]: any[]) => {
+            const p: any = fract(i.xyx.mul(vec3(0.1031, 0.103, 0.0973))).toVar();
+            p.addAssign(dot(p, p.yzx.add(33.33)));
+            return fract(p.xx.add(p.yz).mul(p.zy)).mul(2.0).sub(1.0);
+          });
+          const noise = Fn(([p]: any[]) => {
+            const i: any = floor(p);
+            const f: any = fract(p);
+            const u = f.mul(f).mul(f).mul(f.mul(f.mul(6.0).sub(15.0)).add(10.0));
+            const a = dot(gradient(i), f);
+            const b = dot(gradient(i.add(vec2(1.0, 0.0))), f.sub(vec2(1.0, 0.0)));
+            const cc = dot(gradient(i.add(vec2(0.0, 1.0))), f.sub(vec2(0.0, 1.0)));
+            const d = dot(gradient(i.add(vec2(1.0, 1.0))), f.sub(vec2(1.0, 1.0)));
+            return mix(mix(a, b, u.x), mix(cc, d, u.x), u.y).mul(1.6);
+          });
+          const fbm = Fn(([position, drift]: any[]) => {
+            const p: any = vec2(position).toVar();
+            const result = float(0.0).toVar();
+            const amplitude = float(1.0).toVar();
+            Loop(5, () => {
+              result.addAssign(amplitude.mul(noise(p)));
+              amplitude.mulAssign(0.5);
+              p.mulAssign(2.0).addAssign(drift);
+            });
+            return result;
+          });
+          const elevation = mix(1.0, 0.1, this.cloudElevation);
+          const cloudUV = direction.xz.div(direction.y.mul(elevation)).toVar();
+          cloudUV.mulAssign(this.cloudScale);
+          cloudUV.addAssign(vec2(this.windDir.x, this.windDir.y).mul(this.cloudTime.mul(this.cloudSpeed)));
+          const evolve = this.cloudTime.mul(this.cloudSpeed).mul(300.0);
+          const cloudNoise = fbm(cloudUV.mul(1000.0), evolve).mul(0.7).add(0.5).clamp(0.0, 1.0).toVar();
+          const region = noise(cloudUV.mul(300.0)).mul(0.37).add(0.5).toVar();
+          const cov = clamp(this.cloudCoverage.add(region.sub(0.5).mul(mix(0.6, 0.0, smoothstep(0.75, 0.95, this.cloudCoverage)))).add(smoothstep(0.8, 1.0, this.cloudCoverage).mul(0.5)), 0.0, 1.5);
+          const threshold = sub(1.0, cov).toVar();
+          const cloudMask = smoothstep(threshold, threshold.add(0.3), cloudNoise).toVar();
+          const hf = smoothstep(0.0, add(0.03, mul(0.06, this.cloudElevation)), direction.y);
+          cloudMask.mulAssign(hf);
+          const dayFactor = smoothstep(-0.08, 0.3, vSunDirection.y);
+          const sunColor = vSunE.mul(Fex).mul(0.22).mul(0.04).toVar();
+          const skyAmbient = Lin.mul(0.04).add(vec3(0.0, 0.0003, 0.00075));
+          const depth = max(0.0, cloudNoise.sub(threshold)).toVar();
+          const beer = exp(depth.mul(-4.0)).toVar();
+          const powder = sub(1.0, beer.mul(beer));
+          const shade = mix(0.45, 1.0, beer.mul(powder).mul(2.6).clamp(0.0, 1.0));
+          const silver = float(0.51).div(pow(sub(1.49, cosTheta.mul(1.4)), 1.5)).clamp(0.0, 3.0);
+          const edge = cloudMask.mul(sub(1.0, cloudMask)).mul(4.0);
+          const cloudColor = skyAmbient.add(sunColor.mul(shade)).toVar();
+          cloudColor.addAssign(sunColor.mul(silver).mul(edge).mul(0.6));
+          cloudColor.mulAssign(dayFactor.max(0.03));
+          // Moonlit cloud tops and storm darkening.
+          cloudColor.addAssign(vec3(0.0016, 0.0018, 0.0024).mul(this.moonIllumination).mul(shade).mul(night).mul(moonVisible));
+          // Thick overcast is gray rather than sky-blue; storm cores darker still.
+          const overcast = this.cloudCoverage.mul(this.cloudCoverage).mul(this.cloudDensity).clamp(0, 1);
+          const cl = dot(cloudColor, vec3(0.2126, 0.7152, 0.0722));
+          cloudColor.assign(mix(cloudColor, vec3(cl).mul(vec3(0.96, 1.0, 1.05)), overcast));
+          // A closed deck has no gaps to give it shape, so its thickness shows as light and
+          // dark instead: brighter where it is thin, darker under the cores.
+          const closed = smoothstep(CLOSING.from, CLOSING.to, this.cloudCoverage).mul(this.cloudDensity).clamp(0, 1).toVar();
+          const billow = mix(1.22, 0.72, smoothstep(0.2, 0.85, cloudNoise)).mul(mix(1.1, 0.86, region));
+          cloudColor.mulAssign(mix(1.0, billow, closed));
+          cloudColor.mulAssign(float(1).sub(this.storm.mul(0.4).mul(depth.mul(2.0).clamp(0.3, 1.0))));
+          const alpha = sub(1.0, exp(depth.mul(this.cloudDensity).mul(-12.0))).mul(hf).toVar();
+          texColor.subAssign(L0.mul(0.04).add(sundiscColor).mul(alpha));
+          texColor.assign(max(texColor, vec3(0)));
+          // The air between the eye and the cloud. Under broken cloud the sun lights it and it
+          // scatters the blue of the open sky, more of it the further the cloud is. Under a closed
+          // deck only the deck lights it: it pales the cloud towards the horizon just the same,
+          // but to gray, and by the same amount in every color.
+          const luma = vec3(...LUMA);
+          const air = mix(texColor, vec3(dot(texColor, luma)).mul(vec3(0.96, 1.0, 1.05)), closed);
+          const reach = mix(Fex, vec3(dot(Fex, luma)), closed);
+          const cloudAerial = mix(air, cloudColor, reach);
+          texColor.assign(mix(texColor, cloudAerial, alpha));
+        });
+
+        // Haze/fog toward the horizon, then lightning.
+        const lum = dot(texColor, vec3(0.2126, 0.7152, 0.0722));
+        const hazeCol = vec3(lum).mul(vec3(0.95, 1.0, 1.06)).max(vec3(0.0006, 0.0008, 0.001));
+        const hazeAmt = this.haze.mul(float(1).sub(smoothstep(0.0, mix(0.15, 0.6, this.haze), abs(direction.y))));
+        texColor.assign(mix(texColor, hazeCol, hazeAmt.clamp(0, 1)));
+        texColor.mulAssign(this.dim);
+        texColor.addAssign(vec3(0.75, 0.8, 1.0).mul(this.lightning).mul(0.6));
+        sky.assign(texColor);
+      });
+      return vec4(sky, 1.0);
     })();
 
     material.side = BackSide;

@@ -327,7 +327,7 @@ function elevator(b: Structure) {
     b.boxMinMax('elevator-frame', [E.x0 - 0.09, sy, pz], [E.x0 + 0.05, sy + dh, E.z0], 'mullion');
     b.boxMinMax('elevator-frame', [E.x1 - 0.05, sy, pz], [E.x1 + 0.09, sy + dh, E.z0], 'mullion');
     b.boxMinMax('elevator-frame', [E.x0 - 0.09, sy + dh, pz], [E.x1 + 0.09, sy + dh + 0.24, E.z0 + 0.06], 'mullion');
-    b.boxMinMax('elevator-sill', [E.x0 + 0.05, sy - 0.03, pz], [E.x1 - 0.05, sy + 0.006, E.z0 - 0.005], 'steelGrey');
+    b.boxMinMax('elevator-sill', [E.x0 + 0.05, sy - 0.03, pz], [E.x1 - 0.05, sy + 0.006, E.z0 - 0.005], 'steelGray');
   }
 }
 
@@ -386,11 +386,11 @@ function safetyNet(b: Structure) {
   // The stop is drawn as a rail round the net's outer edge, as high as it blocks.
   b.rail('net-rail', [[ox0, ny, GANGWAY.z0], [ox0, ny, oz0], [ox1, ny, oz0], [ox1, ny, oz1], [ox0, ny, oz1], [ox0, ny, GANGWAY.z1]], { height: stop, glass: false });
   // Net frame tubes.
-  b.tube('net-frame', [ox0, ny, oz0], [ox1, ny, oz0], 0.04, 'steelGrey');
-  b.tube('net-frame', [ox0, ny, oz1], [ox1, ny, oz1], 0.04, 'steelGrey');
-  b.tube('net-frame', [ox1, ny, oz0], [ox1, ny, oz1], 0.04, 'steelGrey');
-  b.tube('net-frame', [ox0, ny, oz0], [ox0, ny, GANGWAY.z0], 0.04, 'steelGrey');
-  b.tube('net-frame', [ox0, ny, GANGWAY.z1], [ox0, ny, oz1], 0.04, 'steelGrey');
+  b.tube('net-frame', [ox0, ny, oz0], [ox1, ny, oz0], 0.04, 'steelGray');
+  b.tube('net-frame', [ox0, ny, oz1], [ox1, ny, oz1], 0.04, 'steelGray');
+  b.tube('net-frame', [ox1, ny, oz0], [ox1, ny, oz1], 0.04, 'steelGray');
+  b.tube('net-frame', [ox0, ny, oz0], [ox0, ny, GANGWAY.z0], 0.04, 'steelGray');
+  b.tube('net-frame', [ox0, ny, GANGWAY.z1], [ox0, ny, oz1], 0.04, 'steelGray');
 }
 
 /** Cutout for the separate Bridge floor, expressed in platform coordinates. */

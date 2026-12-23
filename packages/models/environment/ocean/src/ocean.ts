@@ -56,7 +56,7 @@ import { OceanSimulation } from './simulation.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-/** Camera-centred radial grid in the XZ plane. */
+/** Camera-centered radial grid in the XZ plane. */
 function radialGrid(rings: number, sectors: number, spacing: number, soften: number) {
   const radii = new Float64Array(rings + 1);
   for (let i = 1; i <= rings; i++) {
@@ -112,7 +112,7 @@ export interface OceanQuality {
 
 const LENGTHS = [512, 96, 17];
 
-/** Round piles intersecting the waterline in local metres. */
+/** Round piles intersecting the waterline in local meters. */
 export type Piercing = readonly [x: number, z: number, radius: number];
 
 export class Ocean {
@@ -232,7 +232,8 @@ export class Ocean {
 
     // Foam: whitecaps from the accumulator plus wash around the legs.
     const foamBase = saturate(foamF.sub(0.58).mul(2.4));
-    const pw = wxz;
+    // The pile stays fixed as the waves displace the surface horizontally.
+    const pw = positionLocal.xz;
     // Wash rings around the legs and piles: only near the platform's footprint.
     const xs = pts.length ? pts.map((p) => p[0]) : [0];
     const zs = pts.length ? pts.map((p) => p[1]) : [0];
@@ -303,7 +304,7 @@ export class Ocean {
     const thickness = max(sceneLin.sub(fragLin).mul(range), 0).toVar();
     const sigma = vec3(0.45, 0.11, 0.09);
     // The scene behind the surface was lit by full sunlight, so add the depth the light
-    // travelled down to reach it: deep members fade out instead of glowing green.
+    // traveled down to reach it: deep members fade out instead of glowing green.
     const depthBelow = thickness.mul(saturate(V.y));
     const T = exp(sigma.negate().mul(thickness.add(depthBelow).mul(1.3)));
     const ambient = U.fogColor.rgb.mul(0.55).add(U.sunColor.rgb.mul(U.sunIntensity.mul(saturate(U.sunDir.y)).mul(0.0028)));
@@ -334,6 +335,16 @@ export class Ocean {
     const rough = min(sqrt(float(0.0016).add(lostVar.mul(0.5)).add(saturate(footprint.mul(0.004)).mul(0.04))), 0.35);
     mat.roughnessNode = mix(rough.add(U.rain.mul(0.08)), float(0.9), foam);
     return mat;
+  }
+
+  /** Highest view direction Y guaranteed to hit water for a camera this far above the waterline. */
+  coversBelow(height: number) {
+    // Measured for this spectrum. Recheck the wave heights if its scale or swell changes.
+    const sigma = Math.min(2.5, 0.77 + 0.1 * this.uniforms.windSpeed.value);
+    if (height <= 5 * sigma) return -2; // A crest could reach the camera.
+    // Allow for deep troughs and sideways displacement at the grid rim.
+    const drop = height + 6.5 * sigma;
+    return -drop / Math.hypot(drop, this.radius * 0.95);
   }
 
   dispose() {

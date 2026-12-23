@@ -102,8 +102,8 @@ export function car(materials: MaterialSet, state: FinishState) {
     if ((o as Mesh).isMesh) (o as Mesh).receiveShadow = true;
   });
 
-  return { group, update(travelling: boolean) {
-    carLit.value = travelling ? 1 : 0;
+  return { group, update(traveling: boolean) {
+    carLit.value = traveling ? 1 : 0;
     light.intensity = 1.5 + 4 * state.nightLights.value;
   } };
 }

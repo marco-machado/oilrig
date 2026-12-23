@@ -1,4 +1,4 @@
-/** Optional audio instance. The host supplies seconds, world-space positions in metres,
+/** Optional audio instance. The host supplies seconds, world-space positions in meters,
  * and a separate channel per instance. A sound does not need a visual model. */
 export interface Sound<Inputs = object, Event = never> {
   readonly update?: (deltaSeconds: number, inputs: Readonly<Inputs>) => void;

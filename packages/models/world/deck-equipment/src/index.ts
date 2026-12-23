@@ -96,7 +96,7 @@ export function createEquipment(def: Definition, options: Values) {
     switch (kind) {
       case 'windsock': {
         const h = Number(values.mastHeight);
-        const mast = new Mesh(tubeGeometry([0, 0, 0], [0, h, 0], 0.06), materials.steelGrey);
+        const mast = new Mesh(tubeGeometry([0, 0, 0], [0, h, 0], 0.06), materials.steelGray);
         mast.receiveShadow = mast.castShadow = true;
         const sock = windsock(state);
         sock.position.y = h - 0.1;
@@ -109,7 +109,7 @@ export function createEquipment(def: Definition, options: Values) {
         break;
       }
       case 'boarding-ladder':
-        group.add(ladder(Number(values.width), Number(values.height), Math.max(0.15, Number(values.spacing)), materials.steelGrey));
+        group.add(ladder(Number(values.width), Number(values.height), Math.max(0.15, Number(values.spacing)), materials.steelGray));
         break;
       case 'dock-fender': {
         const half = Number(values.length) / 2;

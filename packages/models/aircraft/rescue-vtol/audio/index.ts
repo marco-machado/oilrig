@@ -33,9 +33,10 @@ export async function createSound(host: AudioHost, length = 12) {
         motor?.update({ frequency: inCabin ? 1800 : Math.max(500, 18000 * Math.exp(-distance / 380)), smoothing: 0.1 });
 
         const speed = aboard ? Math.hypot(...velocity) : 0;
-        if (speed && !wind?.active) wind = noise.play({ loop: true, gain: 0, filter: 'bandpass', q: 1.4 });
+        const frequency = Math.min(inCabin ? 520 : 18000, 380 + speed * 11.5);
+        if (speed && !wind?.active) wind = noise.play({ loop: true, gain: 0, filter: 'bandpass', frequency, q: 1.4 });
         wind?.update({ gain: Math.min(0.5, (speed * 0.7 / 18) ** 2 * 0.6) * (inCabin ? 0.6 : 1), smoothing: 0.4 });
-        wind?.update({ frequency: Math.min(inCabin ? 520 : 18000, 380 + speed * 11.5), smoothing: 0.6 });
+        wind?.update({ frequency, smoothing: 0.6 });
       },
     } satisfies Sound<RotorInputs>;
   } catch (error) {

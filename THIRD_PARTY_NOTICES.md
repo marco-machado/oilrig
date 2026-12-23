@@ -4,7 +4,7 @@ Oilrig's code was written for this project. It adapts the following open-source 
 
 ## FFT ocean: owenyuwono/poseidon (MIT), after gasgiant/FFT-Ocean (MIT)
 
-`apps/client/src/env/ocean/fft.ts`, `spectrum.ts` and `simulation.ts` port the GPU Stockham inverse FFT, the Horvath (2015) JONSWAP/TMA spectrum with directional spreading, the wavenumber-weighted choppiness, and the Jacobian foam accumulator. They follow https://github.com/owenyuwono/poseidon, which ports https://github.com/gasgiant/FFT-Ocean.
+The files `fft.ts`, `spectrum.ts` and `simulation.ts` in both `apps/client/src/env/ocean/` and `packages/models/environment/ocean/src/` port the GPU Stockham inverse FFT, the Horvath (2015) JONSWAP/TMA spectrum with directional spreading, the wavenumber-weighted choppiness, and the Jacobian foam accumulator. They follow https://github.com/owenyuwono/poseidon, which ports https://github.com/gasgiant/FFT-Ocean.
 
 ```
 MIT License — Copyright (c) 2026 owenyuwono (poseidon); Copyright (c) 2020 Ivan Pensionerov (FFT-Ocean)
@@ -27,7 +27,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SO
 
 ## Sky: three.js SkyMesh (MIT)
 
-`apps/client/src/env/sky.ts` adapts the Preetham scattering and procedural clouds from `three/examples/jsm/objects/SkyMesh.js`. It adds stars, a phase-lit moon, haze, overcast and storm handling. Copyright © 2010–2026 three.js authors, MIT License.
+`apps/client/src/env/sky.ts` and `packages/models/environment/sky/src/sky.ts` adapt the Preetham scattering and procedural clouds from `three/examples/jsm/objects/SkyMesh.js`. Both add stars, a phase-lit moon, haze, overcast and storm handling. Copyright © 2010–2026 three.js authors, MIT License.
 
 ## Astronomy formulas
 
@@ -39,6 +39,8 @@ Both are reimplemented in `packages/shared/src/sim/astronomy.ts`.
 ## Sound effects: ElevenLabs
 
 The files in `apps/client/public/sfx` (footsteps on each surface, the drone's rotors, the elevator's motor, chime and doors, the sliding doors) were generated for this project with the ElevenLabs sound-effects API (`eleven_text_to_sound_v2`) by `scripts/sfx.ts`, which also cuts the footstep takes into single steps. Their use is governed by the ElevenLabs terms of service for the account that generated them.
+
+The packages include copies of these recordings in `packages/audio/src/footsteps/`, `packages/models/world/platform/audio/`, `packages/models/world/bridge/audio/`, `packages/models/aircraft/manta/audio/` and `packages/models/aircraft/rescue-vtol/audio/`.
 
 ## Fonts: Instrument Sans, Instrument Serif, JetBrains Mono (SIL Open Font License 1.1)
 

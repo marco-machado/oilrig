@@ -3,7 +3,7 @@ import type { Definition } from '@oilrig/model-api';
 const amount = (label: string, initial = 0) => ({
   type: 'range' as const, label, initial, min: 0, max: 1, step: 0.01,
 });
-const metres = (label: string, initial = 0, min = -1000) => ({
+const meters = (label: string, initial = 0, min = -1000) => ({
   type: 'range' as const, label, initial, min, max: 1000, step: 0.1, unit: ' m',
 });
 const rain = {
@@ -12,26 +12,26 @@ const rain = {
   night: amount('Night lights'),
   lightning: amount('Lightning'),
   fogColor: { type: 'color' as const, label: 'Sky light', initial: '#b9c2d4' },
-  surfaceY: metres('Surface height'),
-  coverX: metres('Roof X'),
-  coverZ: metres('Roof Z'),
-  coverY: metres('Roof height', 3),
-  coverWidth: metres('Roof width', 0, 0),
-  coverDepth: metres('Roof depth', 0, 0),
+  surfaceY: meters('Surface height'),
+  coverX: meters('Roof X'),
+  coverZ: meters('Roof Z'),
+  coverY: meters('Roof height', 3),
+  coverWidth: meters('Roof width', 0, 0),
+  coverDepth: meters('Roof depth', 0, 0),
 };
 const wind = {
   windSpeed: { type: 'range' as const, label: 'Wind speed', min: 0, max: 50, step: 0.1, initial: 5, unit: ' m/s' },
   windDirection: { type: 'range' as const, label: 'Wind direction', min: 0, max: 360, step: 1, initial: 90, unit: '°' },
 };
 const surface = {
-  surfaceWidth: metres('Splash surface width', 40, 0),
-  surfaceDepth: metres('Splash surface depth', 40, 0),
+  surfaceWidth: meters('Splash surface width', 40, 0),
+  surfaceDepth: meters('Splash surface depth', 40, 0),
 };
 const spray = {
   sprayStrength: amount('Rotor wash', 0.75),
-  sprayX: metres('Spray X'),
-  sprayY: metres('Spray height'),
-  sprayZ: metres('Spray Z'),
+  sprayX: meters('Spray X'),
+  sprayY: meters('Spray height'),
+  sprayZ: meters('Spray Z'),
   sprayLight: { type: 'color' as const, label: 'Spray light', initial: '#ffffff' },
 };
 

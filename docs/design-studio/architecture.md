@@ -23,16 +23,27 @@ apps/server ─┘
 
 | Location | Responsibility | Boundary |
 | --- | --- | --- |
-| [Model API](../../packages/model-api/src/index.ts) | Typed model inputs, parameters, registry, preset validation, character motion | Runtime works in Node without a renderer or DOM. Three.js appears only in types. |
+| [Model API](../../packages/model-api/src/index.ts) | Typed model and sound contracts, parameters, registry, preset validation, character motion | Runtime works in Node without a renderer or DOM. Three.js appears only in types. |
 | [Geometry](../../packages/shared/geometry/index.ts) | Tubes, tapered sections, merged fittings, parametric surfaces, reusable body parts and attitude display drawing | A separate workspace inside shared keeps Three.js out of the simulation. Both the client and models can use it. |
 | [Aircraft](../../packages/models/aircraft) | Each airframe’s definitions, dimensions, geometry, materials, instruments and animation | No app imports, scene ownership, sibling models or simulation state. |
 | [Characters](../../packages/models/characters) | Each body’s procedural geometry, idle and movement animation | Hosts choose time and motion. Server AI, pathfinding and player avatars stay in Oilrig. |
+| [World models](../../packages/models/world) | Platform and elevator, Bridge and doors, deck equipment, lighting, furniture, landscaping and tender | Hosts place the models and supply motion. Packages expose individual parts through subpaths. |
+| [Environment models](../../packages/models/environment) | Sky, ocean and particle effects | The host supplies weather inputs and the initialized WebGPU renderer for ocean compute. |
+| [Audio](../../packages/audio) | Web Audio playback, spatialization, filters and shared footsteps | The host owns the audio context. Each model owns its other effects through an optional `/audio` entry. |
 | [Model Studio](../../packages/model-studio/src/index.ts) | Embeddable inspector, renderer, controls, layout editor, GLB, cleanup, module sandbox | Takes a catalog from its host. No built-in aircraft, characters or game assets. |
 | [Design Studio](../../apps/design-studio/src/main.ts) | Catalog, navigation, camera presets, references, neutral stage, import and export UI, offline build | Consumes the private workspaces directly. It has its own Vite entry, CSS and renderer. |
 | [Simulation](../../packages/shared/src/layout/aircraft.ts) | Approved aircraft, preset selection, contact and collision conversion, flight limits and network signature | Imports data entry points only. |
 | [Oilrig client](../../apps/client/src/world/drone.ts) | Flight telemetry, world placement, lighting, sound, spray, crew and camera integration | Loads the two playable visual factories. The platform, helipad, sky and ocean remain in the game. |
 
-### Catalog
+### Standalone packages
+
+The world and environment packages work independently of the Studio catalog and the game. Each package has a renderer-free `/definition` entry. The host can use a complete model or import a single part such as `@oilrig/platform/elevator` or `@oilrig/bridge/sliding-door`.
+
+- **World** — `@oilrig/platform`, `@oilrig/bridge`, `@oilrig/deck-equipment`, `@oilrig/lighting`, `@oilrig/furniture`, `@oilrig/landscaping` and `@oilrig/tender`.
+- **Environment** — `@oilrig/sky`, `@oilrig/ocean` and `@oilrig/particle-effects`. Pass `{ renderer }` as the second argument to the ocean factory. Read `ocean.cascades` again after changing quality. Set `sky.sky.hiddenBelow.value` to `ocean.coversBelow(cameraHeightAboveWater)` for the main pass and restore `-2` for other passes. Use `setExclusion({ worldToVolume, halfExtents })` on rain to keep streaks outside a cabin and `setExclusion(null)` to clear it.
+- **Audio** — Create a host with `createAudioHost(context)` from `@oilrig/audio`. Call `await createSound(host)` from `@oilrig/audio/footsteps` or a model’s `/audio` entry. Platform, Bridge, sky, ocean, particle effects, Manta and Rescue VTOL provide these entries. The Bridge’s `onMove` callback receives a motion event that can be passed to the corresponding door sound’s `trigger` method.
+
+### Studio catalog
 
 | Model | Workspace and source | Native input | Used in Oilrig |
 | --- | --- | --- | --- |

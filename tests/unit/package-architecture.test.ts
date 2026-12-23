@@ -1,11 +1,53 @@
-import { Box3, Group, Mesh, PointLight } from 'three/webgpu';
+import { Box3, Group, Mesh, PointLight, Vector3 } from 'three/webgpu';
 import { expect, test } from 'vitest';
 import { getLayout } from '@oilrig/shared';
+import * as sharedDimensions from '@oilrig/shared/layout/dims.ts';
+import * as platformDimensions from '../../packages/models/world/platform/src/dimensions.ts';
 import { createModel as platform } from '@oilrig/platform';
 import { createModel as elevator } from '@oilrig/platform/elevator';
 import { createModel as stairs } from '@oilrig/platform/stairs';
-import { createModel as bridge } from '@oilrig/bridge';
+import { createModel as bridge, definition as bridgeDefinition, type DoorMove } from '@oilrig/bridge';
 import { createModel as door } from '@oilrig/bridge/sliding-door';
+
+test('standalone dimensions match the shared platform and Bridge layout', () => {
+  // The shared elevator also includes simulation settings and stop labels.
+  expect({ ...sharedDimensions }).toMatchObject({ ...platformDimensions });
+  const { x0, x1, z0, z1, floor } = sharedDimensions.BRIDGE;
+  const model = bridge();
+  model.group.position.set((x0 + x1) / 2, floor, (z0 + z1) / 2);
+  model.group.updateMatrixWorld();
+  const layout = getLayout();
+  for (const kind of ['bridge-floor', 'roof']) {
+    const box = layout.elements.find(e => e.kind === kind);
+    if (box?.type !== 'box') throw new Error('Missing ' + kind);
+    const bounds = new Box3().setFromObject(model.group.getObjectByName(kind)!);
+    expect(bounds.getCenter(new Vector3()).distanceTo(new Vector3(...box.center))).toBeCloseTo(0, 5);
+    expect(bounds.getSize(new Vector3()).distanceTo(new Vector3(...box.size))).toBeCloseTo(0, 5);
+  }
+  const panels = model.group.getObjectsByProperty('name', 'panel');
+  expect(panels).toHaveLength(layout.doors.length);
+  for (const { center, size } of layout.doors) {
+    const panel = panels.find(p => p.getWorldPosition(new Vector3()).distanceTo(new Vector3(...center)) < 1e-5);
+    const glass = new Box3().setFromObject(panel!.children[0]);
+    expect(glass.getSize(new Vector3()).distanceTo(new Vector3(...size))).toBeCloseTo(0, 5);
+  }
+  model.dispose();
+});
+
+test('the smallest roof keeps the sliding panel and handles clear of the south columns', () => {
+  const field = bridgeDefinition.parameters.overhang;
+  if (field.type !== 'range') throw new Error('Missing overhang range');
+  const model = bridge({ overhang: field.min, southWest: 0.5 });
+  const columns = model.group.getObjectByName('roof-column')!;
+  const panel = model.group.getObjectByName('southWest')!.getObjectByName('panel')!;
+  const edge = new Box3().setFromObject(panel).max.z;
+  const positions = (columns.children[0] as Mesh).geometry.getAttribute('position');
+  for (let i = 0; i < positions.count; i++) {
+    const z = positions.getZ(i);
+    if (z > 0) expect(z).toBeGreaterThan(edge);
+  }
+  model.dispose();
+});
 
 test('the platform owns the structure and lift, with independently switchable sections', () => {
   const model = platform();
@@ -127,5 +169,43 @@ test('a detached sliding door uses the panel height for its sensor, independentl
   expect(panel.position.x).toBe(0);
   model.update(0, { open: 0.5 });
   expect(panel.position.x).toBeCloseTo(-1.14);
+  model.dispose();
+});
+
+test('door movement reports the world position and remaining time only at starts and reversals', () => {
+  const model = bridge();
+  const parent = new Group().add(model.group);
+  parent.position.set(10, 2, 4);
+  parent.rotation.y = Math.PI / 2;
+  const moves: DoorMove[] = [];
+  model.onMove = move => moves.push(move);
+  model.setVisitors([[2, 0, -8]]);
+  model.update(0);
+  expect(moves).toHaveLength(0);
+  model.update(0.2);
+  model.update(0.4);
+  model.setVisitors([]);
+  model.update(1.5);
+  expect(moves).toHaveLength(1);
+  expect(moves[0]).toMatchObject({ id: 'north', type: 'slide', seconds: 0.6 });
+  expect(new Vector3(...moves[0].position).distanceTo(new Vector3(2.93, 3.56, 2))).toBeCloseTo(0);
+  model.update(0.15);
+  model.setVisitors([[2, 0, -8]]);
+  model.update(0.1);
+  model.update(0.1);
+  expect(moves.map(m => m.type)).toEqual(['slide', 'slide', 'reverse']);
+  expect(moves[2].seconds).toBeCloseTo(0.15);
+  model.dispose();
+});
+
+test('a standalone door retains its movement callback when resized', () => {
+  const model = door();
+  const moves: DoorMove[] = [];
+  model.onMove = move => moves.push(move);
+  model.update(0, { doorWidth: 1.8, open: 0.5 });
+  model.setVisitors([[0, 0, 1]]);
+  model.update(0.1);
+  expect(moves).toHaveLength(1);
+  expect(moves[0]).toMatchObject({ id: 'open', type: 'slide', seconds: 0.3 });
   model.dispose();
 });

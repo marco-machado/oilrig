@@ -66,7 +66,7 @@ export class FFT {
 
   /**
    * Transform all N×N layers in place. The result still carries the sign (-1)^(x+y) of the
-   * centred spectrum: whoever reads it multiplies by `1 - 2·((x + y) mod 2)`.
+   * centered spectrum: whoever reads it multiplies by `1 - 2·((x + y) mod 2)`.
    */
   build(fields: Buf[], layers: number): Kernel[] {
     return fields.flatMap((field) => [this.transform(field, layers, false), this.transform(field, layers, true)]);

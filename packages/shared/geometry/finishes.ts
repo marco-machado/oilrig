@@ -28,10 +28,11 @@ import {
   mx_cell_noise_vec3,
   mx_fractal_noise_float,
   mx_noise_float,
+  modelWorldMatrixInverse,
+  normalLocal,
   normalWorld,
   normalize,
   positionLocal,
-  positionWorld,
   uniform,
   saturate,
   select,
@@ -40,6 +41,7 @@ import {
   step,
   vec2,
   vec3,
+  vec4,
 } from 'three/tsl';
 export { disposeTree, visualModel } from './visual.ts';
 
@@ -124,7 +126,8 @@ function grating(state: Palette, opts: { base: number; period: [number, number];
   m.alphaHash = true;
   m.side = DoubleSide;
   const p = positionLocal;
-  const V = normalize(cameraPosition.sub(positionWorld));
+  const eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz;
+  const V = normalize(eye.sub(p));
   const vy = max(abs(V.y), 0.05);
   const s = p.xz;
   const [pa, pb] = opts.period;
@@ -140,7 +143,7 @@ function grating(state: Palette, opts: { base: number; period: [number, number];
   const cA = coverage(s.y, pa, opts.half[0], opts.depth[0], abs(V.z));
   const cB = coverage(s.x, pb, opts.half[1], opts.depth[1], abs(V.x));
   const cov = float(1).sub(float(1).sub(cA).mul(float(1).sub(cB)));
-  const horizontal = abs(normalWorld.y).greaterThan(0.5);
+  const horizontal = abs(normalLocal.y).greaterThan(0.5);
   m.opacityNode = select(horizontal, cov, float(1));
   // Bar tops catch the light; between them you look into the dark depth of the grating.
   const zero = float(0);
@@ -156,13 +159,13 @@ function grating(state: Palette, opts: { base: number; period: [number, number];
   return m;
 }
 
-function teak(state: Palette) {
+function teak(state: Palette, grainAxis: 'x' | 'z') {
   const m = new MeshStandardNodeMaterial();
   const p = positionLocal;
   const W = 0.14;
   const L = 2.4;
-  const across = p.z;
-  const along = p.x;
+  const across = grainAxis === 'x' ? p.z : p.x;
+  const along = grainAxis === 'x' ? p.x : p.z;
   const row = floor(across.div(W));
   const off = hash(row.add(10000)).mul(L);
   const seg = floor(along.add(off).div(L));
@@ -188,7 +191,7 @@ function teak(state: Palette) {
 
 // Worley noise with unit jitter. The speck fades to zero at 0.08 cell, so only
 // cells intersecting that radius can contribute. At most two per axis, versus
-// the general nearest-point search over all 27 neighbours.
+// the general nearest-point search over all 27 neighbors.
 const concreteSpeck = Fn(([p]: Node[]) => {
   const radius = 0.08;
   const cell = floor(p).toVar();
@@ -201,7 +204,7 @@ const concreteSpeck = Fn(([p]: Node[]) => {
     Loop(axis('y'), ({ y }: Node) => {
       Loop(axis('z'), ({ z }: Node) => {
         const offset = vec3(x, y, z);
-        // Keep MaterialX’s centring and rounding for jitter = 1.
+        // Keep MaterialX’s centering and rounding for jitter = 1.
         const point = mx_cell_noise_vec3(cell.add(offset)).sub(0.5).add(0.5);
         const delta = offset.add(point).sub(local);
         nearest.assign(min(nearest, dot(delta, delta)));
@@ -239,7 +242,7 @@ function plaster() {
  */
 function glass(opacity: number) {
   return new MeshPhysicalNodeMaterial({
-    // Dark body colour: clear glass reflects and tints but has no diffuse of its own; a pale
+    // Dark body color: clear glass reflects and tints but has no diffuse of its own; a pale
     // one lit up like a lampshade under the landing light and read milky by day.
     color: new Color(0x1a2423),
     metalness: 0,
@@ -302,10 +305,10 @@ function simple(hex: number, roughness: number, metalness = 0) {
   return m;
 }
 
-/** Woven upholstery. Each piece sets its own colour through vertex colours. */
+/** Woven upholstery. Each piece sets its own color through vertex colors. */
 function fabric() {
   const m = new MeshStandardNodeMaterial();
-  m.vertexColors = true;
+  // The color node reads the attribute directly. Enabling vertexColors would tint it twice.
   const p = positionLocal;
   const weave = n01(mx_noise_float(p.mul(vec3(260, 90, 260)))).mul(0.5).add(n01(mx_noise_float(p.mul(vec3(90, 260, 90)))).mul(0.5));
   const mottle = n01(mx_fractal_noise_float(p.mul(3), 3, 2, 0.5));
@@ -342,10 +345,11 @@ export function createMaterials(state: FinishState, altitude = 20, pad: Pad = { 
   const factories = {
     steelYellow: () => paintedSteel(palette, 0xf0b20a, 1),
     steelDark: () => paintedSteel(palette, 0x2b2a28, 1.4),
-    steelGrey: () => bareSteel(palette, 0x8b8e90),
+    steelGray: () => bareSteel(palette, 0x8b8e90),
     grating: () => grating(palette, { base: 0x8e9193, period: [0.034, 0.1], half: [0.0028, 0.0025], depth: [0.03, 0.012], metal: 0.45 }),
     net: () => grating(palette, { base: 0x1f2224, period: [0.1, 0.1], half: [0.006, 0.006], depth: [0.01, 0.01], metal: 0 }),
-    teak: () => teak(palette),
+    teak: () => teak(palette, 'x'),
+    teakZ: () => teak(palette, 'z'),
     concrete: () => concrete(),
     plaster: () => plaster(),
     mullion: () => simple(0x17181a, 0.38, 0.6),

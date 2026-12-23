@@ -1,9 +1,10 @@
 import { defaults, type ModelContext, type Values } from '@oilrig/model-api';
 import { Group, MathUtils, type WebGPURenderer } from 'three/webgpu';
 import { definition, quality } from './definition.ts';
+import type { Cascade } from './simulation.ts';
 import { Ocean, type Piercing } from './ocean.ts';
 
-export { definition, type Piercing };
+export { definition, type Cascade, type Piercing };
 export const parameters = definition.parameters;
 
 export function createModel(options: Values = {}, context?: ModelContext) {
@@ -25,15 +26,16 @@ export function createOcean(renderer: WebGPURenderer, options: Values = {}, pier
   let disposed = false;
   function update(dt: number, patch: Values = {}) {
     if (disposed) return;
-    Object.assign(values, patch);
-    if (!ocean || resolution !== values.quality) {
-      const key = String(values.quality);
-      if (!Object.hasOwn(quality, key)) throw new Error('Unsupported ocean resolution.');
+    const key = Object.hasOwn(patch, 'quality') ? patch.quality : values.quality;
+    if (!ocean || resolution !== key) {
+      if (typeof key !== 'string' || !Object.hasOwn(quality, key)) throw new Error('Unsupported ocean resolution.');
+      const next = new Ocean(renderer, quality[key as keyof typeof quality], piercings);
       ocean?.dispose();
-      ocean = new Ocean(renderer, quality[key as keyof typeof quality], piercings);
+      ocean = next;
       resolution = key;
       group.add(ocean.mesh);
     }
+    Object.assign(values, patch);
     time += dt;
     const u = ocean.uniforms;
     u.time.value = time;
@@ -61,7 +63,13 @@ export function createOcean(renderer: WebGPURenderer, options: Values = {}, pier
 
   try {
     update(0);
-    return { group, update, dispose };
+    return {
+      group, update, dispose,
+      /** Borrowed textures for wave sampling. Read again after changing quality. */
+      get cascades(): readonly Cascade[] { return ocean?.sim.cascades ?? []; },
+      /** Use for the main sky pass only. Height is relative to the local waterline in meters. */
+      coversBelow(height: number) { return ocean?.coversBelow(height) ?? -2; },
+    };
   } catch (error) {
     dispose();
     throw error;

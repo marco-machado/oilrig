@@ -47,7 +47,7 @@ export function createFixture(def: Definition, options: Values) {
       case 'floodlight':
         head = new Mesh(new BoxGeometry(0.34, 0.26, 0.14), bulb);
         head.position.y = 0.65;
-        group.add(new Mesh(pole(0, 0.55, 0.04), materials.steelGrey), head);
+        group.add(new Mesh(pole(0, 0.55, 0.04), materials.steelGray), head);
         light.userData.aim = new Vector3();
         light.userData.cone = 0.62;
         break;

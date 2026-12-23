@@ -41,6 +41,17 @@ export function buffers(ctx: BaseAudioContext) {
   };
 }
 
+/** Interrupt a ramp at its current level before scheduling the next gain change. */
+function holdGain(param: AudioParam, now: number) {
+  if (typeof param.cancelAndHoldAtTime === 'function') {
+    param.cancelAndHoldAtTime(now);
+  } else {
+    const current = param.value;
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(current, now);
+  }
+}
+
 /** A factory may dispose a channel while its last fade is still playing. Keep every
  * source until it ends or the channel releases it, including future scheduled starts. */
 export function channel(ctx: BaseAudioContext, destination: AudioNode, cache: ReturnType<typeof buffers>,
@@ -60,10 +71,12 @@ export function channel(ctx: BaseAudioContext, destination: AudioNode, cache: Re
     const start = ctx.currentTime + (options.delay ?? 0);
     const gain = ctx.createGain();
     gain.gain.value = options.gain ?? 1;
+    let fadeEnd = 0;
     if (options.gainEnvelope) envelope(gain.gain, options.gainEnvelope, start);
     else if (options.fadeIn) {
+      fadeEnd = start + options.fadeIn;
       gain.gain.setValueAtTime(0, start);
-      gain.gain.linearRampToValueAtTime(options.gain ?? 1, start + options.fadeIn);
+      gain.gain.linearRampToValueAtTime(options.gain ?? 1, fadeEnd);
     }
 
     const filter = options.filter || options.frequencyEnvelope ? ctx.createBiquadFilter() : undefined;
@@ -105,7 +118,13 @@ export function channel(ctx: BaseAudioContext, destination: AudioNode, cache: Re
       update({ gain: level, rate, position, filter: type, frequency, smoothing }) {
         if (!active) return;
         const now = ctx.currentTime;
-        if (level !== undefined) target(gain.gain, level, now, smoothing);
+        if (level !== undefined) {
+          if (now < fadeEnd) {
+            holdGain(gain.gain, now);
+            fadeEnd = 0;
+          }
+          target(gain.gain, level, now, smoothing);
+        }
         if (rate !== undefined) target(source.playbackRate, rate, now, smoothing);
         if (panner && position) place(panner, position, now, smoothing);
         if (filter && type && type !== filter.type) filter.type = type;
@@ -116,7 +135,7 @@ export function channel(ctx: BaseAudioContext, destination: AudioNode, cache: Re
         if (fade <= 0) return cancel();
         active = false;
         const now = ctx.currentTime;
-        gain.gain.cancelScheduledValues(now);
+        holdGain(gain.gain, now);
         gain.gain.setTargetAtTime(0, now, fade / 6);
         source.stop(now + fade);
       },

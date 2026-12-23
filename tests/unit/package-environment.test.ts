@@ -8,7 +8,7 @@ import * as streaks from '@oilrig/particle-effects/rain-streaks';
 import * as spray from '@oilrig/particle-effects/rotor-spray';
 import { createModel as sky } from '@oilrig/sky';
 import { definition as skyDefinition } from '@oilrig/sky/definition';
-import { Group, type Mesh } from 'three/webgpu';
+import { Group, Matrix4, type Mesh, Vector3 } from 'three/webgpu';
 import { expect, test } from 'vitest';
 
 test('environment presets carry controls and never the host renderer', () => {
@@ -35,6 +35,20 @@ test('particle effects can be placed individually without instantiating sibling 
   }
 });
 
+test('a host can set and clear a cabin on the rain model without rebuilding the streaks', () => {
+  for (const model of [effects(), streaks.createModel()]) {
+    const drops = model.group.getObjectByName('rain-streaks');
+    const worldToVolume = new Matrix4().makeRotationY(0.5).setPosition(3, 2, 1);
+    const halfExtents = new Vector3(1.5, 2, 6);
+    model.setExclusion({ worldToVolume, halfExtents });
+    model.update(0.1);
+    expect(() => model.setExclusion({ worldToVolume, halfExtents: new Vector3() })).toThrow(/positive/);
+    model.setExclusion(null);
+    expect(model.group.getObjectByName('rain-streaks')).toBe(drops);
+    model.dispose();
+  }
+});
+
 test('rain and spray retain independent controls when the host changes only one value', () => {
   const model = effects({ rain: 0, sprayStrength: 1, drops: 1000 });
   const drops = model.group.getObjectByName('rain-streaks') as Mesh;
@@ -52,6 +66,8 @@ test('rain and spray retain independent controls when the host changes only one 
 test('a sky applies edits while paused and advances only its own cloud and star clocks', () => {
   const a = sky({ sunElevation: 30, sunAzimuth: 120, moonElevation: 30, moonAzimuth: 120 });
   const b = sky();
+  expect(a.sky.hiddenBelow.value).toBe(-2);
+  a.sky.hiddenBelow.value = -0.25;
   expect(a.sky.moonIllumination.value).toBeCloseTo(0);
   a.update(2, { cloudCover: 1 });
   const cloudTime = a.sky.cloudTime.value;
@@ -61,6 +77,8 @@ test('a sky applies edits while paused and advances only its own cloud and star 
   expect(a.sky.cloudCoverage.value).toBe(1);
   expect(a.sky.lightning.value).toBe(0.8);
   expect(a.sky.cloudTime.value).toBe(cloudTime);
+  expect(a.sky.hiddenBelow.value).toBe(-0.25);
+  expect(b.sky.hiddenBelow.value).toBe(-2);
   expect(a.sky.time.value).toBe(2);
   expect(b.sky.time.value).toBe(0);
   expect(b.sky.lightning.value).toBe(0);

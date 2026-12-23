@@ -1,8 +1,16 @@
-import { BoxGeometry, type BufferGeometry, Group, type Material, Mesh, MeshStandardNodeMaterial } from 'three/webgpu';
+import { BoxGeometry, type BufferGeometry, Group, type Material, Mesh, MeshStandardNodeMaterial, Vector3 } from 'three/webgpu';
 import { color, fract, positionLocal, smoothstep, vec2 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tubeGeometry, type Vec3 } from '@oilrig/geometry';
 import type { FinishState, MaterialSet } from '@oilrig/geometry/finishes';
+
+/** Can be passed directly to the corresponding door sound. Position is in world space. */
+export interface DoorMove {
+  id: string;
+  type: 'slide' | 'reverse';
+  position: Vec3;
+  seconds: number;
+}
 
 export interface Door {
   id: string;
@@ -85,17 +93,33 @@ export function slidingDoor(def: Door, materials: MaterialSet, state: FinishStat
   };
   const strips = [-0.17, 0.1].map(out => at(0, top - 0.035, out, len + 0.1, 0.035, 0.05));
   fixed(mergeGeometries(strips, false)!, header);
-  fixed(at(0, floor + 0.006, 0, len + 0.2, 0.014, 0.42), materials.steelGrey);
+  fixed(at(0, floor + 0.006, 0, len + 0.2, 0.014, 0.42), materials.steelGray);
   fixed(at(0, floor - 0.062, 0.95, Math.min(len - 0.3, 1.8), 0.016, 0.9), mat);
 
   g.name = 'panel';
   let progress = 0;
   let hold = 0;
   let manual: number | undefined;
-  function advance(seconds: number, target: number) {
-    progress += Math.sign(target - progress) * Math.min(Math.abs(target - progress), seconds / SLIDE);
+  let direction = 0;
+  function advance(seconds: number, target: number, onMove?: (event: DoorMove) => void) {
+    if (seconds <= 0) return;
+    const next = Math.sign(target - progress);
+    const remaining = Math.abs(target - progress) * SLIDE;
+    if (next && next !== direction) {
+      onMove?.({
+        id: def.id, type: direction ? 'reverse' : 'slide', seconds: remaining,
+        position: group.localToWorld(new Vector3(...def.center)).toArray(),
+      });
+    }
+    if (remaining <= seconds + 1e-12) {
+      progress = target;
+      direction = 0;
+    } else {
+      progress += next * seconds / SLIDE;
+      direction = next;
+    }
   }
-  const update = (dt: number, opening: number, people: readonly Vec3[]) => {
+  const update = (dt: number, opening: number, people: readonly Vec3[], onMove?: (event: DoorMove) => void) => {
     // A visitor on either side holds this door open. Hysteresis prevents chatter at the jamb.
     const slack = hold > 0 ? 0.3 : 0;
     const near = people.some(([x, y, z]) => {
@@ -106,16 +130,18 @@ export function slidingDoor(def: Door, materials: MaterialSet, state: FinishStat
     });
     if (near) {
       hold = 1.5;
-      advance(dt, 1);
+      advance(dt, 1, onMove);
     } else {
       // A single long frame can include the end of opening, the hold and part of closing.
       const held = Math.min(dt, hold);
-      advance(held, 1);
+      advance(held, 1, onMove);
       hold -= held;
       // A rounding residue after 90 frames at 60 Hz must not keep the wider sensor active.
       if (hold < 1e-12) hold = 0;
-      if (dt === 0 && hold === 0 && manual !== opening) progress = opening;
-      else advance(dt - held, opening);
+      if (dt === 0 && hold === 0 && manual !== opening) {
+        progress = opening;
+        direction = 0;
+      } else advance(dt - held, opening, onMove);
     }
     manual = opening;
     const travel = (len - 0.12) * progress * progress * (3 - 2 * progress);

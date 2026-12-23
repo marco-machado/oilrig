@@ -54,7 +54,7 @@ function frequencyDerivative(k: N, g: N, depth: N) {
   return g.mul(depth.mul(k).div(ch).div(ch).add(th)).div(f).div(2);
 }
 
-function normalisationFactor(s: N) {
+function normalizationFactor(s: N) {
   const s2 = s.mul(s);
   const s3 = s2.mul(s);
   const s4 = s3.mul(s);
@@ -63,7 +63,7 @@ function normalisationFactor(s: N) {
   return mix(a, b, step(float(5), s));
 }
 
-const cosine2s = (theta: N, s: N) => normalisationFactor(s).mul(pow(abs(cos(theta.mul(0.5))), s.mul(2)));
+const cosine2s = (theta: N, s: N) => normalizationFactor(s).mul(pow(abs(cos(theta.mul(0.5))), s.mul(2)));
 
 function spreadPower(omega: N, peakOmega: N) {
   const r = omega.div(peakOmega);

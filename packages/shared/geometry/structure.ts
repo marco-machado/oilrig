@@ -89,7 +89,7 @@ class GeometryBins {
   }
 }
 
-/** Box spanning a→b (centre line) with the given cross-section; local Y stays vertical. */
+/** Box spanning a→b (center line) with the given cross-section; local Y stays vertical. */
 function orientedBox(a: Vec3, b: Vec3, height: number, width: number): BufferGeometry {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
@@ -176,7 +176,7 @@ function rail(bins: GeometryBins, el: { height: number; points: Vec3[]; material
   }
 }
 
-/** A drawing in local metres, merged by part and finish. No physics or placement data. */
+/** A drawing in local meters, merged by part and finish. No physics or placement data. */
 export class Structure {
   private readonly parts = new Map<string, GeometryBins>();
 

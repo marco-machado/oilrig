@@ -5,7 +5,8 @@ export type Surface = 'metal' | 'grating' | 'wood' | 'stone' | 'hollow' | 'soft'
 export interface FootstepEvent {
   surface: Surface;
   gait: 'walk' | 'run';
-  foot: 'left' | 'right';
+  /** Omit the side for a centered, two-footed landing. */
+  foot?: 'left' | 'right';
   strength?: number;
 }
 type Key = keyof typeof cuts;
@@ -60,7 +61,7 @@ export async function createSound(host: AudioHost) {
         const level = (gait === 'run' ? 0.24 : 0.19) * strength * gain * (0.96 + Math.random() * 0.08);
         clip.play({
           offset, duration, gain: Math.max(0, Math.min(1.4, level)),
-          rate: 0.94 + Math.random() * 0.12, pan: foot === 'left' ? -0.14 : 0.14,
+          rate: 0.94 + Math.random() * 0.12, pan: foot === 'left' ? -0.14 : foot === 'right' ? 0.14 : 0,
         });
       },
     } satisfies Sound<object, FootstepEvent>;

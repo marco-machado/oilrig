@@ -60,7 +60,7 @@ export function factory(def: Definition, part?: PartId) {
     } else if (part === 'elevator-car') {
       const cabin = car(materials, state);
       group.add(cabin.group);
-      pose = values => cabin.update(Boolean(values.travelling));
+      pose = values => cabin.update(Boolean(values.traveling));
     } else if (part === 'elevator-doors') {
       const landing = doors(materials);
       group.add(landing.group);

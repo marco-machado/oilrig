@@ -1,5 +1,7 @@
 import { streaks } from './definition.ts';
-import { particleFactory } from './factory.ts';
+import { rainFactory } from './factory.ts';
+
+export type { RainExclusion } from './factory.ts';
 
 export { streaks as definition };
-export const createModel = particleFactory(streaks);
+export const createModel = rainFactory(streaks);

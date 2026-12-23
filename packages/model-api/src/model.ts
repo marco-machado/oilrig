@@ -1,4 +1,12 @@
-import type { Object3D } from 'three';
+import type { Object3D, WebGPURenderer } from 'three/webgpu';
+import type { Values } from './index.ts';
+
+/** Host-owned runtime resources. Never serialized with the preset. */
+export interface ModelContext {
+  readonly renderer?: WebGPURenderer;
+}
+
+export type ModelFactory = (options?: Values, context?: ModelContext) => Model<Values>;
 
 /** A Three.js model instance. Its factory owns construction options, its host owns the clock. */
 export interface Model<Inputs = object> {

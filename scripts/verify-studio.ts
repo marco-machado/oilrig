@@ -11,7 +11,7 @@ const run = (...args: string[]) => execFileSync('pnpm', args, { cwd: scratch, st
 try {
   const store = dirname(execFileSync('pnpm', ['store', 'path'], { encoding: 'utf8' }).trim());
   for (const path of ['package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', 'tsconfig.base.json', 'apps/design-studio',
-    'packages/model-api', 'packages/model-studio', 'packages/models', 'packages/shared/geometry', 'examples/modelkit']) {
+    'packages/audio/package.json', 'packages/model-api', 'packages/model-studio', 'packages/models', 'packages/shared/geometry', 'examples/modelkit']) {
     cpSync(path, join(scratch, path), {
       recursive: true, filter: path => !['node_modules', 'dist'].includes(basename(path)),
     });

@@ -1,0 +1,22 @@
+{
+  "name": "@oilrig/deck-equipment",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./definition": "./src/definition.ts",
+    "./windsock": "./src/windsock.ts",
+    "./boarding-ladder": "./src/boarding-ladder.ts",
+    "./dock-fender": "./src/dock-fender.ts",
+    "./mooring-line": "./src/mooring-line.ts"
+  },
+  "dependencies": {
+    "@oilrig/model-api": "workspace:*",
+    "@oilrig/geometry": "workspace:*",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0"
+  }
+}

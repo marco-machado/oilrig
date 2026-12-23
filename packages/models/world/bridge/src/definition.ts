@@ -1,0 +1,38 @@
+import type { Definition, Parameter, Parameters } from '@oilrig/model-api';
+
+const range = (label: string, initial: number, min = 0, max = 1): Parameter =>
+  ({ type: 'range', label, min, max, step: 0.01, initial });
+const height = range('Ceiling height (m)', 3.2, 2.4, 5);
+const overhang = range('Roof overhang (m)', 2, 0.5, 4);
+const doorWidth = range('Door width (m)', 2.4, 1, 3);
+const night = range('Header lighting', 0);
+const wetness = range('Wetness', 0);
+const door = { height, doorWidth, night, wetness };
+
+export const definition: Definition = {
+  id: 'bridge', version: '0.1.0',
+  parameters: {
+    ...door, overhang,
+    roof: { type: 'toggle', label: 'Show roof', initial: true },
+    southWest: range('South door (west)', 0), southEast: range('South door (east)', 0),
+    north: range('North door', 0), west: range('West door', 0), east: range('East door', 0),
+  },
+};
+
+const parts = {
+  floor: {
+    width: range('Width (m)', 32, 1, 60), depth: range('Depth (m)', 14, 1, 40),
+    thickness: range('Thickness (m)', 0.22, 0.05, 1),
+  },
+  roof: { height, overhang },
+  facade: {
+    height, width: range('Width (m)', 14, 4, 60), doorWidth,
+    doorway: { type: 'toggle', label: 'Door opening', initial: true },
+  },
+  'sliding-door': { ...door, open: range('Opening', 0) },
+} satisfies Record<string, Parameters>;
+
+export type PartId = keyof typeof parts;
+export function partDefinition(part: PartId): Definition {
+  return { id: 'bridge-' + part, version: definition.version, parameters: parts[part] };
+}

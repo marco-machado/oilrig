@@ -1,0 +1,17 @@
+{
+  "name": "@oilrig/audio",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./core": "./src/core.ts",
+    "./spatial": "./src/spatial.ts",
+    "./filters": "./src/filters.ts",
+    "./playback": "./src/playback.ts",
+    "./footsteps": "./src/footsteps/index.ts"
+  },
+  "dependencies": {
+    "@oilrig/model-api": "workspace:*"
+  }
+}

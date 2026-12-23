@@ -1,0 +1,36 @@
+{
+  "name": "@oilrig/platform",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./definition": "./src/definition.ts",
+    "./jacket": "./src/jacket.ts",
+    "./deck": "./src/deck.ts",
+    "./truss": "./src/truss.ts",
+    "./walkway": "./src/walkway.ts",
+    "./terrace": "./src/terrace.ts",
+    "./stairs": "./src/stairs.ts",
+    "./stair-tower": "./src/stair-tower.ts",
+    "./railings": "./src/railings.ts",
+    "./helipad": "./src/helipad.ts",
+    "./safety-net": "./src/safety-net.ts",
+    "./gangway": "./src/gangway.ts",
+    "./boat-landing": "./src/boat-landing.ts",
+    "./elevator": "./src/elevator.ts",
+    "./elevator-shaft": "./src/elevator-shaft.ts",
+    "./elevator-car": "./src/elevator-car.ts",
+    "./elevator-doors": "./src/elevator-doors.ts",
+    "./elevator-button": "./src/elevator-button.ts",
+    "./audio": "./audio/index.ts"
+  },
+  "dependencies": {
+    "@oilrig/model-api": "workspace:*",
+    "@oilrig/geometry": "workspace:*",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0"
+  }
+}

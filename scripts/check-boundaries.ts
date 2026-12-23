@@ -24,10 +24,11 @@ const workspaces = files.map(file => {
 const local = new Map(workspaces.map(w => [w.name, w]));
 for (const { dir, file, deps, name } of workspaces) {
   const model = dir.startsWith('packages/models/');
-  const library = model || ['packages/model-api', 'packages/model-studio', 'packages/shared/geometry'].includes(dir);
+  const audio = dir === 'packages/audio';
+  const library = model || audio || ['packages/model-api', 'packages/model-studio', 'packages/shared/geometry'].includes(dir);
   const studio = dir === 'apps/design-studio' || dir.startsWith('examples/');
   const allowedLibraries = new Set<string>();
-  if (model || dir === 'packages/model-studio') allowedLibraries.add('packages/model-api');
+  if (model || audio || dir === 'packages/model-studio') allowedLibraries.add('packages/model-api');
   if (model) allowedLibraries.add('packages/shared/geometry');
   function check(source: string, spec: string) {
     const key = spec.split('/').slice(0, spec.startsWith('@') ? 2 : 1).join('/');
@@ -47,6 +48,7 @@ for (const { dir, file, deps, name } of workspaces) {
     if (!studio && target?.dir === 'packages/model-studio') fail(source, 'Editor code belongs to the Studio');
     if (studio && target?.dir === 'packages/shared') fail(source, 'Studio cannot depend on game simulation');
     if (library && target && !allowedLibraries.has(target.dir)) fail(source, name + ' cannot import ' + spec);
+    if (audio && key === 'three') fail(source, 'Audio must remain renderer-free');
     if (library && !target && key !== 'three' && !(source === file && key === '@types/three')) {
       fail(source, 'Unexpected model dependency ' + spec);
     }

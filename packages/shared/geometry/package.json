@@ -9,6 +9,7 @@
     "./structure": "./structure.ts"
   },
   "dependencies": {
+    "@oilrig/model-api": "workspace:*",
     "three": "0.187.0"
   },
   "devDependencies": {

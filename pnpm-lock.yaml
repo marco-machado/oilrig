@@ -759,6 +759,9 @@ importers:
 
   packages/shared/geometry:
     dependencies:
+      '@oilrig/model-api':
+        specifier: workspace:*
+        version: link:../../model-api
       three:
         specifier: 0.187.0
         version: 0.187.0

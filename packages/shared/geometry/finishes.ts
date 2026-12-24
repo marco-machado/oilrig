@@ -43,7 +43,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-export { disposeTree, visualModel } from './visual.ts';
+export { disposal, disposeGeometry, disposeTree, visualModel } from './visual.ts';
 
 export function createState() {
   return {

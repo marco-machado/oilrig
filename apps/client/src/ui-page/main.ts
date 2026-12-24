@@ -151,9 +151,13 @@ const pageCSS = () => [...document.querySelectorAll('style')].map((s) => s.textC
 
 /**
  * A screen's stylesheet, made to work in a board: the page's html and body become the board's,
- * and viewport units and size queries measure the board instead of the window.
+ * and viewport units and size queries measure the board instead of the window. Addresses stay as
+ * they are: an inlined picture's data can hold anything, "5vw" included.
  */
 function forBoard(css: string) {
+  return css.split(/(url\((?:"[^"]*"|'[^']*'|[^)]*)\))/).map((part, i) => (i % 2 ? part : rulesForBoard(part))).join('');
+}
+function rulesForBoard(css: string) {
   return css
     .replace(/(^|[\s,{}>+~(])(?:html|:root)(?=[\s,{.:>+~[)])/g, '$1.g-html')
     .replace(/(^|[\s,{}>+~(])body(?=[\s,{.:>+~[)])/g, '$1.g-body')

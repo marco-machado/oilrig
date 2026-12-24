@@ -1,17 +1,33 @@
+import { once } from '@oilrig/model-api';
 import { Group, InstancedMesh, Mesh, type BufferGeometry, type Material, type Object3D } from 'three/webgpu';
 
-/** A tree owns its geometry and materials. Several meshes may share a resource in this tree. */
-export function disposeTree(root: Object3D, borrowed?: ReadonlySet<Material>) {
+/** Several meshes may share a resource in the tree: each is released once. */
+function release(root: Object3D, owns: (material: Material) => boolean) {
   const resources = new Set<Material | BufferGeometry>();
   root.traverse(node => {
     if (!(node instanceof Mesh)) return;
     resources.add(node.geometry);
-    for (const material of [node.material].flat()) if (!borrowed?.has(material)) resources.add(material);
+    for (const material of [node.material].flat()) if (owns(material)) resources.add(material);
     if (node instanceof InstancedMesh) node.dispose();
   });
   root.removeFromParent();
   for (const resource of resources) resource.dispose();
 }
+
+/** For a tree that owns its geometry and its materials, but for those it borrowed. */
+export const disposeTree = (root: Object3D, borrowed?: ReadonlySet<Material>) => release(root, material => !borrowed?.has(material));
+
+/** For a tree whose finishes all belong to somebody else. */
+export const disposeGeometry = (root: Object3D) => release(root, () => false);
+
+/**
+ * The `dispose` of a factory whose tree wears borrowed finishes: it releases the geometry and what
+ * the factory made for itself, once. The rest stays with its owner, who may dispose it first.
+ */
+export const disposal = (root: Object3D, made: ReadonlyArray<{ dispose(): void }> = []) => once(() => {
+  disposeGeometry(root);
+  for (const it of made) it.dispose();
+});
 
 type Values = Record<string, number | boolean | string>;
 type Visual = {

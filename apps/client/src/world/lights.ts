@@ -1,92 +1,48 @@
-import {
-  BoxGeometry,
-  type BufferGeometry,
-  CircleGeometry,
-  Group,
-  Mesh,
-  PointLight,
-  SphereGeometry,
-  Vector3,
-} from 'three/webgpu';
-import { uniform } from 'three/tsl';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Layout, LightDef } from '@oilrig/shared';
-import type { AimedLight } from '../render/stableClusteredLighting.ts';
+import { createLighting, type Lamp } from '@oilrig/lighting';
+import type { Layout, LightKind, PropKind } from '@oilrig/shared';
 import { U } from '../state.ts';
-import type { MaterialSet } from './materials/index.ts';
-import { emissiveMaterial } from './props.ts';
+import type { MaterialSet } from './materials.ts';
+import type { Batches } from './rig.ts';
 
-export interface NightLights {
-  group: Group;
-  update(time: number): void;
-}
+const LAMPS: Record<LightKind, Lamp['fixture']> = {
+  bulkhead: 'bulkhead-lamp',
+  flood: 'floodlight',
+  helipadEdge: 'helipad-edge-light',
+  obstruction: 'obstruction-light',
+  downlight: 'downlight',
+  deckLamp: 'bollard-lamp',
+};
+/** Lights whose fixture comes with them. The others light the deck around a prop, from beside it. */
+const FITTED = new Set<LightKind>(['downlight', 'bulkhead', 'obstruction']);
+/** Props that are fixtures. They stand on the deck. */
+const FIXTURES: Partial<Record<PropKind, Lamp['fixture']>> = {
+  bollard: 'bollard-lamp',
+  helipadLight: 'helipad-edge-light',
+  flood: 'floodlight',
+};
 
-/** Point lights (clustered) and their emissive fixtures, switched on at dusk. */
-export function buildLights(layout: Layout, materials: MaterialSet): NightLights {
-  const group = new Group();
-  const lights: Array<{ def: LightDef; light: PointLight }> = [];
-  const blink = uniform(0);
-  const red = emissiveMaterial(0xff2a14, 30, blink);
-  const fixtures = new Map<string, { mat: typeof red; geos: BufferGeometry[] }>();
-  const addFixture = (key: string, mat: typeof red, g: BufferGeometry) => {
-    const f = fixtures.get(key) ?? { mat, geos: [] };
-    f.geos.push(g);
-    fixtures.set(key, f);
-  };
+/** Whether `buildLights` draws a prop. `buildProps` draws the others. */
+export const isFixture = (kind: PropKind) => kind in FIXTURES;
 
-  for (const def of layout.lights) {
-    const [x, y, z] = def.position;
-    if (def.casts) {
-      const l = new PointLight(def.color, 0, def.distance, 2);
-      l.position.set(x, y, z);
-      l.castShadow = false;
-      if (def.aim && def.cone !== undefined) Object.assign(l.userData, { aim: new Vector3(...def.aim), cone: def.cone } satisfies AimedLight);
-      group.add(l);
-      lights.push({ def, light: l });
-    }
-    switch (def.kind) {
-      case 'downlight': {
-        const g = new CircleGeometry(0.09, 16);
-        g.rotateX(Math.PI / 2);
-        g.translate(x, y - 0.001, z);
-        addFixture('lamp', materials.lamp as typeof red, g);
-        break;
-      }
-      case 'bulkhead': {
-        const g = new BoxGeometry(0.28, 0.1, 0.16);
-        g.translate(x, y, z);
-        addFixture('lamp', materials.lamp as typeof red, g);
-        break;
-      }
-      case 'obstruction': {
-        const g = new SphereGeometry(0.12, 12, 8);
-        g.translate(x, y, z);
-        addFixture('red', red, g);
-        break;
-      }
-      default:
-        break;
-    }
-  }
-  for (const [, f] of fixtures) {
-    const mesh = new Mesh(mergeGeometries(f.geos, false)!, f.mat);
-    group.add(mesh);
-  }
+const STANDING = new Set(Object.values(FIXTURES));
 
-  return {
-    group,
-    update(time: number) {
-      const night = U.nightLights.value;
-      const on = Math.sin(time * Math.PI) > 0.2 ? 1 : 0.05;
-      blink.value = night * on + (1 - night) * 0.25 * on;
-      for (const { def, light } of lights) {
-        let k = night;
-        if (def.kind === 'obstruction') k = blink.value;
-        if (def.kind === 'helipadEdge') k = 0.15 + 0.85 * night;
-        // Intensity only, never visibility: the light set is part of every lit material's
-        // shader key, so hiding a light rebuilds the scene's shaders (multi-second freezes).
-        light.intensity = def.intensity * k;
-      }
-    },
-  };
+/**
+ * Point lights (clustered) and their emissive fixtures, switched on at dusk. The fixtures set in the
+ * building are part of it, the bollards, floods and edge lights are clutter. Without `into` they are all in `group`.
+ */
+export function buildLights(layout: Layout, materials: MaterialSet, into?: Batches) {
+  const { group, update, dispose } = createLighting({
+    lamps: layout.lights.filter((l) => l.casts).map((l) => ({ ...l, fixture: LAMPS[l.kind] })),
+    fixtures: [
+      ...layout.lights.filter((l) => FITTED.has(l.kind)).map((l) => ({ fixture: LAMPS[l.kind], position: l.position })),
+      ...layout.props.flatMap(({ kind, position, rotationY }) => {
+        const fixture = FIXTURES[kind];
+        return fixture ? [{ fixture, position, rotationY }] : [];
+      }),
+    ],
+    finishes: materials,
+    into: into && ((fixture) => (STANDING.has(fixture) ? into.clutter : into.building)),
+  });
+  group.name = 'night-lights';
+  return { group, update: (time: number) => update(time, U.nightLights.value), dispose };
 }

@@ -1,5 +1,7 @@
 import { Box3, BoxGeometry, Group, Mesh, MeshStandardNodeMaterial, type Object3D } from 'three/webgpu';
 import { createMovingLift } from '@oilrig/platform/elevator';
+import { createTender } from '@oilrig/tender';
+import { disposeGeometry } from '@oilrig/geometry/finishes';
 import {
   type BoxElement,
   DIMS,
@@ -23,11 +25,11 @@ import { QUALITY, type QualityName } from '../render/quality.ts';
 import { U } from '../state.ts';
 import { Doors } from '../world/doors.ts';
 import { buildFurniture } from '../world/furniture.ts';
-import { buildLights } from '../world/lights.ts';
-import type { MaterialSet } from '../world/materials/index.ts';
+import { buildLights, isFixture } from '../world/lights.ts';
+import type { MaterialSet } from '../world/materials.ts';
 import { buildProps } from '../world/props.ts';
 import { buildStructure } from '../world/structure.ts';
-import { MooringLines, buildTenderHull } from '../world/tender.ts';
+import { MooringLines, tenderFinishes } from '../world/tender.ts';
 
 // Every object the client builds, made with the game's own builders and moved to the
 // origin: footprint centred on (0, 0), floor at y = 0. Furniture, props, doors
@@ -92,10 +94,6 @@ const only = (part: Partial<Layout>): Layout => ({ ...EMPTY, ...part });
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-function disposeGeometry(o: Object3D) {
-  o.traverse((c) => (c as Mesh).geometry?.dispose());
-}
-
 /** The distinct sizes among instances, with the ids that share each. */
 function variants<T extends { id: string }>(defs: T[], key: (d: T) => string) {
   const out = new Map<string, T[]>();
@@ -103,16 +101,19 @@ function variants<T extends { id: string }>(defs: T[], key: (d: T) => string) {
   return [...out.values()];
 }
 
+/** What a builder made, and how to release all of it that is not the viewer's: its geometry and its own materials. */
+interface Shown {
+  group: Object3D;
+  dispose(): void;
+}
+
 /** Swaps the content of a root group when a variant is picked. */
-function swapper<T>(root: Group, make: (v: T) => Object3D) {
-  let current: Object3D | null = null;
+function swapper<T>(root: Group, make: (v: T) => Shown[]) {
+  let current: Shown[] = [];
   return (v: T) => {
-    if (current) {
-      root.remove(current);
-      disposeGeometry(current);
-    }
+    for (const { dispose } of current) dispose();
     current = make(v);
-    root.add(current);
+    root.add(...current.map(({ group }) => group));
   };
 }
 
@@ -146,13 +147,13 @@ const tender: Entry = {
   category: 'Vehicles',
   about:
     'Rigid-inflatable boat: white hull with a grey collar, a teak deck, a centre console with a windscreen, a bench and an outboard. In the game it rides the ocean waves at the boat landing, on mooring lines.',
-  source: 'apps/client/src/world/tender.ts',
+  source: 'packages/models/world/tender/src/index.ts',
   inWorld: layout.vessels.map((v) => v.id),
   view: { dir: [-1, 0.5, -1.2] },
   build(m) {
     const root = new Group();
     const def = layout.vessels[0];
-    const hull = buildTenderHull(def, m);
+    const { hull } = createTender(def.size, tenderFinishes(m));
     // The lines run through world space to the landing: lay them out from the hull at its
     // mooring, then bring both back together.
     hull.position.set(...def.position);
@@ -270,7 +271,7 @@ function furnitureEntry(kind: FurnitureKind): Entry {
     name: FURNITURE[kind].name,
     category: 'Furniture',
     about: FURNITURE[kind].about,
-    source: 'apps/client/src/world/furniture.ts',
+    source: 'packages/models/world/furniture/src/index.ts',
     inWorld: defs.map((f) => f.id),
     build(m) {
       const root = new Group();
@@ -278,7 +279,7 @@ function furnitureEntry(kind: FurnitureKind): Entry {
       const show = swapper<FurnitureDef>(root, (f) => {
         const built = buildFurniture(only({ furniture: [{ ...f, position: [0, 0, 0], rotationY: 0 }] }), m);
         fire = built.update;
-        return built.group;
+        return [built];
       });
       show(sizes[0][0]);
       return {
@@ -300,7 +301,7 @@ const doors: Entry = (() => {
     category: 'Fittings',
     about:
       'Glass panel in a bronze frame with etched safety bands and long pull handles, a lit header, a steel sill and a mat outside. It slides open along the facade by itself when someone comes near, and shuts behind them.',
-    source: 'apps/client/src/world/doors.ts',
+    source: 'packages/models/world/bridge/src/panels.ts',
     inWorld: layout.doors.map((d) => d.id),
     build(m) {
       const root = new Group();
@@ -312,7 +313,7 @@ const doors: Entry = (() => {
         def = { ...d, center: [0, d.size[1] / 2 + 0.02 + 0.07, 0] };
         view = new Doors(only({ doors: [def] }), m, { setDoorOpen() {} });
         view.setOpen(def.id, state.open);
-        return view.group;
+        return [view];
       });
       show(sizes[0][0]);
       return {
@@ -348,7 +349,8 @@ const elevator: Entry = {
   view: { dir: [0.8, 0.45, -1.3] },
   build() {
     const E = DIMS.ELEVATOR;
-    const lift = createMovingLift();
+    // The lower stop only: the deck's is 17 m up.
+    const lift = createMovingLift([E.stops[0]]);
     const root = new Group();
     const shift = new Group();
     // The car's floor slab hangs below its floor level: stand it on the ground.
@@ -361,9 +363,6 @@ const elevator: Entry = {
       calling: state.calling ? 0 : null, destination: null,
     }, U.nightLights.value);
     update();
-    // Show the lower stop only: hide the doors and button of the deck stop, 17 m up.
-    root.updateMatrixWorld(true);
-    for (const c of lift.group.children) if (new Box3().setFromObject(c).min.y > 10) c.visible = false;
     return {
       root,
       update,
@@ -387,6 +386,8 @@ interface PropInfo {
   light?: LightKind;
   /** Kind of the layout element that holds it. */
   mount?: string;
+  /** The model package that draws it. */
+  package: 'landscaping' | 'deck-equipment' | 'lighting';
 }
 
 const PROPS: Record<PropKind, PropInfo> = {
@@ -395,6 +396,7 @@ const PROPS: Record<PropKind, PropInfo> = {
     about: 'Weathering-steel boxes on the terrace, filled with soil and planted with ornamental grass. The blades sway with the wind.',
     y: (p) => p.position[1] - DIMS.TERRACE.top,
     mount: 'planter',
+    package: 'landscaping',
   },
   windsock: {
     name: 'Windsock',
@@ -402,12 +404,13 @@ const PROPS: Record<PropKind, PropInfo> = {
     y: () => 4.4,
     light: 'obstruction',
     mount: 'windsock-pole',
+    package: 'deck-equipment',
   },
-  ladder: { name: 'Ladder', about: 'Steel ladder hanging into the sea off the boat landing, beside the tender.', y: (p) => p.size?.[1] ?? 3 },
-  fender: { name: 'Fender', about: 'Rubber fender along the edge of the boat landing.', y: () => 0.9 },
-  bollard: { name: 'Bollard lamp', about: 'Low lamp posts along the terrace paths. The band under the cap glows at night and lights the deck around it.', y: () => 0, light: 'deckLamp' },
-  helipadLight: { name: 'Helipad edge light', about: 'Green dome lights round the helipad: dim by day, bright at night. A few real lights spill green on the deck.', y: () => 0, light: 'helipadEdge' },
-  flood: { name: 'Floodlight', about: 'Lamp head on a short post at the helipad corners, aimed across the deck.', y: () => 0, light: 'flood' },
+  ladder: { name: 'Ladder', about: 'Steel ladder hanging into the sea off the boat landing, beside the tender.', y: (p) => p.size?.[1] ?? 3, package: 'deck-equipment' },
+  fender: { name: 'Fender', about: 'Rubber fender along the edge of the boat landing.', y: () => 0.9, package: 'deck-equipment' },
+  bollard: { name: 'Bollard lamp', about: 'Low lamp posts along the terrace paths. The band under the cap glows at night and lights the deck around it.', y: () => 0, light: 'deckLamp', package: 'lighting' },
+  helipadLight: { name: 'Helipad edge light', about: 'Green dome lights round the helipad: dim by day, bright at night. A few real lights spill green on the deck.', y: () => 0, light: 'helipadEdge', package: 'lighting' },
+  flood: { name: 'Floodlight', about: 'Lamp head on a short post at the helipad corners, aimed across the deck.', y: () => 0, light: 'flood', package: 'lighting' },
 };
 
 function propEntry(kind: PropKind): Entry {
@@ -418,7 +421,7 @@ function propEntry(kind: PropKind): Entry {
     name: info.name,
     category: 'Props',
     about: info.about,
-    source: ['apps/client/src/world/props.ts', ...(info.light ? ['lights.ts'] : []), ...(info.mount ? ['structure.ts'] : [])].join(', '),
+    source: `packages/models/world/${info.package}/src/index.ts`,
     inWorld: defs.map((p) => p.id),
     view: kind === 'helipadLight' ? { radius: 0.8 } : undefined,
     kinds: info.mount ? [info.mount] : undefined,
@@ -426,30 +429,34 @@ function propEntry(kind: PropKind): Entry {
       const root = new Group();
       let density: QualityName = 'high';
       let shown = defs[0];
-      let animate: ((dt: number) => void) | null = null;
+      let animate: (() => void) | null = null;
       let lights: ReturnType<typeof buildLights> | null = null;
       const show = swapper<PropDef>(root, (p) => {
         shown = p;
         const anchor: Vec3 = [p.position[0], p.position[1] - info.y(p), p.position[2]];
         const local = (v: Vec3) => sub(v, anchor);
-        const built = buildProps(only({ props: [{ ...p, position: local(p.position) }] }), m, QUALITY[density].grassDensity);
-        animate = built.update;
-        const near = layout.lights.filter((l) => l.kind === info.light).sort((a, b) => dist(a.position, p.position) - dist(b.position, p.position))[0];
-        if (near) {
-          lights = buildLights(only({ lights: [{ ...near, position: local(near.position) }] }), m);
-          built.group.add(lights.group);
+        const props = [{ ...p, position: local(p.position) }];
+        const parts: Shown[] = [];
+        if (!isFixture(kind)) {
+          const mount = mountOf(p);
+          const built = buildProps(only({ props, elements: mount ? [moveElement(mount, local)] : [] }), m, QUALITY[density].grassDensity);
+          animate = built.update;
+          parts.push(built);
         }
-        const mount = mountOf(p);
-        if (mount) built.group.add(buildStructure(only({ elements: [moveElement(mount, local)] }), m));
-        return built.group;
+        if (info.light) {
+          const near = layout.lights.filter((l) => l.kind === info.light).sort((a, b) => dist(a.position, p.position) - dist(b.position, p.position))[0];
+          lights = buildLights(only({ props, lights: [{ ...near, position: local(near.position) }] }), m);
+          parts.push(lights);
+        }
+        return parts;
       });
       show(shown);
       const wind: Control = { type: 'range', label: 'Wind', min: 0, max: 20, step: 0.5, value: U.windSpeed.value, format: (v) => `${v} m/s`, set: (v) => void (U.windSpeed.value = v) };
       return {
         root,
-        update(dt, t) {
+        update(_dt, t) {
           lights?.update(t);
-          animate?.(dt);
+          animate?.();
         },
         controls:
           kind === 'grass'
@@ -535,7 +542,7 @@ function fixtureEntry(kind: LightKind): Entry {
     name: info.name,
     category: 'Light fixtures',
     about: info.about,
-    source: 'apps/client/src/world/lights.ts',
+    source: 'packages/models/world/lighting/src/index.ts',
     inWorld: defs.map((l) => l.id),
     view: info.view,
     build(m) {
@@ -693,7 +700,10 @@ function assemblyEntry({ id, name, about, parts, view }: Assembly): Entry {
     inPlace: true,
     build(m) {
       const root = new Group();
-      const show = swapper<Element[]>(root, (list) => buildStructure(only({ elements: list }), m));
+      const show = swapper<Element[]>(root, (list) => {
+        const group = buildStructure(only({ elements: list }), m);
+        return [{ group, dispose: () => disposeGeometry(group) }];
+      });
       show(elements);
       return {
         root,

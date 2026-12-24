@@ -283,12 +283,36 @@ importers:
       '@oilrig/audio':
         specifier: workspace:*
         version: link:../../packages/audio
+      '@oilrig/bridge':
+        specifier: workspace:*
+        version: link:../../packages/models/world/bridge
+      '@oilrig/deck-equipment':
+        specifier: workspace:*
+        version: link:../../packages/models/world/deck-equipment
+      '@oilrig/furniture':
+        specifier: workspace:*
+        version: link:../../packages/models/world/furniture
       '@oilrig/geometry':
         specifier: workspace:*
         version: link:../../packages/shared/geometry
+      '@oilrig/landscaping':
+        specifier: workspace:*
+        version: link:../../packages/models/world/landscaping
+      '@oilrig/lighting':
+        specifier: workspace:*
+        version: link:../../packages/models/world/lighting
       '@oilrig/manta':
         specifier: workspace:*
         version: link:../../packages/models/aircraft/manta
+      '@oilrig/model-api':
+        specifier: workspace:*
+        version: link:../../packages/model-api
+      '@oilrig/ocean':
+        specifier: workspace:*
+        version: link:../../packages/models/environment/ocean
+      '@oilrig/particle-effects':
+        specifier: workspace:*
+        version: link:../../packages/models/environment/particle-effects
       '@oilrig/platform':
         specifier: workspace:*
         version: link:../../packages/models/world/platform
@@ -298,6 +322,12 @@ importers:
       '@oilrig/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@oilrig/sky':
+        specifier: workspace:*
+        version: link:../../packages/models/environment/sky
+      '@oilrig/tender':
+        specifier: workspace:*
+        version: link:../../packages/models/world/tender
       three:
         specifier: 0.187.0
         version: 0.187.0
@@ -347,6 +377,9 @@ importers:
       '@oilrig/or-04':
         specifier: workspace:*
         version: link:../../packages/models/aircraft/or-04
+      '@oilrig/platform':
+        specifier: workspace:*
+        version: link:../../packages/models/world/platform
       '@oilrig/rescue-vtol':
         specifier: workspace:*
         version: link:../../packages/models/aircraft/rescue-vtol
@@ -729,6 +762,9 @@ importers:
       '@dimforge/rapier3d-compat':
         specifier: 0.21.0
         version: 0.21.0
+      '@oilrig/bridge':
+        specifier: workspace:*
+        version: link:../models/world/bridge
       '@oilrig/manta':
         specifier: workspace:*
         version: link:../models/aircraft/manta
@@ -747,6 +783,9 @@ importers:
 
   packages/shared/geometry:
     dependencies:
+      '@oilrig/model-api':
+        specifier: workspace:*
+        version: link:../../model-api
       three:
         specifier: 0.187.0
         version: 0.187.0

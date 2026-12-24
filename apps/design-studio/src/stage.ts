@@ -22,18 +22,27 @@ export function studioStage(renderer: WebGPURenderer) {
   floor.receiveShadow = true;
   scene.add(floor);
   const key = new DirectionalLight(0xffecd5, 2.8);
-  key.position.set(-5, 8, -4);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
-  Object.assign(key.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 0.2, far: 28 });
-  key.shadow.camera.updateProjectionMatrix();
-  key.shadow.normalBias = 0.008;
   key.shadow.bias = -0.00025;
   const rim = new DirectionalLight(0xc8e4ef, 1.0);
   rim.position.set(4, 4, 6);
   scene.add(key, key.target, rim, rim.target);
+  /** Sized for an aircraft at 1. The light moves back with its shadow frustum and keeps its direction. */
+  function fit(scale: number) {
+    fog.near = 30 * scale;
+    fog.far = 100 * scale;
+    floor.scale.setScalar(scale);
+    key.position.set(-5, 8, -4).multiplyScalar(scale);
+    const reach = 9 * scale;
+    Object.assign(key.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.2 * scale, far: 28 * scale });
+    key.shadow.camera.updateProjectionMatrix();
+    key.shadow.normalBias = 0.008 * scale;
+  }
+  fit(1);
   return {
     scene,
+    fit,
     update(refreshShadows: boolean, night: boolean) {
       backdrop.set(night ? 0x0b1421 : 0xc7cdce);
       fog.color.copy(backdrop);

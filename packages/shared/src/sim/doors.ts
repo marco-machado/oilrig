@@ -1,32 +1,13 @@
+import { AUTO_DOOR, inDoorSensor } from '@oilrig/bridge/definition';
 import type { DoorDef, Vec3 } from '../layout/types.ts';
 
 // The sliding doors are automatic: a sensor over each doorway opens it for whoever comes near,
-// from either side, and lets it close once nobody has been near for a moment. The rule is
-// shared: the server decides for everyone aboard, and the browser applies it at once for its
-// own player (so the door is already sliding when the server's word arrives) and by itself
-// when offline.
+// from either side, and lets it close once nobody has been near for a moment. What a sensor
+// sees is in the Bridge's package. The rule is shared: the server decides for everyone aboard,
+// and the browser applies it at once for its own player (so the door is already sliding when
+// the server's word arrives) and by itself when offline.
 
-export const AUTO_DOOR = {
-  /** How far out from the doorway, on either side, the sensor sees (m): at a run, 0.4 s away. */
-  approach: 2.5,
-  /** How far it sees past each jamb (m). */
-  beside: 0.5,
-  /** Whoever keeps a door open is seen this much further out, so it does not flap at the zone's edge (m). */
-  slack: 0.3,
-  /** A door closes once nobody has been in its zone for this long (ms). */
-  holdMs: 1500,
-} as const;
-
-/** Whether someone standing at `p` (feet) is where a door's sensor sees them. */
-export function inDoorSensor(d: DoorDef, p: Vec3, slack = 0): boolean {
-  const dx = p[0] - d.center[0];
-  const dz = p[2] - d.center[2];
-  const across = dx * d.outward[0] + dz * d.outward[1];
-  const along = dx * d.outward[1] - dz * d.outward[0];
-  const half = Math.max(d.size[0], d.size[2]) / 2;
-  const floor = d.center[1] - d.size[1] / 2;
-  return Math.abs(across) <= AUTO_DOOR.approach + slack && Math.abs(along) <= half + AUTO_DOOR.beside + slack && p[1] > floor - 0.6 && p[1] < floor + d.size[1];
-}
+export { AUTO_DOOR, inDoorSensor };
 
 export interface DoorChange {
   id: string;

@@ -22,6 +22,7 @@
     "@oilrig/model-api": "workspace:*",
     "@oilrig/model-studio": "workspace:*",
     "@oilrig/or-04": "workspace:*",
+    "@oilrig/platform": "workspace:*",
     "@oilrig/rescue-vtol": "workspace:*",
     "@oilrig/skipper": "workspace:*",
     "three": "0.187.0"

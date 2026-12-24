@@ -1,8 +1,6 @@
-import { ReadbackBuffer, type WebGPURenderer } from 'three/webgpu';
+import { type ComputeNode, type Node, ReadbackBuffer, type StorageBufferNode, type WebGPURenderer } from 'three/webgpu';
 import { Fn, float, instanceIndex, instancedArray, texture, vec2, vec4 } from 'three/tsl';
 import type { Cascade } from './simulation.ts';
-
-/* eslint-disable @typescript-eslint/no-explicit-any */
 
 // Reads the ocean surface height back from the GPU at a few points, so floating things
 // ride the same waves that are drawn. The FFT displacement is horizontal as well as
@@ -16,15 +14,16 @@ export class WaveSampler {
   /** Calls of `update()` since the result was refreshed (it lags the GPU by a frame or two). */
   age = Infinity;
   readbacks = 0;
-  private readonly input: any;
-  private readonly output: any;
-  private readonly kernel: any;
+  private readonly input: StorageBufferNode<'vec4'>;
+  private readonly output: StorageBufferNode<'vec4'>;
+  private readonly kernel: ComputeNode;
   private readonly renderer: WebGPURenderer;
   /** The GPU buffer the heights are copied to and mapped from, reused by every readback. */
   private readonly readback: ReadbackBuffer;
   private pending = false;
+  private disposed = false;
 
-  constructor(renderer: WebGPURenderer, cascades: Cascade[], count: number) {
+  constructor(renderer: WebGPURenderer, cascades: readonly Cascade[], count: number) {
     this.renderer = renderer;
     this.count = count;
     this.result = new Float32Array(count * 3);
@@ -33,8 +32,8 @@ export class WaveSampler {
     this.output = instancedArray(count, 'vec4');
     const input = this.input;
     const output = this.output;
-    const sample = (xz: any) => {
-      let d: any = vec4(0);
+    const sample = (xz: Node<'vec2'>) => {
+      let d: Node<'vec4'> = vec4(0);
       for (const c of cascades) d = d.add(texture(c.displacement, xz.div(c.lengthScale)).level(float(0)));
       return d;
     };
@@ -58,6 +57,7 @@ export class WaveSampler {
 
   /** Dispatches the sampling pass and starts a readback if none is in flight. */
   update() {
+    if (this.disposed) return;
     this.age += 1;
     if (this.pending) return;
     this.pending = true;
@@ -65,6 +65,7 @@ export class WaveSampler {
     this.renderer
       .getArrayBufferAsync(this.output.value, this.readback)
       .then(() => {
+        if (this.disposed) return;
         try {
           const f = new Float32Array(this.readback.buffer!);
           for (let i = 0; i < this.count; i++) {
@@ -80,6 +81,8 @@ export class WaveSampler {
         this.readbacks += 1;
       })
       .catch((e) => {
+        // The buffer it was to arrive in is gone.
+        if (this.disposed) return;
         console.warn('wave readback failed', e);
         // Whatever state it was left in: the next readback must be able to use the buffer.
         this.readback.release();
@@ -87,5 +90,15 @@ export class WaveSampler {
       .finally(() => {
         this.pending = false;
       });
+  }
+
+  /** Frees its GPU buffers. A readback still under way comes to nothing. */
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.kernel.dispose();
+    this.input.value.dispose();
+    this.output.value.dispose();
+    this.readback.dispose();
   }
 }

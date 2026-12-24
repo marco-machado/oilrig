@@ -6,9 +6,6 @@ export interface Quality {
   name: QualityName;
   pixelRatio: number;
   maxPixelRatio: number;
-  oceanN: number;
-  oceanRings: number;
-  oceanSectors: number;
   shadowMapSize: number;
   shadowDistance: number;
   ao: boolean;
@@ -25,9 +22,6 @@ export const QUALITY: Record<QualityName, Quality> = {
     name: 'low',
     pixelRatio: 0.75,
     maxPixelRatio: 2,
-    oceanN: 128,
-    oceanRings: 220,
-    oceanSectors: 320,
     shadowMapSize: 1024,
     shadowDistance: 90,
     ao: false,
@@ -42,9 +36,6 @@ export const QUALITY: Record<QualityName, Quality> = {
     name: 'medium',
     pixelRatio: 1,
     maxPixelRatio: 1.5,
-    oceanN: 256,
-    oceanRings: 320,
-    oceanSectors: 480,
     shadowMapSize: 2048,
     shadowDistance: 140,
     ao: true,
@@ -59,9 +50,6 @@ export const QUALITY: Record<QualityName, Quality> = {
     name: 'high',
     pixelRatio: 1,
     maxPixelRatio: 2,
-    oceanN: 256,
-    oceanRings: 420,
-    oceanSectors: 720,
     shadowMapSize: 2048,
     shadowDistance: 180,
     ao: true,
@@ -76,9 +64,6 @@ export const QUALITY: Record<QualityName, Quality> = {
     name: 'ultra',
     pixelRatio: 1.5,
     maxPixelRatio: 2,
-    oceanN: 512,
-    oceanRings: 560,
-    oceanSectors: 1024,
     shadowMapSize: 4096,
     shadowDistance: 220,
     ao: true,

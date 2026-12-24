@@ -11,7 +11,7 @@ Everything lives in this repository. The `@oilrig/` names identify **private pnp
 ```text
 apps/design-studio ──► model-studio ──► model-api
         │
-        └────────────► aircraft and characters ──► shared/geometry
+        └────────────► aircraft, characters and platform ──► shared/geometry ──► model-api
                                │
                                └─────────────────► model-api (as needed)
 
@@ -27,7 +27,7 @@ apps/server ─┘                      └──► @oilrig/platform/definition
 
 | Location | Responsibility | Boundary |
 | --- | --- | --- |
-| [Model API](../../packages/model-api/src/index.ts) | Typed model and sound contracts, parameters, registry, preset validation, character motion | Runtime works in Node without a renderer or DOM. Three.js appears only in types. |
+| [Model API](../../packages/model-api/src/index.ts) | Typed model and sound contracts, parameters, registry, preset validation, character motion, plan rectangles, compass directions, the names of the structural finishes and the rotor sound | Runtime works in Node without a renderer or DOM. Three.js appears only in types. |
 | [Geometry](../../packages/shared/geometry/index.ts) | Tubes, tapered sections, merged fittings, parametric surfaces, reusable body parts and attitude display drawing | A separate workspace inside shared keeps Three.js out of the simulation. Both the client and models can use it. |
 | [Aircraft](../../packages/models/aircraft) | Each airframe’s definitions, dimensions, geometry, materials, instruments and animation | No app imports, scene ownership, sibling models or simulation state. |
 | [Characters](../../packages/models/characters) | Each body’s procedural geometry, idle and movement animation | Hosts choose time and motion. Server AI, pathfinding and player avatars stay in Oilrig. |
@@ -37,17 +37,35 @@ apps/server ─┘                      └──► @oilrig/platform/definition
 | [Model Studio](../../packages/model-studio/src/index.ts) | Embeddable inspector, renderer, controls, layout editor, GLB, cleanup, module sandbox | Takes a catalog from its host. No built-in aircraft, characters or game assets. |
 | [Design Studio](../../apps/design-studio/src/main.ts) | Catalog, navigation, camera presets, references, neutral stage, import and export UI, offline build | Consumes the private workspaces directly. It has its own Vite entry, CSS and renderer. |
 | [Simulation](../../packages/shared/src/layout) | Aircraft presets, platform layout, collision, flight limits, lift motion and network signature | Imports data entry points only. |
-| [Oilrig client](../../apps/client/src/game/stage.ts) | Flight telemetry, world placement, lighting, sound, spray, crew and camera integration | Loads the playable aircraft and platform factories. Sky and ocean remain in the game. |
+| [Oilrig client](../../apps/client/src/game/stage.ts) | Flight telemetry, world placement, lighting, sound, spray, crew and camera integration | Loads the playable aircraft and the world and environment factories. The game keeps the clock, the weather, movement and quality settings. |
 
 ### Platform in the game
 
-The [shared layout adapter](../../packages/shared/src/layout/rig.ts) and the [visual factory](../../packages/models/world/platform/src/factory.ts) both call `buildPlatform`. The adapter imports it through `@oilrig/platform/definition`, adds the game’s fixtures and marks the visible elements drawn by the package with `platform: true`. The layout retains the invisible ramps, guards and walls used for collision.
+The [shared layout adapter](../../packages/shared/src/layout/rig.ts) and the [visual factory](../../packages/models/world/platform/src/factory.ts) both call `buildPlatform`. The adapter imports it through `@oilrig/platform/definition`, and adds the game’s fixtures. The Bridge follows the same way: [its adapter](../../packages/shared/src/layout/bridge.ts) calls `buildBridge` from `@oilrig/bridge/definition`. The layout retains the invisible ramps, guards and walls used for collision.
 
-[The game stage](../../apps/client/src/game/stage.ts) passes its materials to `createPlatform(materials)`. [The structure builder](../../apps/client/src/world/structure.ts) skips marked elements when given the platform group and merges the remaining geometry by material. This keeps one static mesh per finish. The stage excludes the moving lift and platform glass from light probe bakes.
+[`buildRig`](../../apps/client/src/world/rig.ts) passes the game’s materials to `createPlatform` and the other world factories, with a `Fittings` collector for their still geometry (`into`). A collector always comes with the host’s own finishes, and `createLighting` and `createDeckEquipment` ask for one part by part. There are two collectors: `building`, which the light probes see, and `clutter`, which is hidden while they bake. Each draws one mesh per finish across all packages, and `buildRig` owns their geometry. Every factory’s `dispose()` releases what it made, once, and leaves what it borrowed, so the host may dispose its finishes before or after. Without a collector a factory returns its geometry in its own `group`. [The structure builder](../../apps/client/src/world/structure.ts) draws the layout’s elements on their own for the map and the object viewer. [The stage](../../apps/client/src/game/stage.ts) excludes the moving lift and platform glass from light probe bakes.
 
-The [shared elevator timeline](../../packages/shared/src/sim/elevator.ts) determines the car height, stop and door opening. `Game.updatePlatform` supplies the pose, destination, pending call, wetness and night lighting before the first probe bake and on each frame. The [frame loop](../../apps/client/src/game/frame.ts) drives the motor sound and triggers door and chime cues through `@oilrig/platform/audio`.
+The [shared elevator timeline](../../packages/shared/src/sim/elevator.ts) determines the car height, stop and door opening. `Game.updatePlatform` supplies the pose, destination and pending call before the first probe bake and on each frame. The [frame loop](../../apps/client/src/game/frame.ts) drives the motor sound and triggers door and chime cues through `@oilrig/platform/audio`.
 
-The standalone `createModel()` factory keeps sections individually selectable. The platform is outside the [Studio catalog](../../apps/design-studio/src/catalog.ts). Oilrig’s [object viewer](../../apps/client/src/viewer/catalog.ts) uses the layout for individual assemblies and `createMovingLift()` from `@oilrig/platform/elevator` for the car and landing doors.
+The standalone `createModel()` factory keeps sections individually selectable. The [Studio adapter](../../apps/design-studio/src/world.ts) uses this factory with the floor at sea level. Oilrig’s [object viewer](../../apps/client/src/viewer/catalog.ts) uses the layout for individual assemblies and `createMovingLift()` from `@oilrig/platform/elevator` for the car and landing doors.
+
+### World and environment packages in the game
+
+Each package has a factory for a host beside its standalone `createModel()`, and both use the same drawing. The host factory borrows the game’s materials and its uniforms (`U` in [state.ts](../../apps/client/src/state.ts)) and builds in world positions, so nothing is transformed or updated twice.
+
+| Package | Host entry | The game keeps |
+| --- | --- | --- |
+| `@oilrig/bridge` | `createBridge`, `createSlidingDoors` | When each door opens, and server authority ([doors.ts](../../apps/client/src/world/doors.ts)) |
+| `@oilrig/landscaping` | `createLandscaping` | Bed placement and grass density ([props.ts](../../apps/client/src/world/props.ts)) |
+| `@oilrig/deck-equipment` | `createDeckEquipment`, `createMooringLines` | Placement and the hull’s motion ([props.ts](../../apps/client/src/world/props.ts), [tender.ts](../../apps/client/src/world/tender.ts)) |
+| `@oilrig/lighting` | `createLighting` | Clustered lights, aim, cones and night levels ([lights.ts](../../apps/client/src/world/lights.ts)) |
+| `@oilrig/furniture` | `createLounge` | The fire’s one light ([furniture.ts](../../apps/client/src/world/furniture.ts)) |
+| `@oilrig/tender` | `createTender` | Springs and windshield switching ([tender.ts](../../apps/client/src/world/tender.ts)) |
+| `@oilrig/sky` | `OceanSky`, `closedSky`, `skyRadiance` | Celestial and weather state, exposure, environment captures ([atmosphere.ts](../../apps/client/src/env/atmosphere.ts)) |
+| `@oilrig/ocean` | `Ocean`, `WaveSampler` | Pile positions from the layout, quality, where the waves are sampled ([ocean.ts](../../apps/client/src/env/ocean.ts), [tender.ts](../../apps/client/src/world/tender.ts)) |
+| `@oilrig/particle-effects` | `createRain`, `createRotorSpray` | Roofs and cabin that keep rain out, rotor state ([rain.ts](../../apps/client/src/env/rain.ts), [drone.ts](../../apps/client/src/world/drone.ts)) |
+
+[`SoundEngine`](../../apps/client/src/env/audio.ts) owns the audio context and plays the sea, wind, thunder, rain, door and elevator sounds from the packages’ `/audio` entries. One door sound serves all the doors, told apart by `id`. The sounds that play recordings load on their own, so one that fails leaves the others playing. The footsteps come from `@oilrig/audio/footsteps` and the rotors from the active aircraft’s `/audio` entry, on the same audio host. Both aircraft play their recording through `createRotorSound` in the model API. The wind around a flying cabin belongs to `@oilrig/sky/audio` alone.
 
 ### Standalone packages
 
@@ -69,6 +87,7 @@ The world and environment packages work independently of the Studio catalog and 
 | Courier | [`@oilrig/courier`](../../packages/models/characters/courier/src/index.ts) | `createCourier()` | Studio catalog |
 | Medusa | [`@oilrig/medusa`](../../packages/models/characters/medusa/src/index.ts) | `createMedusa()` | Studio catalog |
 | Heron | [`@oilrig/heron`](../../packages/models/characters/heron/src/index.ts) | `createHeron()` | Studio catalog |
+| Platform | [`@oilrig/platform`](../../packages/models/world/platform/src/index.ts) | `createPlatform()` takes the lift pose on update, and wetness and night lighting when its finishes are its own | Rig structure and lift |
 
 Every workspace in the table exports `definition` and `createModel(options)`. Its `/definition` entry loads metadata without constructing a model or importing Three.js. The game maintains a separate allowlist. Registering a Studio model alone cannot make it playable.
 
@@ -84,7 +103,7 @@ Use Node 24 and the pnpm version pinned in the root manifest. From the repositor
 | `pnpm studio:build` | One file at `apps/design-studio/dist/design-studio.html` that works offline |
 | `pnpm build` | Game pages in `apps/client/dist/client`, served by the Node server |
 
-The standalone app starts at [index.html](../../apps/design-studio/index.html). [stage.ts](../../apps/design-studio/src/stage.ts) owns the neutral backdrop, floor, shadows, reflection environment and two lighting presets. The model origin stays at ground level. Exposure and camera presets are URL state. Old environment parameters are discarded. [Aircraft adapters](../../apps/design-studio/src/aircraft.ts) own reference images, cockpit views, preview lights and cutaways. [Character adapters](../../apps/design-studio/src/characters.ts) measure the full gait to keep cameras steady. [Tools](../../apps/design-studio/src/tools.ts) manage imports, parameter edits, layouts and exports.
+The standalone app starts at [index.html](../../apps/design-studio/index.html). [stage.ts](../../apps/design-studio/src/stage.ts) owns the neutral backdrop, floor, shadows, reflection environment and two lighting presets. The model origin stays at ground level. Exposure and camera presets are URL state. Old environment parameters are discarded. [Aircraft adapters](../../apps/design-studio/src/aircraft.ts) own reference images, cockpit views, preview lights and cutaways. [Character adapters](../../apps/design-studio/src/characters.ts) measure the full gait to keep cameras steady. The [world adapter](../../apps/design-studio/src/world.ts) fits each view to the platform’s dimensions and sets `stageScale`, which enlarges the floor, fog and shadows for a model bigger than an aircraft. [Tools](../../apps/design-studio/src/tools.ts) manage imports, parameter edits, layouts and exports.
 
 The app caches one instance per built-in model and removes a replaced GLB immediately. On teardown it stops rendering, disconnects observers and controls, disposes the layout overlay, releases model resources and finally disposes the stage and renderer. A persisted browser history entry retains its state. Each model owns its animation state and uniforms. The host chooses the root placement and passes elapsed seconds.
 
@@ -131,7 +150,7 @@ interface Model<Inputs> {
 - A static model can return only `group`. A live model reads its inputs during the call. The host owns the clock. Pass elapsed seconds, with zero for a pose change without simulation time advancing.
 - `setLayout` is optional. It applies edits the visual actually supports. A metadata position can describe a virtual mount without moving any mesh.
 - In the reusable inspector, `dispose` overrides the default release of exclusively owned meshes, materials, textures, skeletons and instancing resources. Supply a disposer when sharing resources between instances. A game using a factory directly owns cleanup.
-- `createModel(options)` is the editor-facing convenience factory. All eight factories and generated modules retain previous parameter values across partial updates. The native factories use their own typed inputs. They do not require a Studio class.
+- `createModel(options)` is the editor-facing convenience factory. All nine factories and generated modules retain previous parameter values across partial updates. The native factories use their own typed inputs. They do not require a Studio class.
 
 ### Use Manta in a game loop
 
@@ -339,11 +358,11 @@ Run the repository's default Manta regression suite against the checked-in Manta
 
 The following checks run inside `pnpm check`.
 
-- [`pnpm check:boundaries`](../../scripts/check-boundaries.ts) checks the private workspace manifests and source imports, including re-exports and dynamic imports. Models may depend on the API and geometry. Apps cannot import one another.
+- [`pnpm check:boundaries`](../../scripts/check-boundaries.ts) checks the private workspace manifests and source imports, including re-exports and dynamic imports. Models may depend on the API and geometry, and geometry on the API. Apps cannot import one another.
 - [`pnpm verify:models`](../../scripts/verify-models.ts) loads every definition with Three.js resolution blocked. It imports exported JavaScript in a temporary consumer with only the installed Three.js dependency and exercises models that need no browser canvas.
 - [`pnpm verify:studio`](../../scripts/verify-studio.ts) copies the Studio, example and model workspaces into a temporary directory, performs a frozen offline installation from the populated pnpm store and builds both without the game or server sources. The Studio must emit a single HTML file.
 
-Run `pnpm test:studio` locally with Chrome and graphics acceleration. Playwright starts the game and Studio independently. Set `PW_BASE_URL` and `PW_STUDIO_URL` to target existing development servers. The suite opens all eight exported modules in isolated frames, verifies cockpit instruments and layout edits, tests offline HTML and flies Rescue in the game.
+Run `pnpm test:studio` locally with Chrome and graphics acceleration. Playwright starts the game and Studio independently. Set `PW_BASE_URL` and `PW_STUDIO_URL` to target existing development servers. The suite opens all nine exported modules in isolated frames, verifies cockpit instruments and layout edits, tests offline HTML and flies Rescue in the game.
 
 | Symptom | Check |
 | --- | --- |

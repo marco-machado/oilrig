@@ -1,4 +1,5 @@
 import { activeAircraft } from './aircraft.ts';
+import { dimensions as bridge } from '@oilrig/bridge/definition';
 import { dimensions } from '@oilrig/platform/definition';
 
 export const {
@@ -8,10 +9,10 @@ export const {
 
 export const BRIDGE = {
   ...dimensions.BRIDGE_FOOTPRINT,
-  floor: 20.12,
-  height: 3.2,
-  roofThickness: 0.4,
-  overhang: 2,
+  floor: TERRACE.top + bridge.step,
+  height: bridge.height,
+  roofThickness: bridge.roofThickness,
+  overhang: bridge.overhang,
 } as const;
 
 /** The deployed aircraft, in body coordinates. The host supplies its pad and altitude limits. */

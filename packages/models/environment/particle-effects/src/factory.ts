@@ -1,90 +1,152 @@
-import { defaults, type Definition, type Values } from '@oilrig/model-api';
-import { Group, MathUtils, type Matrix4, type Vector3 } from 'three/webgpu';
-import { rainSplashes, rainStreaks, rotorSpray, uniforms } from './particles.ts';
+import { bearing, defaults, type Definition, once, type Values } from '@oilrig/model-api';
+import { Group, MathUtils } from 'three/webgpu';
+import { cameraPosition, uniform } from 'three/tsl';
+import {
+  type Exclusion, exclusionUniforms, type RainExclusion, type RainInputs, type RainSite, rainSplashes, rainStreaks, rainUniforms,
+  rotorSpray, setExclusion, simpleSite, siteUniforms, sprayUniforms, worldSite,
+} from './particles.ts';
 
-/** Transform world positions into the centered frame of the excluded rain volume. */
-export interface RainExclusion {
-  worldToVolume: Matrix4;
-  halfExtents: Vector3;
-}
-
+/** For the effects with streaks, which can be kept out of a cabin. */
 export function rainFactory(def: Definition) {
   return function createModel(options: Values = {}) {
-    const { model, u } = particles(def, options);
-    function setExclusion(volume: RainExclusion | null) {
-      if (volume) {
-        const { x, y, z } = volume.halfExtents;
-        if (!(x > 0 && y > 0 && z > 0)) throw new Error('Rain exclusion needs positive half extents.');
-        u.worldToVolume.value.copy(volume.worldToVolume);
-        u.halfExtents.value.copy(volume.halfExtents);
-      }
-      u.exclude.value = volume !== null;
-    }
-    return { ...model, setExclusion };
+    const exclusion = exclusionUniforms();
+    return { ...particles(def, options, exclusion), setExclusion: (volume: RainExclusion | null) => setExclusion(exclusion, volume) };
   };
 }
 
-export function particleFactory(def: Definition) {
-  return (options: Values = {}) => particles(def, options).model;
+/** Below this much rain nothing falls. */
+const DRIZZLE = 0.02;
+
+/**
+ * Rain over a host's world: streaks that wrap inside a box around the camera and stop at the
+ * roofs, and the splashes they leave on the open decks. `inputs` are the host's own uniforms.
+ */
+export function createRain(drops: number, site: RainSite, inputs: RainInputs) {
+  const exclusion = exclusionUniforms();
+  const at = worldSite(site, exclusion);
+  const group = new Group();
+  group.name = 'rain';
+  const meshes = [rainStreaks(inputs, drops, at), rainSplashes(inputs, Math.max(1, Math.round(drops * 0.3)), at)];
+  group.add(...meshes);
+  return {
+    group,
+    update() { group.visible = inputs.rain.value > DRIZZLE; },
+    /** Keeps a volume dry, such as a cabin. Null when there is none. */
+    setExclusion: (volume: RainExclusion | null) => setExclusion(exclusion, volume),
+    dispose: once(() => {
+      group.removeFromParent();
+      release(meshes);
+    }),
+  };
 }
 
-function particles(def: Definition, options: Values) {
-  const p = { ...defaults(def.parameters), ...options };
-  const u = uniforms();
-  const group = new Group();
-  group.name = def.id;
-  const all = def.id === 'particle-effects';
-  const streaks = all || def.id === 'rain-streaks' ? rainStreaks(u, 32000) : null;
-  const splashes = all || def.id === 'rain-splashes' ? rainSplashes(u, 9600) : null;
-  const spray = all || def.id === 'rotor-spray' ? rotorSpray(u) : null;
-  const meshes = [streaks, splashes, spray].filter(mesh => mesh !== null);
-  group.add(...meshes);
+/** Spray under a host's rotors. Its uniforms are in world space and take the host's own light. */
+export function createRotorSpray(time: RainInputs['time']) {
+  const u = sprayUniforms(time);
+  const mesh = rotorSpray(u, cameraPosition);
+  const { center, strength, light } = u;
+  return { mesh, center, strength, light, dispose: once(() => release([mesh])) };
+}
 
-  function update(dt: number, patch: Values = {}) {
-    if (!meshes.length) return;
-    Object.assign(p, patch);
-    u.time.value += dt;
-    if (streaks || splashes) {
+type Particles = ReturnType<typeof rotorSpray>;
+
+function release(meshes: readonly Particles[]) {
+  for (const mesh of meshes) {
+    mesh.removeFromParent();
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+  }
+}
+
+export function particleFactory(def: Definition) {
+  return (options: Values = {}) => particles(def, options);
+}
+
+interface Effect {
+  meshes: Particles[];
+  /** Sets the uniforms and what is drawn from the model's parameters. */
+  update(p: Values): void;
+}
+type Clock = RainInputs['time'];
+
+const DROPS = 32000;
+/** Splashes for each drop. */
+const SPLASHES = 0.3;
+
+/** The streaks, the splashes, or both in one rain. */
+function rainfall(time: Clock, drawn: { streaks: boolean; splashes: boolean }, exclusion?: Exclusion): Effect {
+  const u = rainUniforms(time);
+  const ground = siteUniforms();
+  const site = simpleSite(ground, exclusion);
+  const streaks = drawn.streaks ? rainStreaks(u, DROPS, site) : null;
+  const splashes = drawn.splashes ? rainSplashes(u, DROPS * SPLASHES, site) : null;
+  return {
+    meshes: [streaks, splashes].filter(mesh => mesh !== null),
+    update(p) {
       u.rain.value = Number(p.rain);
       u.nightLights.value = Number(p.night);
       u.lightning.value = Number(p.lightning);
       u.fogColor.value.set(String(p.fogColor));
-      u.surfaceY.value = Number(p.surfaceY);
-      u.roof.value.set(Number(p.coverX), Number(p.coverY), Number(p.coverZ));
-      u.roofHalf.value.set(Number(p.coverWidth) / 2, Number(p.coverDepth) / 2);
-      const count = MathUtils.clamp(Math.round(Number(p.drops)), 0, 32000);
+      ground.surfaceY.value = Number(p.surfaceY);
+      ground.roof.value.set(Number(p.coverX), Number(p.coverY), Number(p.coverZ));
+      ground.roofHalf.value.set(Number(p.coverWidth) / 2, Number(p.coverDepth) / 2);
+      const count = MathUtils.clamp(Math.round(Number(p.drops)), 0, DROPS);
       if (streaks) {
-        const angle = MathUtils.degToRad(Number(p.windDirection));
-        u.windDir.value.set(Math.sin(angle), -Math.cos(angle));
+        bearing(u.windDir.value, Number(p.windDirection));
         u.windSpeed.value = Number(p.windSpeed);
-        streaks.visible = u.rain.value > 0.02;
+        streaks.visible = u.rain.value > DRIZZLE;
         streaks.geometry.setDrawRange(0, count * 6);
       }
       if (splashes) {
-        u.surfaceHalf.value.set(Number(p.surfaceWidth) / 2, Number(p.surfaceDepth) / 2);
-        splashes.visible = u.rain.value > 0.02;
-        splashes.geometry.setDrawRange(0, Math.round(count * 0.3) * 6);
+        ground.surfaceHalf.value.set(Number(p.surfaceWidth) / 2, Number(p.surfaceDepth) / 2);
+        splashes.visible = u.rain.value > DRIZZLE;
+        splashes.geometry.setDrawRange(0, Math.round(count * SPLASHES) * 6);
       }
-    }
-    if (spray) {
+    },
+  };
+}
+
+function mist(time: Clock): Effect {
+  const u = sprayUniforms(time);
+  const mesh = rotorSpray(u);
+  return {
+    meshes: [mesh],
+    update(p) {
       u.center.value.set(Number(p.sprayX), Number(p.sprayY), Number(p.sprayZ));
       u.strength.value = Number(p.sprayStrength);
       u.light.value.set(String(p.sprayLight));
-      spray.visible = u.strength.value > 0;
-    }
+      mesh.visible = u.strength.value > 0;
+    },
+  };
+}
+
+function particles(def: Definition, options: Values, exclusion?: Exclusion) {
+  const p = { ...defaults(def.parameters), ...options };
+  const time = uniform(0);
+  const draws = (id: string) => def.id === 'particle-effects' || def.id === id;
+  const drawn = { streaks: draws('rain-streaks'), splashes: draws('rain-splashes') };
+  const effects: Effect[] = [];
+  if (drawn.streaks || drawn.splashes) effects.push(rainfall(time, drawn, exclusion));
+  if (draws('rotor-spray')) effects.push(mist(time));
+  const group = new Group();
+  group.name = def.id;
+  for (const { meshes } of effects) group.add(...meshes);
+
+  let disposed = false;
+  function update(dt: number, patch: Values = {}) {
+    if (disposed) return;
+    Object.assign(p, patch);
+    time.value += dt;
+    for (const effect of effects) effect.update(p);
   }
 
   function dispose() {
-    if (!meshes.length) return;
+    if (disposed) return;
+    disposed = true;
     group.removeFromParent();
-    for (const mesh of meshes) {
-      mesh.removeFromParent();
-      mesh.geometry.dispose();
-      mesh.material.dispose();
-    }
-    meshes.length = 0;
+    for (const { meshes } of effects) release(meshes);
   }
 
   update(0);
-  return { model: { group, update, dispose }, u };
+  return { group, update, dispose };
 }

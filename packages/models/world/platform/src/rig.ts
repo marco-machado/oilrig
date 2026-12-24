@@ -1,3 +1,4 @@
+import type { Rect, StructureFinish } from '@oilrig/model-api';
 import {
   GANGWAY,
   DECK,
@@ -16,14 +17,14 @@ import {
   SECONDARY_COLUMN_INSET,
   SEABED,
   BRIDGE_FOOTPRINT,
-  type Rect,
   TERRACE,
   TOWER,
   TOWER_X1,
 } from './dimensions.ts';
 
 type Vec3 = readonly [number, number, number];
-export type Finish = 'steelYellow' | 'steelDark' | 'steelGrey' | 'grating' | 'teak' | 'mullion' | 'glassThin' | 'net' | 'helideck';
+export type Finish = Extract<StructureFinish,
+  'steelYellow' | 'steelDark' | 'steelGray' | 'grating' | 'teak' | 'mullion' | 'glassThin' | 'net' | 'helideck'>;
 type Physical = { collide?: boolean; surface?: 'metal' | 'grating' | 'wood' | 'hollow' };
 
 export type PlatformSection = 'jacket' | 'truss' | 'deck' | 'terrace' | 'walkway' | 'stairs' | 'stair-tower'
@@ -373,7 +374,7 @@ function elevator(b: PlatformBuilder, mounts: PlatformMounts) {
     b.boxMinMax('elevator-frame', [E.x0 - 0.09, sy, pz], [E.x0 + 0.05, sy + dh, E.z0], 'mullion', { collide: false });
     b.boxMinMax('elevator-frame', [E.x1 - 0.05, sy, pz], [E.x1 + 0.09, sy + dh, E.z0], 'mullion', { collide: false });
     b.boxMinMax('elevator-frame', [E.x0 - 0.09, sy + dh, pz], [E.x1 + 0.09, sy + dh + 0.24, E.z0 + 0.06], 'mullion', { collide: false });
-    b.boxMinMax('elevator-sill', [E.x0 + 0.05, sy - 0.03, pz], [E.x1 - 0.05, sy + 0.006, E.z0 - 0.005], 'steelGrey', { collide: false });
+    b.boxMinMax('elevator-sill', [E.x0 + 0.05, sy - 0.03, pz], [E.x1 - 0.05, sy + 0.006, E.z0 - 0.005], 'steelGray', { collide: false });
   }
   b.section?.('topGangway');
   // Gangway from the deck edge to the top door, as wide as the shaft, with a cheek plate at each
@@ -432,11 +433,11 @@ function helipad(b: PlatformBuilder) {
   // The stop is drawn as a rail round the net's outer edge, as high as it blocks.
   b.rail('net-rail', [[ox0, ny, GANGWAY.z0], [ox0, ny, oz0], [ox1, ny, oz0], [ox1, ny, oz1], [ox0, ny, oz1], [ox0, ny, GANGWAY.z1]], { height: stop, collide: false });
   // Net frame tubes.
-  b.tube('net-frame', [ox0, ny, oz0], [ox1, ny, oz0], 0.04, 'steelGrey');
-  b.tube('net-frame', [ox0, ny, oz1], [ox1, ny, oz1], 0.04, 'steelGrey');
-  b.tube('net-frame', [ox1, ny, oz0], [ox1, ny, oz1], 0.04, 'steelGrey');
-  b.tube('net-frame', [ox0, ny, oz0], [ox0, ny, GANGWAY.z0], 0.04, 'steelGrey');
-  b.tube('net-frame', [ox0, ny, GANGWAY.z1], [ox0, ny, oz1], 0.04, 'steelGrey');
+  b.tube('net-frame', [ox0, ny, oz0], [ox1, ny, oz0], 0.04, 'steelGray');
+  b.tube('net-frame', [ox0, ny, oz1], [ox1, ny, oz1], 0.04, 'steelGray');
+  b.tube('net-frame', [ox1, ny, oz0], [ox1, ny, oz1], 0.04, 'steelGray');
+  b.tube('net-frame', [ox0, ny, oz0], [ox0, ny, GANGWAY.z0], 0.04, 'steelGray');
+  b.tube('net-frame', [ox0, ny, GANGWAY.z1], [ox0, ny, oz1], 0.04, 'steelGray');
 }
 
 export function buildPlatform(b: PlatformBuilder, mounts: PlatformMounts = {}) {

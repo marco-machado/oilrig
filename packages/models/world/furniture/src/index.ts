@@ -1,19 +1,26 @@
 import {
-  AdditiveBlending, BoxGeometry, BufferAttribute, Color, CylinderGeometry, DoubleSide, Group, Mesh,
-  MeshBasicNodeMaterial, MeshStandardNodeMaterial, PlaneGeometry, PointLight,
+  AdditiveBlending, BoxGeometry, BufferAttribute, type BufferGeometry, Color, CylinderGeometry, DoubleSide, Group,
+  type Material, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, PlaneGeometry, PointLight,
 } from 'three/webgpu';
 import { abs, color, float, mx_noise_float, positionLocal, sin, smoothstep, uniform, uv, vec3 } from 'three/tsl';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { Fittings, type Vec3 } from '@oilrig/geometry';
-import { createMaterials, createState, disposeTree, updateState, visualModel, type MaterialSet } from '@oilrig/geometry/finishes';
+import { Fittings, mergeAll, type Parts, type Vec3 } from '@oilrig/geometry';
+import { createMaterials, createState, disposal, disposeTree, updateState, visualModel, type FinishState } from '@oilrig/geometry/finishes';
 import type { Definition, Values } from '@oilrig/model-api';
 import { definition } from './definition.ts';
 
 export { definition };
 
+/** The finishes a host can lend. */
+export interface FurnitureFinishes {
+  teak: Material;
+  fabric: Material;
+  stone: Material;
+  mullion: Material;
+}
+
 // Floor at y=0. The front of a sofa faces local +Z.
-function outdoorSofa(materials: MaterialSet, w: number, d: number, tint: Color) {
-  const parts = new Fittings();
+function drawSofa(parts: Parts, materials: FurnitureFinishes, w: number, d: number, tint: Color) {
   function box(min: Vec3, max: Vec3) {
     const g = new BoxGeometry(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
     g.translate((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
@@ -46,13 +53,15 @@ function outdoorSofa(materials: MaterialSet, w: number, d: number, tint: Color) 
     cushion([x0 + 0.01, 0.2, -hd + 0.06], [x0 + cw - 0.01, 0.38, hd - 0.02], 0.05);
     cushion([x0 + 0.02, 0.36, -hd + 0.06], [x0 + cw - 0.02, 0.76, -hd + 0.24], 0.07, -0.15);
   }
+}
+
+function sofa(materials: FurnitureFinishes, w: number, d: number, tint: Color) {
+  const parts = new Fittings();
+  drawSofa(parts, materials, w, d, tint);
   return parts.build('sofa');
 }
 
-function fireState() {
-  return { ...createState(), power: uniform(1) };
-}
-type FireState = ReturnType<typeof fireState>;
+type FireState = Record<'time' | 'power', FinishState['time']>;
 
 function emberMaterial(U: FireState) {
   const m = new MeshStandardNodeMaterial({ color: 0x1a1512, roughness: 0.9 });
@@ -61,9 +70,9 @@ function emberMaterial(U: FireState) {
   return m;
 }
 
-/** Flames: crossed quads with a scrolling noise mask, additive. */
+/** Flames: crossed quads with a scrolling noise mask. They only add light, so their order does not matter and one draw holds them all. */
 function flames(U: FireState) {
-  const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending });
+  const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true, blending: AdditiveBlending });
   m.fog = false;
   const q = uv();
   const rise = q.y;
@@ -74,52 +83,47 @@ function flames(U: FireState) {
   const intensity = shape.mul(n.mul(1.4)).mul(smoothstep(0.15, 0.6, shape.add(n.mul(0.3))));
   m.colorNode = color(0xff8a2a).mul(intensity.mul(2.4)).add(color(0xffd27a).mul(intensity.mul(intensity).mul(2)));
   m.opacityNode = intensity.mul(U.power);
-  const group = new Group();
-  for (let k = 0; k < 3; k++) {
-    const g = new PlaneGeometry(0.75, 0.75);
-    g.translate(0, 0.375, 0);
-    const mesh = new Mesh(g, m);
-    mesh.rotation.y = (k / 3) * Math.PI;
-    mesh.renderOrder = 20;
-    group.add(mesh);
-  }
-  return group;
+  const sheets = [0, 1, 2].map(k => new PlaneGeometry(0.75, 0.75).translate(0, 0.375, 0).rotateY((k / 3) * Math.PI));
+  const mesh = new Mesh(mergeAll(sheets), m);
+  mesh.name = 'flames';
+  mesh.renderOrder = 20;
+  return mesh;
 }
 
-function firepit(materials: MaterialSet, state: FireState, radius: number, height: number, housing: boolean) {
-  const group = new Group();
-  group.name = housing ? 'firepit' : 'fire';
-  if (housing) {
-    const body = new Mesh(new CylinderGeometry(radius, radius - 0.04, height - 0.06, 40), materials.stone);
-    body.position.y = (height - 0.06) / 2;
-    const rim = new Mesh(new CylinderGeometry(radius, radius, 0.06, 40), materials.mullion);
-    rim.position.y = height - 0.03;
-    body.castShadow = body.receiveShadow = rim.castShadow = rim.receiveShadow = true;
-    group.add(body, rim);
-  }
-  const embers = new Mesh(new CylinderGeometry(radius - 0.14, radius - 0.14, 0.064, 32), emberMaterial(state));
-  embers.name = 'embers';
-  embers.position.y = height - 0.028;
-  const fire = flames(state);
-  fire.name = 'flames';
-  fire.position.y = height - 0.02;
-  fire.scale.setScalar((radius - 0.14) / 0.51);
-  const light = new PointLight(0xff8a3c, 0, 9, 2);
-  light.position.set(0, height + 0.5, 0);
-  group.add(embers, fire, light);
-  return { group, light };
+/** The bowl and its rim, from the floor up. */
+function drawFirepit(parts: Parts, materials: FurnitureFinishes, radius: number, height: number) {
+  parts.add(materials.stone, new CylinderGeometry(radius, radius - 0.04, height - 0.06, 40).translate(0, (height - 0.06) / 2, 0));
+  parts.add(materials.mullion, new CylinderGeometry(radius, radius, 0.06, 40).translate(0, height - 0.03, 0));
 }
+
+const emberGeometry = (radius: number, height: number) =>
+  new CylinderGeometry(radius - 0.14, radius - 0.14, 0.064, 32).translate(0, height - 0.028, 0);
+
+/** The flames and the light they give, around the middle of the rim's opening. */
+function fire(state: FireState, radius: number) {
+  const group = new Group();
+  const sheets = flames(state);
+  sheets.position.y = -0.02;
+  sheets.scale.setScalar((radius - 0.14) / 0.51);
+  const light = new PointLight(0xff8a3c, 0, 9, 2);
+  light.position.y = 0.5;
+  group.add(sheets, light);
+  return { group, sheets, light };
+}
+
+const flicker = (time: number) => 0.75 + 0.25 * Math.sin(time * 13.7) * Math.sin(time * 7.3 + 1) + 0.1 * Math.sin(time * 31);
+const fireIntensity = (time: number, night: number) => (2 + 18 * night) * flicker(time);
 
 export function createFurniture(def: Definition, options: Values) {
   const structural = ['width', 'depth', 'upholstery', 'diameter', 'height'];
   return visualModel(def, options, structural, values => {
-    const state = fireState();
+    const state = { ...createState(), power: uniform(1) };
     const group = new Group();
     const materials = createMaterials(state);
     if (def.id === 'sofa' || def.id === 'furniture') {
       const w = Number(values.width), d = Number(values.depth);
       const tint = new Color(String(values.upholstery));
-      const main = outdoorSofa(materials, w, d, tint);
+      const main = sofa(materials, w, d, tint);
       group.add(main);
       if (def.id === 'furniture') {
         const sideWidth = Math.max(1.2, w - 0.4);
@@ -127,7 +131,7 @@ export function createFurniture(def: Definition, options: Values) {
         main.position.z = distance;
         main.rotation.y = Math.PI;
         for (const side of [-1, 1]) {
-          const seat = outdoorSofa(materials, sideWidth, d, tint);
+          const seat = sofa(materials, sideWidth, d, tint);
           seat.position.x = side * distance;
           seat.rotation.y = -side * Math.PI / 2;
           group.add(seat);
@@ -137,23 +141,88 @@ export function createFurniture(def: Definition, options: Values) {
     let light: PointLight | undefined;
     if (def.id !== 'sofa') {
       const housing = def.id !== 'fire';
-      const pit = firepit(materials, state, Number(values.diameter) / 2, housing ? Number(values.height) : 0.06, housing);
-      light = pit.light;
-      group.add(pit.group);
+      const radius = Number(values.diameter) / 2;
+      const height = housing ? Number(values.height) : 0.06;
+      const parts = new Fittings();
+      if (housing) drawFirepit(parts, materials, radius, height);
+      const pit = parts.build(housing ? 'firepit' : 'fire');
+      const embers = new Mesh(emberGeometry(radius, height), emberMaterial(state));
+      embers.name = 'embers';
+      const burning = fire(state, radius);
+      burning.group.position.y = height;
+      light = burning.light;
+      pit.add(embers, burning.group);
+      group.add(pit);
     }
     return {
       group,
       update(dt: number, v: Values) {
         updateState(state, dt, v);
         if (!light) return;
-        const time = state.time.value;
-        const flicker = 0.75 + 0.25 * Math.sin(time * 13.7) * Math.sin(time * 7.3 + 1) + 0.1 * Math.sin(time * 31);
         state.power.value = Number(v.intensity);
-        light.intensity = (2 + 18 * state.nightLights.value) * flicker * state.power.value;
+        light.intensity = fireIntensity(state.time.value, state.nightLights.value) * state.power.value;
       },
       dispose: () => disposeTree(group),
     };
   });
+}
+
+interface Placed { position: Vec3; rotationY: number }
+export type LoungePiece = Placed & (
+  | { kind: 'outdoor-sofa'; width: number; depth: number }
+  | { kind: 'firepit'; radius: number; height: number }
+);
+
+export interface LoungeInputs {
+  pieces: readonly LoungePiece[];
+  finishes: FurnitureFinishes;
+  upholstery: Color;
+  /** The clock the flames run on. */
+  time: FinishState['time'];
+  /** Collects the frames, the cushions and the firepits' bowls. Without it they are in `group`, one mesh per finish. */
+  into?: Fittings;
+}
+
+/** A host's sofas and firepits, in its world's frame. */
+export function createLounge({ pieces, finishes, upholstery, time, into }: LoungeInputs) {
+  const state = { time, power: uniform(1) };
+  const own = new Fittings();
+  const embers: BufferGeometry[] = [];
+  const fires: Array<ReturnType<typeof fire>> = [];
+  for (const piece of pieces) {
+    const [x, y, z] = piece.position;
+    const place = new Matrix4().makeRotationY(piece.rotationY).setPosition(x, y, z);
+    const parts = (into ?? own).at(place);
+    if (piece.kind === 'outdoor-sofa') {
+      drawSofa(parts, finishes, piece.width, piece.depth, upholstery);
+      continue;
+    }
+    const { radius, height } = piece;
+    drawFirepit(parts, finishes, radius, height);
+    embers.push(emberGeometry(radius, height).applyMatrix4(place));
+    const burning = fire(state, radius);
+    burning.group.position.set(x, y + height, z);
+    fires.push(burning);
+  }
+  const group = own.build('lounge');
+  const made: Material[] = fires.map(f => f.sheets.material);
+  for (const burning of fires) group.add(burning.group);
+  if (embers.length) {
+    const glowing = emberMaterial(state);
+    made.push(glowing);
+    const bed = new Mesh(mergeAll(embers), glowing);
+    bed.name = 'embers';
+    bed.castShadow = bed.receiveShadow = true;
+    group.add(bed);
+  }
+  return {
+    group,
+    flames: fires.map(f => f.sheets),
+    update(seconds: number, night: number) {
+      for (const { light } of fires) light.intensity = fireIntensity(seconds, night);
+    },
+    dispose: disposal(group, made),
+  };
 }
 
 export function createModel(options: Values = {}) {

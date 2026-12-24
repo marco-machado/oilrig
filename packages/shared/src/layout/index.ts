@@ -7,7 +7,6 @@ import type { Layout } from './types.ts';
 
 export * from './types.ts';
 export * as DIMS from './dims.ts';
-export { subtractRects } from './builder.ts';
 
 let cached: Layout | null = null;
 

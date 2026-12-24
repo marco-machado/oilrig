@@ -1,11 +1,28 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshStandardNodeMaterial } from 'three/webgpu';
+import { BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, Group, type Material, Mesh, MeshStandardNodeMaterial } from 'three/webgpu';
 import { attribute, color, float, mix, positionLocal, sin, smoothstep, uv, vec3 } from 'three/tsl';
-import { Fittings } from '@oilrig/geometry';
-import { createMaterials, createState, disposeTree, updateState, visualModel, type FinishState } from '@oilrig/geometry/finishes';
+import { Fittings, type Vec3 } from '@oilrig/geometry';
+import { createMaterials, createState, disposal, disposeTree, updateState, visualModel, type FinishState } from '@oilrig/geometry/finishes';
 import type { Definition, Values } from '@oilrig/model-api';
 import { definition } from './definition.ts';
 
 export { definition };
+
+/** Thickness of the soil drawn in a planter, and how far its top is below the rim (m). */
+const SOIL = 0.04;
+/** Thickness of a planter's walls and of its floor (m). */
+const WALL = 0.06;
+const FLOOR = 0.04;
+
+/** Soil planted with grass. Blades stand on `position`, the middle of its surface, and `seed` fixes where. */
+export interface GrassBed {
+  position: Vec3;
+  width: number;
+  depth: number;
+  seed: number;
+}
+
+/** What moves and wets the blades. */
+export type Weather = Pick<FinishState, 'time' | 'wetness' | 'windDir' | 'windSpeed'>;
 
 function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -17,7 +34,7 @@ function mulberry32(seed: number) {
   };
 }
 
-function grassMaterial(U: FinishState) {
+function grassMaterial(U: Weather) {
   const m = new MeshStandardNodeMaterial();
   m.side = DoubleSide;
   const sway = attribute('aSway', 'vec2') as any; // (height factor², phase)
@@ -36,63 +53,97 @@ function grassMaterial(U: FinishState) {
   return m;
 }
 
-function grassBed(sx: number, sz: number, density: number, seed: number): BufferGeometry {
-  const count = Math.round(sx * sz * density);
-  const rand = mulberry32(seed);
+/** Every bed's blades in one geometry, `density` to the square meter. */
+function grassGeometry(beds: readonly GrassBed[], density: number): BufferGeometry {
+  const counts = beds.map(({ width, depth }) => Math.round(width * depth * density));
+  const count = counts.reduce((sum, n) => sum + n, 0);
   const verts = 5;
   const pos = new Float32Array(count * verts * 3);
   const nor = new Float32Array(count * verts * 3);
   const uvs = new Float32Array(count * verts * 2);
   const sway = new Float32Array(count * verts * 2);
   const tint = new Float32Array(count * verts);
-  const idx: number[] = [];
-  for (let i = 0; i < count; i++) {
-    const bx = (rand() - 0.5) * sx;
-    const bz = (rand() - 0.5) * sz;
-    const h = 0.35 + rand() * 0.45;
-    const w = 0.008 + rand() * 0.008;
-    const yaw = rand() * Math.PI * 2;
-    const lean = rand() * 0.35;
-    const lx = Math.cos(yaw);
-    const lz = Math.sin(yaw);
-    const px = -lz;
-    const pz = lx;
-    const phase = rand() * Math.PI * 2;
-    const t = rand();
-    const shape: Array<[number, number]> = [
-      [-w, 0],
-      [w, 0],
-      [-w * 0.6, 0.5],
-      [w * 0.6, 0.5],
-      [0, 1],
-    ];
-    shape.forEach(([s, f], k) => {
-      const o = (i * verts + k) * 3;
-      const bend = lean * f * f * h;
-      pos[o] = bx + px * s + lx * bend;
-      pos[o + 1] = f * h;
-      pos[o + 2] = bz + pz * s + lz * bend;
-      nor[o] = lx * 0.5;
-      nor[o + 1] = 0.85;
-      nor[o + 2] = lz * 0.5;
-      const u = (i * verts + k) * 2;
-      uvs[u] = s > 0 ? 1 : 0;
-      uvs[u + 1] = f;
-      sway[u] = f * f * h;
-      sway[u + 1] = phase;
-      tint[i * verts + k] = t;
-    });
-    const b = i * verts;
-    idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2, b + 2, b + 3, b + 4);
-  }
+  const idx = new (count * verts > 65535 ? Uint32Array : Uint16Array)(count * 9);
+  let i = 0;
+  beds.forEach(({ position: [x, y, z], width, depth, seed }, bed) => {
+    const rand = mulberry32(seed);
+    for (const end = i + counts[bed]; i < end; i++) {
+      const bx = x + (rand() - 0.5) * width;
+      const bz = z + (rand() - 0.5) * depth;
+      const h = 0.35 + rand() * 0.45;
+      const w = 0.008 + rand() * 0.008;
+      const yaw = rand() * Math.PI * 2;
+      const lean = rand() * 0.35;
+      const lx = Math.cos(yaw);
+      const lz = Math.sin(yaw);
+      const px = -lz;
+      const pz = lx;
+      const phase = rand() * Math.PI * 2;
+      const t = rand();
+      for (let k = 0; k < verts; k++) {
+        // Two pairs of edge points and the tip: s across the blade, f up it.
+        const f = k < 2 ? 0 : k < 4 ? 0.5 : 1;
+        const s = k === 4 ? 0 : (k % 2 ? w : -w) * (k < 2 ? 1 : 0.6);
+        const o = (i * verts + k) * 3;
+        const bend = lean * f * f * h;
+        pos[o] = bx + px * s + lx * bend;
+        pos[o + 1] = y + f * h;
+        pos[o + 2] = bz + pz * s + lz * bend;
+        nor[o] = lx * 0.5;
+        nor[o + 1] = 0.85;
+        nor[o + 2] = lz * 0.5;
+        const u = (i * verts + k) * 2;
+        uvs[u] = s > 0 ? 1 : 0;
+        uvs[u + 1] = f;
+        sway[u] = f * f * h;
+        sway[u + 1] = phase;
+        tint[i * verts + k] = t;
+      }
+      const b = i * verts;
+      idx.set([b, b + 1, b + 2, b + 1, b + 3, b + 2, b + 2, b + 3, b + 4], i * 9);
+    }
+  });
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(pos, 3));
   g.setAttribute('normal', new BufferAttribute(nor, 3));
   g.setAttribute('uv', new BufferAttribute(uvs, 2));
   g.setAttribute('aSway', new BufferAttribute(sway, 2));
   g.setAttribute('aTint', new BufferAttribute(tint, 1));
-  g.setIndex(idx);
+  g.setIndex(new BufferAttribute(idx, 1));
   return g;
+}
+
+interface Planter { center: Vec3; size: Vec3 }
+
+/**
+ * A planter's steel box, solid to the rim or open around its soil, and the bed of soil. In a solid
+ * box the bed is out of sight and still belongs there: a shadow map holds back faces, and the
+ * box's own are so near the deck at its foot that the shadow's bias would leave a lit strip. The
+ * bed's are not.
+ */
+function planter({ center: [x, y, z], size: [w, h, d] }: Planter, open = false) {
+  const bedW = w - 2 * WALL;
+  const bedD = d - 2 * WALL;
+  const block = (sx: number, sy: number, sz: number, dx = 0, dy = 0, dz = 0) => new BoxGeometry(sx, sy, sz).translate(x + dx, y + dy, z + dz);
+  return {
+    box: open
+      ? [
+        ...[-1, 1].flatMap((side) => [
+          block(w, h, WALL, 0, 0, side * (d - WALL) / 2),
+          block(WALL, h, bedD, side * (w - WALL) / 2),
+        ]),
+        block(bedW, FLOOR, bedD, 0, (FLOOR - h) / 2),
+      ]
+      : [block(w, h, d)],
+    bed: block(bedW, SOIL, bedD, 0, h / 2 - 1.5 * SOIL),
+  };
+}
+
+function grass(beds: readonly GrassBed[], density: number, weather: Weather) {
+  const blades = new Mesh(grassGeometry(beds, density), grassMaterial(weather));
+  blades.name = 'grass';
+  blades.receiveShadow = true;
+  return blades;
 }
 
 export function createPlanting(def: Definition, options: Values) {
@@ -104,27 +155,22 @@ export function createPlanting(def: Definition, options: Values) {
     const d = Number(values.depth);
     const h = Number(values.height);
     const box = def.id !== 'grass';
-    const soilY = box ? h - 0.04 : 0;
-    const inset = box ? 0.06 : 0;
+    const soilY = box ? h - SOIL : 0;
+    const inset = box ? WALL : 0;
     const bedW = w - 2 * inset;
     const bedD = d - 2 * inset;
     if (box) {
       const { corten, soil } = createMaterials(state);
       // Leave the top open so the inset soil bed is visible at the roots.
-      const walls = new Fittings();
-      for (const side of [-1, 1]) {
-        walls.add(corten, new BoxGeometry(w, h, inset).translate(0, h / 2, side * (d - inset) / 2));
-        walls.add(corten, new BoxGeometry(inset, h, bedD).translate(side * (w - inset) / 2, h / 2, 0));
-      }
-      walls.add(corten, new BoxGeometry(bedW, 0.04, bedD).translate(0, 0.02, 0));
-      walls.add(soil, new BoxGeometry(bedW, 0.04, bedD).translate(0, soilY - 0.02, 0));
-      group.add(walls.build('planter'));
+      const { box: walls, bed } = planter({ center: [0, h / 2, 0], size: [w, h, d] }, true);
+      const parts = new Fittings();
+      parts.add(corten, ...walls);
+      parts.add(soil, bed);
+      group.add(parts.build('planter'));
     }
     if (def.id !== 'planter') {
-      const blades = new Mesh(grassBed(bedW, bedD, Number(values.density), Number(values.seed)), grassMaterial(state));
-      blades.name = 'grass';
+      const blades = grass([{ position: [0, 0, 0], width: bedW, depth: bedD, seed: Number(values.seed) }], Number(values.density), state);
       blades.position.y = soilY;
-      blades.receiveShadow = true;
       group.add(blades);
     }
     return {
@@ -133,6 +179,30 @@ export function createPlanting(def: Definition, options: Values) {
       dispose: () => disposeTree(group),
     };
   });
+}
+
+export interface LandscapingInputs {
+  /** The planter boxes, solid up to the rim. */
+  planters: readonly Planter[];
+  beds: readonly GrassBed[];
+  /** Blades to the square meter. 0 leaves the grass out. */
+  density: number;
+  corten: Material;
+  weather: Weather;
+  /** Collects the planters. Without it they are in `group`. */
+  into?: Fittings;
+}
+
+/** A host's planters and grass, in its world's frame: one mesh for all the boxes and one for all the blades. */
+export function createLandscaping({ planters, beds, density, corten, weather, into }: LandscapingInputs) {
+  const own = new Fittings();
+  // The beds cannot be seen in there. They take the box's finish to stay in one mesh.
+  const drawn = planters.map((def) => planter(def));
+  (into ?? own).add(corten, ...drawn.flatMap(({ box }) => box), ...drawn.map(({ bed }) => bed));
+  const group = own.build('landscaping');
+  const blades = beds.length && density > 0 ? [grass(beds, density, weather)] : [];
+  for (const mesh of blades) group.add(mesh);
+  return { group, dispose: disposal(group, blades.map(({ material }) => material)) };
 }
 
 export function createModel(options: Values = {}) {

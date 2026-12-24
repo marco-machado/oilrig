@@ -1,34 +1,15 @@
+import type { StructureFinish } from '@oilrig/model-api';
+
 export type Vec3 = readonly [number, number, number];
 export type Quat = readonly [number, number, number, number];
 
-export type MaterialId =
-  | 'steelYellow'
-  | 'steelDark'
-  | 'steelGrey'
-  | 'grating'
-  | 'net'
-  | 'teak'
-  | 'concrete'
-  | 'plaster'
-  | 'mullion'
-  | 'glass'
-  /** Thin clear glass drawn as a transparent surface (shows the sea behind it). */
-  | 'glassThin'
-  | 'helideck'
-  | 'rubber'
-  | 'corten'
-  | 'soil'
-  | 'lamp'
-  | 'fabric'
-  | 'oak'
-  | 'stone';
+/** The finishes the elements are made of. */
+export type MaterialId = StructureFinish;
 
 /** Footstep / interaction class of a walkable surface. */
 export type Surface = 'metal' | 'grating' | 'wood' | 'stone' | 'hollow' | 'soft';
 
 interface ElementBase {
-  /** The game's platform model renders this element. Other views use the drawing directly. */
-  platform?: true;
   id: string;
   /** Semantic kind, e.g. "leg", "brace", "deck", "glass-wall". Used by v2 perception. */
   kind: string;
@@ -198,9 +179,4 @@ export interface Layout {
   respawn: { position: Vec3; yaw: number };
 }
 
-export interface Rect {
-  x0: number;
-  x1: number;
-  z0: number;
-  z1: number;
-}
+export type { Rect } from '@oilrig/model-api';

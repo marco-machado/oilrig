@@ -28,7 +28,7 @@ for (const { dir, file, deps, name } of workspaces) {
   const library = model || audio || ['packages/model-api', 'packages/model-studio', 'packages/shared/geometry'].includes(dir);
   const studio = dir === 'apps/design-studio' || dir.startsWith('examples/');
   const allowedLibraries = new Set<string>();
-  if (model || audio || dir === 'packages/model-studio') allowedLibraries.add('packages/model-api');
+  if (library && dir !== 'packages/model-api') allowedLibraries.add('packages/model-api');
   if (model) allowedLibraries.add('packages/shared/geometry');
   function check(source: string, spec: string) {
     const key = spec.split('/').slice(0, spec.startsWith('@') ? 2 : 1).join('/');

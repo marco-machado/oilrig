@@ -1,4 +1,9 @@
 export * from './character.ts';
+export * from './compass.ts';
+export type * from './finish.ts';
+export * from './once.ts';
+export * from './rect.ts';
+export * from './rotor.ts';
 export type * from './sound.ts';
 export type { Model, ModelContext, ModelFactory } from './model.ts';
 

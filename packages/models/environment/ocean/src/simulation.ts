@@ -1,5 +1,6 @@
 // Spectral ocean simulation: cascades, inverse FFT and map assembly with a
 // persistent foam accumulator. Structure after owenyuwono/poseidon (MIT).
+import { bearing } from '@oilrig/model-api';
 import { type BufferAttribute, HalfFloatType, LinearFilter, RepeatWrapping, StorageTexture, Vector2, type WebGPURenderer } from 'three/webgpu';
 import {
   Fn,
@@ -270,9 +271,8 @@ export class OceanSimulation {
     }
     this.time.value = t;
     this.dt.value = Math.min(Math.max(dt, 0), 0.1);
-    const wd = (this.local.windDirection * Math.PI) / 180;
-    const v = 0.03 * this.local.windSpeed;
-    this.drift.value.set(v * Math.sin(wd), -v * Math.cos(wd));
+    bearing(this.drift.value, this.local.windDirection);
+    this.drift.value.multiplyScalar(0.03 * this.local.windSpeed);
     this.renderer.compute(this.frameKernels[this.frame & 1]);
     // Three r187 normally submits one command buffer per mip chain when the maps
     // are first read. Record all six with the same backend helper after assembly.

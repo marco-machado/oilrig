@@ -1,6 +1,6 @@
 # Design Studio
 
-Design Studio is an independent browser app in this repository. Preview three aircraft and five animated characters under neutral lighting, edit their controls and physical layouts, and export selected models. The game and Studio use the same model source.
+Design Studio is an independent browser app in this repository. Preview three aircraft, five animated characters and the offshore platform under neutral lighting, edit their controls and physical layouts, and export selected models. The game and Studio use the same model source.
 
 Manta opens by default. The playable game can use either Manta or the Heavy Rescue VTOL. The OR-04 remains an archive with both cabins.
 
@@ -22,6 +22,7 @@ Choose **Parameters** and drag a slider, select an option or pick a paint color.
 | OR-04 | Rotor speed and cabin design |
 | Rescue VTOL | Fuselage length (6–18 m, scaling the entire aircraft), hull paint, rotor speed and nacelle tilt (0–90°) |
 | Characters | Movement from idle to full travel and animation speed |
+| Platform | Wetness, night lighting, elevator doors, car height and call button, and a switch for each section |
 | Animated GLB | Play or pause, clip selection and speed |
 
 ## Presets, physical layout and live models
@@ -53,7 +54,7 @@ Choose **Export** in the viewport. The same choices work in the offline Studio.
 | **JavaScript** | An ES module with the selected model's factory, parameter definitions and current settings. A local import includes the GLB bytes and an asynchronous loader. |
 | **Standalone HTML** | One file with the live model, Three.js, orbit controls, reset button and the model's parameters. Open it directly in a browser, even offline. It uses its own camera and lighting. |
 
-For GLB, pose the aircraft or pause a character before exporting. The exporter freezes live instrument screens as images and approximates custom finishes with standard materials. Shader effects, clipping planes, procedural generators, live logic, stage lighting and camera presets are omitted. A hidden canopy stays hidden. To include the complete aircraft, use **Aircraft**.
+For GLB, pose the aircraft or pause a character before exporting. The exporter freezes live instrument screens as images and approximates custom finishes with standard materials. The platform’s painted steel, decking and grating are shaders, so they export plain white. Shader effects, clipping planes, procedural generators, live logic, stage lighting and camera presets are omitted. A hidden canopy stays hidden. To include the complete aircraft, use **Aircraft**.
 
 For live rotors, instrument logic or procedural motion, choose JavaScript or HTML. These start a fresh animation with the saved parameters. They do not save the playback position, manual camera pose or Studio environment.
 
@@ -108,6 +109,20 @@ Drag to orbit outside or look around from a fixed eye position inside. Scroll or
 
 Choose **Bright** or **Dim** and adjust **Exposure** to inspect reflections, lights and shadows without moving the camera. The floor is at the model origin. The stage works with WebGPU and a WebGL2 fallback. Use the game to inspect the helipad, sky and ocean.
 
+## Inspect the platform
+
+Choose **Platform** in the header. The floor stands for the sea, at the model's origin. Press **1–5** for the views.
+
+| View | What to inspect |
+| --- | --- |
+| Platform | Orbit the whole structure above the water. |
+| Front | Check the south elevation, with the boat landing, stair tower and elevator. |
+| Top | Read the deck plan, with north at the top. |
+| Elevator | Inspect the shaft. Set **Car floor** and **Door opening** in **Parameters**. |
+| Jacket | Look up from below the floor at the submerged legs and bracing. |
+
+Turn sections off in **Parameters** to see behind them. **Dim** also lights the elevator. In **Bright**, use **Night lighting**.
+
 ## Share a view
 
 Copy the address after selecting the view. It records the built-in model, view preset, exposure, lighting and parameter values, including target RPM. Manual camera adjustments and the current animation frame are temporary. For offline reviews, send the full Studio HTML file along with the part of the address starting at `#`.
@@ -118,6 +133,7 @@ Copy the address after selecting the view. It records the built-in model, view p
 | Original OR-04 cabin in the studio | `/?model=or-04&view=cabin&design=original` |
 | Rescue VTOL from above | `/?model=rescue-vtol&view=top` |
 | 10 m Rescue VTOL with fans tilted 45° | `/?model=rescue-vtol&p.length=10&p.tilt=45` |
+| Platform with the elevator car at the main deck | `/?model=platform&view=elevator&p.carHeight=20` |
 | Offline Manta passenger view | `design-studio.html#model=manta&view=passenger` |
 
 ## Manta

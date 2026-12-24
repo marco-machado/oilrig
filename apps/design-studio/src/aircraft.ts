@@ -7,9 +7,8 @@ import { createRescueVTOL } from '@oilrig/rescue-vtol';
 import { sill, halfWidthAt, createManta, LAMPS, telemetry } from '@oilrig/manta';
 import { exteriorCamera, interiorCamera, references } from './manta/index.ts';
 import { section, droneCabinEnvelope, createModel as createOr04, OR04 } from '@oilrig/or-04';
+import { axes, fitDistance, place, shortEdgeLens } from './framing.ts';
 import type { StudioModel } from './model.ts';
-
-const vertical = new Vector3(0, 1, 0);
 
 function exterior(camera: PerspectiveCamera, frame: { target: Vector3; direction: Vector3; distance: number }) {
   const { target, direction, distance } = frame;
@@ -17,24 +16,25 @@ function exterior(camera: PerspectiveCamera, frame: { target: Vector3; direction
   return target;
 }
 
-/** Match the concept sheet. A small horizontal offset holds the nose to the left in the overhead view. */
+/** Match the concept sheet. */
 const rescueViews: Record<string, Vector3> = {
   aircraft: new Vector3(-0.7, 0.545, -1),
   front: new Vector3(0, 0.105, -1),
   profile: new Vector3(-1, 0.02, 0),
-  top: new Vector3(-0.00001, 1, 0),
+  top: new Vector3(0, 1, 0),
   rear: new Vector3(0, 0.07, 1),
 };
+
+const east = new Vector3(1, 0, 0);
 
 /** Frame the actual silhouette, including the offset between front and rear fans. */
 function rescueCamera(group: Group, view: string, camera: PerspectiveCamera) {
   const direction = rescueViews[view].clone().normalize();
-  const right = new Vector3().crossVectors(vertical, direction).normalize();
-  const up = new Vector3().crossVectors(direction, right);
+  // East at the top of the overhead view holds the nose to the left.
+  const toward = view === 'top' ? east : undefined;
+  const { right, up } = axes(direction, toward);
   const target = new Vector3(0, 1.8, 0);
-  // Keep the same lens on the short edge in portrait to stay clear of the studio fog.
-  const tan = Math.tan(MathUtils.degToRad(view === 'top' ? 13 : 10)) / Math.min(1, camera.aspect);
-  camera.fov = MathUtils.radToDeg(2 * Math.atan(tan));
+  const tan = shortEdgeLens(camera, view === 'top' ? 13 : 10);
   const halfHeight = tan / 1.13, halfWidth = halfHeight * camera.aspect;
   let left = Infinity, bottom = Infinity, rightmost = -Infinity, top = -Infinity;
   const p = new Vector3();
@@ -54,7 +54,7 @@ function rescueCamera(group: Group, view: string, camera: PerspectiveCamera) {
   });
   target.addScaledVector(right, (left + rightmost) / 2).addScaledVector(up, (bottom + top) / 2);
   const distance = Math.max((rightmost - left) / halfWidth, (top - bottom) / halfHeight) / 2;
-  camera.position.copy(target).addScaledVector(direction, distance);
+  place(camera, target, direction, distance, toward);
   return target;
 }
 
@@ -164,27 +164,17 @@ export function createMantaModel(): StudioModel {
 
 /** Fit the OR-04's duct rims and skids at this lens and aspect, including in portrait. */
 function or04Distance(camera: PerspectiveCamera, center: Vector3, direction: Vector3) {
-  const right = new Vector3().crossVectors(vertical, direction).normalize();
-  const up = new Vector3().crossVectors(direction, right);
-  const tanY = Math.tan(MathUtils.degToRad(camera.fov / 2));
-  const tanX = tanY * camera.aspect;
-  const p = new Vector3();
-  let distance = 0;
-  const include = (x: number, y: number, z: number) => {
-    p.set(x, y, z).sub(center);
-    distance = Math.max(distance, p.dot(direction) + Math.max(Math.abs(p.dot(right)) / tanX, Math.abs(p.dot(up)) / tanY) * 1.13);
-  };
+  const points: Vector3[] = [];
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     for (let i = 0; i < 48; i++) {
       const t = i * Math.PI / 24;
       const x = sx * OR04.armX + (OR04.ductRadius + 0.20) * Math.cos(t);
       const z = sz * OR04.armZ + (OR04.ductRadius + 0.20) * Math.sin(t);
-      include(x, OR04.ductY - 0.24, z);
-      include(x, OR04.ductY + 0.23, z);
+      points.push(new Vector3(x, OR04.ductY - 0.24, z), new Vector3(x, OR04.ductY + 0.23, z));
     }
-    include(sx * 1.1, 0, sz * 2.18);
+    points.push(new Vector3(sx * 1.1, 0, sz * 2.18));
   }
-  return distance;
+  return fitDistance(points, center, direction, camera, 1.13);
 }
 
 function or04Camera(view: string, camera: PerspectiveCamera) {

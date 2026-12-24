@@ -24,7 +24,7 @@ Platform paths and boundaries verified on 2026-12-24 at `6f68c5c`.
 | `tests/e2e/` | Playwright specs (render, auth, map, design-studio, perf, trace, screenshots) | `playwright.config.ts` |
 | `scripts/` | Node-run TypeScript tools: `dev`, `check`, `verify-auth`, `bench`, `smoke`, `bot`, `sfx`, `trace-report` | `package.json` scripts |
 | `docs/` | Guides (`controls.md`, `agents.md`, `deployment.md`, `development.md`), performance notes, postmortems, cloud-session setup, Design Studio guide, place pictures, UI design reference | `docs/*.md` |
-| `assets/` | Sound masters (`assets/sfx`), encoded by `pnpm sfx --encode` into `apps/client/public/sfx` | `docs/development.md`, `scripts/sfx.ts` |
+| `assets/` | Sound masters (`assets/sfx`), encoded by `pnpm sfx --encode` into the package that plays each sound | `docs/development.md`, `scripts/sfx.ts` |
 | `.github/workflows/check.yml` | CI runs `pnpm check` and `pnpm build` on PRs and pushes to main | the file |
 | `.claude/` | Agent settings, the dev-server guard hook, launch configs, skills (ten `threejs-*` skills pinned in `skills-lock.json`, plus `verify-auth-races`) | `.claude/settings.json`, `skills-lock.json` |
 | `Dockerfile` | The container image | the file |
@@ -45,7 +45,8 @@ Not source (gitignored): `node_modules`, `dist`, `bench-results/` (1.1 GB), `out
 | Boundary | What belongs here | What must not be here |
 |----------|-------------------|------------------------|
 | `packages/models/world/platform/src` | `dimensions.ts` and `rig.ts` supply the renderer-free drawing. `factory.ts` and `lift.ts` build the visuals. | Host imports or simulation state |
-| `packages/shared/src/layout` | `rig.ts` adapts the drawing and adds fixtures. `dims.ts` combines model dimensions with game settings. `getLayout()` assembles elements, places and zones. | A second platform drawing, rendering or server code |
+| `packages/models/world/*/src`, `packages/models/environment/*/src` | One drawing per model, used by its standalone `createModel()` and by the factory a host calls with its own materials and uniforms | Host imports or simulation state |
+| `packages/shared/src/layout` | `rig.ts` and `bridge.ts` adapt the packages' drawings and add fixtures. `dims.ts` combines model dimensions with game settings. `getLayout()` assembles elements, places and zones. | A second drawing of the platform or Bridge, rendering or server code |
 | `packages/shared/src/physics` | Colliders from the layout (`buildStaticWorld`), `CharacterMotor`, stairs, triangles | A second character controller |
 | `packages/shared/src/sim` | Deterministic models evaluated on both sides: astronomy, clock, weather, drone, elevator, doors | State that differs per side |
 | `packages/shared/src/protocol` | zod schemas for socket messages (`PROTOCOL_VERSION = 6`) and accounts | Transport code |

@@ -14,7 +14,7 @@ export function createSound(host: AudioHost) {
     ...channel.controls,
     update(_dt, inputs) {
       const { gain, filter, frequency } = rainSettings(inputs);
-      if (!rain?.active) rain = noise.play({ loop: true, gain: 0, filter, frequency });
+      if (!rain?.active) rain = noise.play({ loop: true, loopStart: Math.random() * 2, gain: 0, filter, frequency });
       rain.update({ gain, smoothing: 0.5 });
       rain.update({ filter, frequency, smoothing: 0.3 });
     },

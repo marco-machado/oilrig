@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect } from '@playwright/test';
 import { setPointerLocked, test } from './game.ts';
 import { DIMS, NET, PLAYER } from '@oilrig/shared';
@@ -232,18 +233,19 @@ test('a sliding door is heard to stop as it stops', async ({ page }) => {
   });
   await page.goto('/?offline&q=low&hour=12&weather=fair&name=Tester');
   await page.getByRole('button', { name: 'Join platform' }).click();
-  const slides = await page.evaluate(async () => {
+  const sample = [...readFileSync('packages/models/world/bridge/audio/door-slide.mp3')];
+  const slides = await page.evaluate(async (sample) => {
     const { doors, layout, player, sound } = (window as any).__oilrig;
     const played: Array<{ seconds: number; at: number; offset: number; rate: number; cut: number }> = (window as any).__played;
     await sound.ready();
     const door = layout.doors[0];
-    const panel = doors.group.children[0];
+    const panel = doors.group.getObjectByName('panel');
     const away = [...player.position];
     const near = [door.center[0] - door.outward[0] * 1.5, door.center[1] - door.size[1] / 2 + 0.05, door.center[2] - door.outward[1] * 1.5];
 
     // The moment in the door's sound that is heard as its stop: the thud, where the file first
     // comes within 3 dB of its loudest.
-    const file = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await (await fetch('/sfx/door-slide.mp3')).arrayBuffer());
+    const file = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(Uint8Array.from(sample).buffer);
     const x = file.getChannelData(0);
     const span = Math.round(file.sampleRate * 0.005);
     const energy: number[] = [];
@@ -289,7 +291,7 @@ test('a sliding door is heard to stop as it stops', async ({ page }) => {
     await slide(() => player.teleport(near));
     const turnedBack = await slide(() => player.teleport(away), 250);
     return { open, shut, turnedBack };
-  });
+  }, sample);
   // One thud a slide, within the 80 ms inside which a sound and what makes it are taken for one event.
   for (const [slide, thuds] of Object.entries(slides)) {
     expect(thuds, slide).toHaveLength(1);
@@ -532,7 +534,9 @@ test('airborne poses, turning feet and backward sprint contacts follow the motor
       avatars.showSelf('#317ba1', { p: feet.toArray(), yaw: controls.yaw, pitch: 0, gait }, dt);
     };
     const joint = (name: string, body = avatars.self) => body.root.getObjectByName('mixamorig' + name).getWorldPosition(feet.clone());
+    // As on coming aboard: the keys work only in play.
     controls.enabled = true;
+    controls.resume();
     player.teleport([15, 20.05, -3], 0);
     for (let i = 0; i < 60; i++) tick();
     const idle = joint('Hips').y - feet.y;
@@ -684,7 +688,12 @@ test('Esc frees the cursor without pausing: the world keeps running and the menu
   await page.click('.oh-nav__item:has-text("Time & weather")');
   await page.click('.oh-sheet button:has-text("Fog")');
   expect(await page.evaluate(() => (window as any).__oilrig.weatherMode())).toBe('fog');
+  // The readout is part of the HUD, which the open tablet covers.
   await page.keyboard.press('F3');
+  await expect(page.locator('.oh-perfhud')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.oh-menu')).toBeHidden();
   await expect(page.locator('.oh-perfhud')).toBeVisible();
 });
 

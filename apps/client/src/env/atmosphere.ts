@@ -1,7 +1,9 @@
+import { bearing } from '@oilrig/model-api';
 import {
   CircleGeometry,
   Color,
   type CubeRenderTarget,
+  MathUtils,
   Mesh,
   MeshBasicNodeMaterial,
   PMREMGenerator,
@@ -9,11 +11,11 @@ import {
   Vector3,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { Fn, cameraPosition, exp, float, fog, length, positionWorld, uniform, vec3 } from 'three/tsl';
+import { Fn, cameraPosition, exp, float, fog, length, positionWorld, uniform } from 'three/tsl';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import type { Celestial, WeatherState } from '@oilrig/shared';
+import { OceanSky } from '@oilrig/sky';
 import { U } from '../state.ts';
-import { OceanSky, type SkyParams, closedSky, skyGain, skyRadiance, sunTransmittance } from './sky.ts';
 
 const SAMPLE_DIRS = [
   new Vector3(0, 1, 0),
@@ -29,11 +31,6 @@ const GROUND = 0.32;
 /** How much lamplight near the camera counts towards the exposure, against sky and sun. */
 const LAMP_ADAPTATION = 0.2;
 
-const smooth = (e0: number, e1: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
-  return t * t * (3 - 2 * t);
-};
-
 export interface AtmosphereOptions {
   shadowMapSize: number;
   shadowDistance: number;
@@ -41,7 +38,7 @@ export interface AtmosphereOptions {
 
 /** Drives sky, sun/moon light, image-based lighting, exposure, fog and wetness. */
 export class Atmosphere {
-  readonly sky = new OceanSky();
+  readonly sky = new OceanSky(U);
   readonly sun = new SunLight(0xffffff, 1);
   private readonly pmrem: PMREMGenerator;
   private envTarget: CubeRenderTarget | null = null;
@@ -54,7 +51,6 @@ export class Atmosphere {
   private wet = 0;
   private flash = 0;
   private nextFlash = 5;
-  private readonly params: SkyParams = { turbidity: 2.2, rayleigh: 1.2, mieCoefficient: 0.005, mieDirectionalG: 0.8, gain: 1 };
   private readonly sunVec = new Vector3();
   private readonly moonVec = new Vector3();
   private readonly tmp = new Vector3();
@@ -75,7 +71,7 @@ export class Atmosphere {
     // Dim "sea" below the horizon in the environment capture so the lower hemisphere
     // does not light the scene like a second sky.
     const groundMat = new MeshBasicNodeMaterial();
-    groundMat.colorNode = vec3(U.fogColor).mul(this.groundLevel);
+    groundMat.colorNode = U.fogColor.mul(this.groundLevel);
     const ground = new Mesh(new CircleGeometry(400, 32), groundMat);
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -2;
@@ -108,42 +104,19 @@ export class Atmosphere {
     this.sunVec.fromArray(c.sunDirection);
     this.moonVec.fromArray(c.moonDirection);
     sky.position.copy(cameraPos);
-    sky.sunPosition.value.copy(this.sunVec);
     sky.moonPosition.value.copy(this.moonVec);
     sky.moonIllumination.value = c.moonIllumination;
     sky.starEx.value.fromArray(c.basis.ex);
     sky.starEy.value.fromArray(c.basis.ey);
     sky.starPole.value.fromArray(c.basis.pole);
-    sky.cloudCoverage.value = w.cloudCover;
-    const thickness = 0.35 + 0.65 * w.cloudDensity;
-    sky.cloudDensity.value = thickness;
     const haze = Math.min(1, w.fog * 0.95 + w.rain * 0.35);
-    const overcast = Math.min(1, w.cloudCover * w.cloudCover * (0.35 + 0.65 * w.cloudDensity));
-    const dim = (1 - 0.72 * overcast) * (1 - 0.5 * w.storminess);
-    sky.dim.value = dim;
-    sky.haze.value = haze;
-    sky.storm.value = w.storminess;
-    this.params.turbidity = 2.2 + 5 * haze;
-    sky.turbidity.value = this.params.turbidity;
-    const closed = closedSky(w.cloudCover, thickness);
-    const gain = skyGain(this.sunVec.y, (1 - closed) * (1 - smooth(0.05, 0.6, haze)));
-    this.params.gain = gain;
-    sky.gain.value = gain;
+    const { closed, dim, gain } = sky.setWeather(dt, this.sunVec, { cloudCover: w.cloudCover, cloudDensity: w.cloudDensity, storm: w.storminess, haze, windSpeed: w.windSpeed });
     // The gain is the sky's. The sea and the deck do not shine with it: raised by it too, they
     // lit the undersides of roofs in the color of the sunset.
     this.groundLevel.value = GROUND / gain;
-    // Cloud drift at the speed of a real layer: wind aloft (about twice the surface wind) over a
-    // deck ~1.5 km up. The shader's cloud UV is (horizontal / height) * cloudScale / elevation, so
-    // a layer moving at V m/s advances V / 1500 * cloudScale / elevation UV per second; cloudTime
-    // counts that in units of cloudSpeed. A small floor keeps the shapes evolving on calm days.
-    const aloft = 2 * w.windSpeed;
-    const elevation = 1 - 0.9 * sky.cloudElevation.value;
-    const uvPerSecond = ((aloft / 1500) * sky.cloudScale.value) / elevation;
-    sky.cloudTime.value += dt * (0.05 + uvPerSecond / sky.cloudSpeed.value);
 
     // Wind for ocean, clouds, grass, windsock, rain.
-    const wd = (w.windDirection * Math.PI) / 180;
-    U.windDir.value.set(Math.sin(wd), -Math.cos(wd));
+    bearing(U.windDir.value, w.windDirection);
     U.windSpeed.value = w.windSpeed;
     U.rain.value = w.rain;
 
@@ -160,12 +133,12 @@ export class Atmosphere {
     const open = 1 - closed;
     const beam = open * open;
     const sunElev = c.sunElevation;
-    const sunUp = smooth(-1.5, 2.5, sunElev);
+    const sunUp = MathUtils.smoothstep(sunElev, -1.5, 2.5);
     const rgb = this.sunRgb;
-    const sunStrength = sunTransmittance(this.params, this.sunVec, rgb);
+    const sunStrength = sky.sunlight(rgb);
     const maxc = Math.max(rgb[0], rgb[1], rgb[2], 1e-6);
     const sunIrr = 150 * maxc * (1 - 0.92 * cloudBlock) * beam * sunUp;
-    const moonUp = smooth(-2, 4, c.moonElevation) * (1 - sunUp);
+    const moonUp = MathUtils.smoothstep(c.moonElevation, -2, 4) * (1 - sunUp);
     const moonIrr = 0.55 * c.moonIllumination * moonUp * (1 - 0.85 * cloudBlock) * beam;
     const useSun = sunIrr >= moonIrr;
     const dir = useSun ? this.sunVec : this.moonVec;
@@ -181,7 +154,7 @@ export class Atmosphere {
     // three 0.186 disposes the sun's shadow node while old shaders still update it, which
     // throws mid-render. Too dim to cast: fade the shadow out and stop re-rendering its map.
     // Gradually, because under thickening cloud the light spends a long time at this level.
-    const shadow = smooth(0.15, 0.6, useSun ? sunIrr : moonIrr * 20);
+    const shadow = MathUtils.smoothstep(useSun ? sunIrr : moonIrr * 20, 0.15, 0.6);
     this.sun.shadow.intensity = shadow;
     this.sun.shadow.autoUpdate = shadow > 0;
     U.sunDir.value.copy(dir);
@@ -195,14 +168,14 @@ export class Atmosphere {
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2;
       this.tmp.set(Math.cos(a), 0.04, Math.sin(a)).normalize();
-      const r = skyRadiance(this.params, this.sunVec, this.tmp, this.radiance);
+      const r = sky.radiance(this.tmp, this.radiance);
       fr += r[0] / 4;
       fg += r[1] / 4;
       fb += r[2] / 4;
     }
     const lum = 0.2126 * fr + 0.7152 * fg + 0.0722 * fb;
     const grey = Math.min(1, w.cloudCover * 0.8 + haze * 0.5);
-    const night = 1 - smooth(-10, 2, sunElev);
+    const night = 1 - MathUtils.smoothstep(sunElev, -10, 2);
     const nightFloor = 0.0012 + 0.002 * c.moonIllumination * moonUp;
     const mixc = (v: number, tint: number) => Math.max(v * (1 - grey) + lum * tint * grey * 0.85, nightFloor * tint * night);
     U.fogColor.value.setRGB(mixc(fr, 0.95) * dim, mixc(fg, 1.0) * dim, mixc(fb, 1.06) * dim);
@@ -211,7 +184,7 @@ export class Atmosphere {
     // Exposure follows an estimate of scene light (sky + direct), with eye adaptation.
     let skyLum = 0;
     for (const d of SAMPLE_DIRS) {
-      const r = skyRadiance(this.params, this.sunVec, d, this.radiance);
+      const r = sky.radiance(d, this.radiance);
       skyLum += (0.2126 * r[0] + 0.7152 * r[1] + 0.0722 * r[2]) / SAMPLE_DIRS.length;
     }
     // Cloud radiance mirrors the sky shader: ambient + sun-lit shade, greyed when thick.
@@ -237,7 +210,7 @@ export class Atmosphere {
     const sunPart = (this.sun.intensity * 0.5) / Math.PI;
     U.ambient.value.setRGB(skyLum + sunPart * this.sun.color.r, skyLum + sunPart * this.sun.color.g, skyLum + sunPart * this.sun.color.b);
 
-    U.nightLights.value = 1 - smooth(-3, 6, sunElev) * (1 - 0.5 * w.storminess * w.cloudCover);
+    U.nightLights.value = 1 - MathUtils.smoothstep(sunElev, -3, 6) * (1 - 0.5 * w.storminess * w.cloudCover);
 
     // Lightning.
     this.flash = Math.max(0, this.flash - dt * 6);

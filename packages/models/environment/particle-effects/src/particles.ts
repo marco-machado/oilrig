@@ -1,8 +1,9 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Matrix4, Mesh, MeshBasicNodeMaterial, Sphere, Vector2, Vector3 } from 'three/webgpu';
+import type { Rect } from '@oilrig/model-api';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Matrix4, Mesh, MeshBasicNodeMaterial, type Node, Sphere, Vector2, Vector3 } from 'three/webgpu';
 import {
   Fn,
-  If,
   attribute,
+  bool,
   cameraPosition,
   cameraProjectionMatrix,
   color,
@@ -11,7 +12,7 @@ import {
   modelWorldMatrix,
   modelWorldMatrixInverse,
   mx_noise_float,
-  positionWorld,
+  positionLocal,
   float,
   floor,
   fract,
@@ -30,35 +31,132 @@ import {
   vec4,
 } from 'three/tsl';
 
-export function uniforms() {
+// Each effect takes the uniforms it is driven by. Those of a host that has its own come from the host.
+
+/** What the host's world sets for the rain. */
+export const rainUniforms = (time = uniform(0)) => ({
+  time,
+  fogColor: uniform(new Color()),
+  rain: uniform(0),
+  nightLights: uniform(0),
+  lightning: uniform(0),
+  windSpeed: uniform(0),
+  windDir: uniform(new Vector2()),
+});
+export type RainInputs = ReturnType<typeof rainUniforms>;
+
+/** A flat surface and the roof over it. */
+export const siteUniforms = () => ({
+  surfaceY: uniform(0),
+  surfaceHalf: uniform(new Vector2()),
+  roof: uniform(new Vector3()),
+  roofHalf: uniform(new Vector2()),
+});
+
+/** The volume rain stays out of, while there is one. */
+export const exclusionUniforms = () => ({
+  exclude: uniform(false),
+  worldToVolume: uniform(new Matrix4()),
+  halfExtents: uniform(new Vector3(1, 1, 1)),
+});
+export type Exclusion = ReturnType<typeof exclusionUniforms>;
+
+export const sprayUniforms = (time = uniform(0)) => ({
+  time,
+  center: uniform(new Vector3()),
+  strength: uniform(0),
+  /** Light on the spray: sky, sun and the lamps around it (unlit, it would glow white at night). */
+  light: uniform(new Color(1, 1, 1)),
+});
+
+/** Where the drops fall, in the frame of the effect. */
+export interface Site {
+  /** The camera. */
+  eye: Node<'vec3'>;
+  /** How far a drop at `p` can fall, `drop` of it downward for each meter, before something stops it. Negative under a cover. */
+  room(p: Node<'vec3'>, drop: Node<'float'>): Node<'float'>;
+  /** Whether a point is in a volume that stays dry. Streaks that touch one are not drawn. */
+  dry(p: Node<'vec3'>): Node<'bool'>;
+  /** The height of the surface at `xz` and whether drops splash on it there. */
+  surface(xz: Node<'vec2'>): { y: Node<'float'>; wet: Node<'bool'> };
+}
+
+/**
+ * A volume that rain stays out of: a smooth shell (a superellipsoid of exponent 4) that fills a box
+ * of these half extents around the middle of its own frame. It holds a whole cabin, nose and tail
+ * tips included, without its mesh. The host moves it by changing the matrix.
+ */
+export interface RainExclusion {
+  worldToVolume: Matrix4;
+  halfExtents: Vector3;
+}
+
+/** Sets the volume, or clears it with null. It takes effect in the next frame, with the shaders as they are. */
+export function setExclusion(u: Exclusion, volume: RainExclusion | null) {
+  if (volume) {
+    const { x, y, z } = volume.halfExtents;
+    if (!(x > 0 && y > 0 && z > 0)) throw new Error('Rain exclusion needs positive half extents.');
+    u.worldToVolume.value.copy(volume.worldToVolume);
+    u.halfExtents.value.copy(volume.halfExtents);
+  }
+  u.exclude.value = volume !== null;
+}
+
+const excluded = (world: Node<'vec3'>, u: Exclusion): Node<'bool'> => {
+  const local = u.worldToVolume.mul(vec4(world, 1)).xyz.div(u.halfExtents);
+  const squared = local.mul(local);
+  return select(u.exclude, squared.dot(squared).lessThan(1), bool(false));
+};
+
+/** Bounds and positions are in the model's local frame, wherever its host puts it. */
+const cameraLocal = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz;
+
+/** One roof over one flat surface, both set by the model's parameters. */
+export function simpleSite(U: ReturnType<typeof siteUniforms>, exclusion?: Exclusion): Site {
+  const underRoof = (xz: Node<'vec2'>) => {
+    const d = xz.sub(U.roof.xz).abs();
+    return d.x.lessThan(U.roofHalf.x).and(d.y.lessThan(U.roofHalf.y));
+  };
   return {
-    time: uniform(0),
-    fogColor: uniform(new Color()),
-    rain: uniform(0),
-    nightLights: uniform(0),
-    lightning: uniform(0),
-    windSpeed: uniform(0),
-    windDir: uniform(new Vector2()),
-    surfaceY: uniform(0),
-    surfaceHalf: uniform(new Vector2()),
-    roof: uniform(new Vector3()),
-    roofHalf: uniform(new Vector2()),
-    exclude: uniform(false),
-    worldToVolume: uniform(new Matrix4()),
-    halfExtents: uniform(new Vector3(1, 1, 1)),
-    center: uniform(new Vector3()),
-    strength: uniform(0),
-    light: uniform(new Color()),
+    eye: cameraLocal,
+    room: (p, drop) => p.y.sub(select(underRoof(p.xz), max(U.surfaceY, U.roof.y), U.surfaceY)).div(drop),
+    dry: q => (exclusion ? excluded(modelWorldMatrix.mul(vec4(q, 1)).xyz, exclusion) : bool(false)),
+    surface(q) {
+      const on = q.x.abs().lessThan(U.surfaceHalf.x).and(q.y.abs().lessThan(U.surfaceHalf.y));
+      return { y: U.surfaceY, wet: on.and(underRoof(q).and(U.roof.y.greaterThan(U.surfaceY)).not()) };
+    },
   };
 }
-type Uniforms = ReturnType<typeof uniforms>;
 
-// Keep all surface bounds and positions in the model's local frame.
-const cameraLocal = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz;
-const underRoof = (xz: any, u: Uniforms) => {
-  const d = xz.sub(u.roof.xz).abs();
-  return d.x.lessThan(u.roofHalf.x).and(d.y.lessThan(u.roofHalf.y));
-};
+export interface RainSite {
+  /** What keeps the rain off. A streak that starts under one is not there, and one that starts above it ends on its top face. */
+  covers: ReadonlyArray<Rect & { top: number }>;
+  /** The open decks the drops splash on. Where they overlap the first counts. */
+  decks: ReadonlyArray<Rect & { top: number }>;
+  /** Parts of the decks that are under a roof or open to a floor below. */
+  dry: readonly Rect[];
+}
+
+/** A host's decks and roofs, fixed for good, in world space. Drops that miss them all fall to the sea at y = 0. */
+export function worldSite({ covers, decks, dry }: RainSite, exclusion: Exclusion): Site {
+  const within = (x: Node<'float'>, z: Node<'float'>, r: Rect): Node<'bool'> => x.greaterThan(r.x0).and(x.lessThan(r.x1)).and(z.greaterThan(r.z0)).and(z.lessThan(r.z1));
+  const any = (nodes: Array<Node<'bool'>>) => nodes.reduce((a, b) => a.or(b));
+  return {
+    eye: cameraPosition,
+    room: (p, drop) => covers.reduce(
+      (room: Node<'float'>, cover) => min(room, select(within(p.x, p.z, cover), p.y.sub(cover.top).div(drop), float(1e3))), p.y.div(drop)),
+    dry: q => excluded(q, exclusion),
+    surface(q) {
+      if (!decks.length) return { y: float(0), wet: bool(false) };
+      const on = decks.map(deck => within(q.x, q.y, deck));
+      // The last deck needs no test: off all of them nothing is drawn.
+      const y = decks.slice(0, -1).reduceRight((below: Node<'float'>, deck, i) => select(on[i], float(deck.top), below), float(decks.at(-1)!.top));
+      const open = any(on);
+      return { y, wet: dry.length ? open.and(any(dry.map(r => within(q.x, q.y, r))).not()) : open };
+    },
+  };
+}
+
 const BOX = new Vector3(34, 22, 34);
 const STREAK = 0.004;
 const SPLASH_AREA = 40;
@@ -96,21 +194,15 @@ function additive() {
 }
 
 /** What the rain shows of the light around it: the sky's (the fog's color), lightning, and at night a little of the lamps'. */
-const rainLight = (U: Uniforms) => U.fogColor.mul(0.95).add(vec3(1, 0.84, 0.62).mul(U.nightLights.mul(0.03))).add(vec3(0.6, 0.65, 0.75).mul(U.lightning.mul(40)));
+const rainLight = (U: RainInputs) => U.fogColor.mul(0.95).add(vec3(1, 0.84, 0.62).mul(U.nightLights.mul(0.03))).add(vec3(0.6, 0.65, 0.75).mul(U.lightning.mul(40)));
 
 /** The size of one pixel at `dist` meters (m). */
 const pixelAt = (dist: any) => dist.mul(2).div((cameraProjectionMatrix as any).element(1).element(1).abs().mul(screenSize.y));
 
 /** Streaks wrap around the camera and end where they meet a roof or the ground. */
-export function rainStreaks(U: Uniforms, count: number) {
+export function rainStreaks(U: RainInputs, count: number, { eye, room: roomAt, dry }: Site) {
   const box = vec3(BOX.x, BOX.y, BOX.z);
   const fall = float(9.5);
-  // A fourth-power superellipsoid encloses a cabin without requiring its mesh.
-  const inside = (q: any) => {
-    const local = U.worldToVolume.mul(modelWorldMatrix.mul(vec4(q, 1))).xyz.div(U.halfExtents);
-    const squared = local.mul(local);
-    return squared.dot(squared).lessThan(1);
-  };
   const m = additive();
   const vFade = varyingProperty('float', 'vRainFade');
   m.positionNode = Fn(() => {
@@ -120,27 +212,24 @@ export function rainStreaks(U: Uniforms, count: number) {
     const vel = vec3(wind.x, fall.negate(), wind.z);
     const travel = vel.mul(U.time.mul(sd.w.mul(0.3).add(0.85)));
     const local = fract(sd.xyz.add(travel.div(box))).sub(0.5).mul(box);
-    const base = cameraLocal.sub(fract(cameraLocal.div(box)).mul(box)).add(box.mul(0.5));
+    const base = eye.sub(fract(eye.div(box)).mul(box)).add(box.mul(0.5));
     let p: any = base.add(local);
     // Re-center on the camera along each axis.
-    p = p.add(select(p.sub(cameraLocal).x.greaterThan(box.x.mul(0.5)), vec3(box.x.negate(), 0, 0), vec3(0)));
-    p = p.add(select(p.sub(cameraLocal).x.lessThan(box.x.mul(-0.5)), vec3(box.x, 0, 0), vec3(0)));
-    p = p.add(select(p.sub(cameraLocal).z.greaterThan(box.z.mul(0.5)), vec3(0, 0, box.z.negate()), vec3(0)));
-    p = p.add(select(p.sub(cameraLocal).z.lessThan(box.z.mul(-0.5)), vec3(0, 0, box.z), vec3(0)));
-    p = p.add(select(p.sub(cameraLocal).y.greaterThan(box.y.mul(0.5)), vec3(0, box.y.negate(), 0), vec3(0)));
-    p = p.add(select(p.sub(cameraLocal).y.lessThan(box.y.mul(-0.5)), vec3(0, box.y, 0), vec3(0)));
+    p = p.add(select(p.sub(eye).x.greaterThan(box.x.mul(0.5)), vec3(box.x.negate(), 0, 0), vec3(0)));
+    p = p.add(select(p.sub(eye).x.lessThan(box.x.mul(-0.5)), vec3(box.x, 0, 0), vec3(0)));
+    p = p.add(select(p.sub(eye).z.greaterThan(box.z.mul(0.5)), vec3(0, 0, box.z.negate()), vec3(0)));
+    p = p.add(select(p.sub(eye).z.lessThan(box.z.mul(-0.5)), vec3(0, 0, box.z), vec3(0)));
+    p = p.add(select(p.sub(eye).y.greaterThan(box.y.mul(0.5)), vec3(0, box.y.negate(), 0), vec3(0)));
+    p = p.add(select(p.sub(eye).y.lessThan(box.y.mul(-0.5)), vec3(0, box.y, 0), vec3(0)));
     // `p` is the streak's upper end; it reaches `len` further along its fall.
     const dir = normalize(vel);
     const drop = dir.y.negate();
-    const baseY = select(underRoof(p.xz, U), max(U.surfaceY, U.roof.y), U.surfaceY);
-    const room = p.y.sub(baseY).div(drop);
+    const room = roomAt(p, drop).toVar();
     const len = min(float(0.5).add(sd.w.mul(0.45)), room);
-    const hidden = room.lessThan(0.04).toVar();
-    If(U.exclude, () => {
-      hidden.assign(hidden.or(inside(p)).or(inside(p.add(dir.mul(len)))));
-    });
+    // Not there: under a cover, or with either end in a dry volume (none reaches in through the glass).
+    const hidden = room.lessThan(0.04).or(dry(p)).or(dry(p.add(dir.mul(len))));
     const shown = select(hidden, float(0), smoothstep(sd.w, sd.w.add(0.05), U.rain));
-    const toCam = cameraLocal.sub(p.add(dir.mul(len.mul(0.5))));
+    const toCam = eye.sub(p.add(dir.mul(len.mul(0.5))));
     const dist = length(toCam);
     // Never thinner than the pixels it is drawn on: further off a streak keeps a pixel and a
     // half of width and gives up brightness instead, so the far rain is a soft veil of fine
@@ -175,7 +264,7 @@ export function rainStreaks(U: Uniforms, count: number) {
   return streaks;
 }
 
-export function rainSplashes(U: Uniforms, count: number) {
+export function rainSplashes(U: RainInputs, count: number, { eye, surface }: Site) {
   // ---- splashes: each drop that lands on an open deck leaves a ring that spreads and fades
   const sm = additive();
   const vLife = varyingProperty('float', 'vSplashLife');
@@ -189,19 +278,18 @@ export function rainSplashes(U: Uniforms, count: number) {
     const turn: any = floor(t);
     const jitter = fract(sin(vec2(turn.mul(12.9898).add(sd.x.mul(78.233)), turn.mul(39.346).add(sd.y.mul(11.135)))).mul(43758.5453));
     const area = float(SPLASH_AREA);
-    const cam = cameraLocal.xz as any;
+    const cam = eye.xz as any;
     const cell = cam.sub(fract(cam.div(area)).mul(area)).add(area.mul(0.5));
     let q: any = cell.add(fract(sd.xy.add(jitter)).sub(0.5).mul(area));
     q = q.add(select(q.sub(cam).x.greaterThan(area.mul(0.5)), vec2(area.negate(), 0), vec2(0)));
     q = q.add(select(q.sub(cam).x.lessThan(area.mul(-0.5)), vec2(area, 0), vec2(0)));
     q = q.add(select(q.sub(cam).y.greaterThan(area.mul(0.5)), vec2(0, area.negate()), vec2(0)));
     q = q.add(select(q.sub(cam).y.lessThan(area.mul(-0.5)), vec2(0, area), vec2(0)));
-    const y = U.surfaceY.add(0.012);
+    const landing = surface(q);
+    const y = landing.y.add(0.012);
     const at = vec3(q.x, y, q.y);
-    const dist = length(cameraLocal.sub(at));
-    const onSurface = q.x.abs().lessThan(U.surfaceHalf.x).and(q.y.abs().lessThan(U.surfaceHalf.y));
-    const covered = underRoof(q, U).and(U.roof.y.greaterThan(y));
-    const wet = onSurface.and(covered.not()).and(cameraLocal.y.greaterThan(y));
+    const dist = length(eye.sub(at));
+    const wet = landing.wet.and(eye.y.greaterThan(y));
     const shown = select(wet, smoothstep(sd.w, sd.w.add(0.05), U.rain), float(0));
     vLife.assign(life);
     vShow.assign(shown.mul(smoothstep(SPLASH_AREA * 0.5, SPLASH_AREA * 0.3, dist)));
@@ -236,14 +324,17 @@ export function rainSplashes(U: Uniforms, count: number) {
   return splashes;
 }
 
-export function rotorSpray(U: Uniforms) {
-  const { center, strength, light } = U;
+/**
+ * Spray kicked up from a deck: camera-facing quads flowing outward along the surface. `eye` is the
+ * camera in the effect's own frame.
+ */
+export function rotorSpray({ time, center, strength, light }: ReturnType<typeof sprayUniforms>, eye: Node<'vec3'> = cameraLocal) {
   const g = quads(700, [[-1, -1], [1, -1], [1, 1], [-1, 1]]);
   const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   m.fog = true;
   const life: any = Fn(() => {
     const sd = attribute('aSeed', 'vec4') as any;
-    return fract(U.time.mul(sd.w.mul(0.6).add(0.55)).add(sd.x));
+    return fract(time.mul(sd.w.mul(0.6).add(0.55)).add(sd.x));
   })();
   m.positionNode = Fn(() => {
     const sd = attribute('aSeed', 'vec4') as any;
@@ -254,7 +345,7 @@ export function rotorSpray(U: Uniforms) {
     const hop: any = sin(t.mul(Math.PI)).mul(sd.z.mul(1.0).add(0.15));
     const base: any = (center as any).add(vec3(ang.cos().mul(r), hop.add(0.08), ang.sin().mul(r)));
     const size = t.mul(2.0).add(0.45);
-    const toCam = normalize(cameraLocal.sub(base));
+    const toCam: any = normalize(eye.sub(base));
     const right = normalize(cross(vec3(0, 1, 0), toCam));
     const up = cross(toCam, right);
     return base.add(right.mul(c.x.mul(size))).add(up.mul(c.y.mul(size)));
@@ -265,7 +356,7 @@ export function rotorSpray(U: Uniforms) {
   // Fine mist: it scatters back only part of the light falling on it.
   m.colorNode = mix(color(0xb9c2c6), color(0xeef2f3), n).mul(light).mul(0.45);
   // Puffs fade out close to the camera, so none sweep through the cockpit as a hard-edged veil.
-  const near = smoothstep(2.0, 4.5, positionWorld.sub(cameraPosition).length());
+  const near = smoothstep(2.0, 4.5, positionLocal.sub(eye).length());
   m.opacityNode = soft.mul(n.mul(0.6).add(0.4)).mul(life.oneMinus()).mul(smoothstep(0, 0.1, life)).mul(strength).mul(near).mul(0.2);
   const mesh = new Mesh(g, m);
   mesh.frustumCulled = false;

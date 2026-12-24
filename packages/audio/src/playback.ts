@@ -67,6 +67,7 @@ export function channel(ctx: BaseAudioContext, destination: AudioNode, cache: Re
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     source.loop = options.loop ?? false;
+    source.loopStart = options.loopStart ?? 0;
     source.playbackRate.value = options.rate ?? 1;
     const start = ctx.currentTime + (options.delay ?? 0);
     const gain = ctx.createGain();

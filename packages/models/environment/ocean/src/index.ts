@@ -1,10 +1,11 @@
-import { defaults, type ModelContext, type Values } from '@oilrig/model-api';
-import { Group, MathUtils, type WebGPURenderer } from 'three/webgpu';
+import { defaults, direction, type ModelContext, type Values } from '@oilrig/model-api';
+import { Group, type WebGPURenderer } from 'three/webgpu';
 import { definition, quality } from './definition.ts';
 import type { Cascade } from './simulation.ts';
 import { Ocean, type Piercing } from './ocean.ts';
+import { WaveSampler } from './waveSampler.ts';
 
-export { definition, type Cascade, type Piercing };
+export { definition, Ocean, WaveSampler, type Cascade, type Piercing };
 export const parameters = definition.parameters;
 
 export function createModel(options: Values = {}, context?: ModelContext) {
@@ -14,9 +15,6 @@ export function createModel(options: Values = {}, context?: ModelContext) {
 
 /** Optional pile locations add foam rings without requiring a platform model. */
 export function createOcean(renderer: WebGPURenderer, options: Values = {}, piercings: readonly Piercing[] = []) {
-  if (!renderer.initialized || !(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend) {
-    throw new Error('Ocean requires an initialized WebGPU renderer.');
-  }
   const values = { ...defaults(parameters), ...options };
   const group = new Group();
   group.name = definition.id;
@@ -46,11 +44,8 @@ export function createOcean(renderer: WebGPURenderer, options: Values = {}, pier
     u.fogColor.value.set(String(values.fogColor));
     u.sunColor.value.set(String(values.sunColor));
     u.sunIntensity.value = Number(values.sunIntensity);
-    const a = MathUtils.degToRad(Number(values.sunAzimuth));
-    const h = MathUtils.degToRad(Number(values.sunElevation));
-    u.sunDir.value.set(Math.sin(a) * Math.cos(h), Math.sin(h), -Math.cos(a) * Math.cos(h));
-    ocean.sim.setWind(u.windSpeed.value, Number(values.windDirection));
-    ocean.sim.update(time, dt);
+    direction(u.sunDir.value, Number(values.sunAzimuth), Number(values.sunElevation));
+    ocean.update(time, dt, Number(values.windDirection));
   }
 
   function dispose() {

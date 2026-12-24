@@ -289,6 +289,15 @@ importers:
       '@oilrig/manta':
         specifier: workspace:*
         version: link:../../packages/models/aircraft/manta
+      '@oilrig/model-api':
+        specifier: workspace:*
+        version: link:../../packages/model-api
+      '@oilrig/ocean':
+        specifier: workspace:*
+        version: link:../../packages/models/environment/ocean
+      '@oilrig/particle-effects':
+        specifier: workspace:*
+        version: link:../../packages/models/environment/particle-effects
       '@oilrig/platform':
         specifier: workspace:*
         version: link:../../packages/models/world/platform
@@ -298,6 +307,9 @@ importers:
       '@oilrig/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@oilrig/sky':
+        specifier: workspace:*
+        version: link:../../packages/models/environment/sky
       three:
         specifier: 0.187.0
         version: 0.187.0

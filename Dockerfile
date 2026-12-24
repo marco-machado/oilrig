@@ -42,7 +42,8 @@ COPY packages/model-api packages/model-api
 COPY packages/models/aircraft/manta packages/models/aircraft/manta
 COPY packages/models/aircraft/rescue-vtol packages/models/aircraft/rescue-vtol
 COPY packages/audio packages/audio
-COPY packages/models/world/platform packages/models/world/platform
+COPY packages/models/world packages/models/world
+COPY packages/models/environment packages/models/environment
 COPY apps/client apps/client
 RUN pnpm build
 

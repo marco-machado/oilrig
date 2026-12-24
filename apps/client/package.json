@@ -17,9 +17,13 @@
     "@oilrig/audio": "workspace:*",
     "@oilrig/geometry": "workspace:*",
     "@oilrig/manta": "workspace:*",
+    "@oilrig/model-api": "workspace:*",
+    "@oilrig/ocean": "workspace:*",
+    "@oilrig/particle-effects": "workspace:*",
     "@oilrig/platform": "workspace:*",
     "@oilrig/rescue-vtol": "workspace:*",
     "@oilrig/shared": "workspace:*",
+    "@oilrig/sky": "workspace:*",
     "three": "0.187.0",
     "zod": "4.6.7"
   }

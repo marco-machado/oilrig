@@ -1,15 +1,17 @@
 import { preset, Registry, type Definition } from '@oilrig/model-api';
 import { createModel as ocean } from '@oilrig/ocean';
 import { definition as sea } from '@oilrig/ocean/definition';
-import { createModel as effects } from '@oilrig/particle-effects';
+import { createModel as effects, createRain, createRotorSpray } from '@oilrig/particle-effects';
 import { definition as particles } from '@oilrig/particle-effects/definition';
 import * as splashes from '@oilrig/particle-effects/rain-splashes';
 import * as streaks from '@oilrig/particle-effects/rain-streaks';
 import * as spray from '@oilrig/particle-effects/rotor-spray';
-import { createModel as sky } from '@oilrig/sky';
+import { createModel as sky, OceanSky } from '@oilrig/sky';
 import { definition as skyDefinition } from '@oilrig/sky/definition';
-import { Group, Matrix4, type Mesh, Vector3 } from 'three/webgpu';
+import { Group, type Material, Matrix4, type Mesh, Vector3 } from 'three/webgpu';
+import { float, uniform, vec2, vec3 } from 'three/tsl';
 import { expect, test } from 'vitest';
+import { exclusionUniforms, rainUniforms, setExclusion, worldSite } from '../../packages/models/environment/particle-effects/src/particles.ts';
 
 test('environment presets carry controls and never the host renderer', () => {
   const models = new Registry<Definition>([sea, particles, skyDefinition, streaks.definition, splashes.definition, spray.definition]);
@@ -47,6 +49,24 @@ test('a host can set and clear a cabin on the rain model without rebuilding the 
     expect(model.group.getObjectByName('rain-streaks')).toBe(drops);
     model.dispose();
   }
+  const rain = createRain(10, { covers: [], decks: [], dry: [] }, rainUniforms());
+  expect(() => rain.setExclusion({ worldToVolume: new Matrix4(), halfExtents: new Vector3(1, 0, 1) })).toThrow(/positive/);
+  rain.dispose();
+});
+
+test('a volume keeps dry from when it is set until it is cleared, wherever its host moves it', () => {
+  const u = exclusionUniforms();
+  const cabin = { worldToVolume: new Matrix4(), halfExtents: new Vector3(1.5, 2, 6) };
+  expect(u.exclude.value).toBe(false);
+  setExclusion(u, cabin);
+  expect(u.exclude.value).toBe(true);
+  cabin.worldToVolume.makeTranslation(4, 0, 0);
+  expect(u.worldToVolume.value.equals(new Matrix4())).toBe(true);
+  setExclusion(u, cabin);
+  expect(u.worldToVolume.value.equals(cabin.worldToVolume)).toBe(true);
+  expect(u.halfExtents.value.equals(cabin.halfExtents)).toBe(true);
+  setExclusion(u, null);
+  expect(u.exclude.value).toBe(false);
 });
 
 test('rain and spray retain independent controls when the host changes only one value', () => {
@@ -86,4 +106,41 @@ test('a sky applies edits while paused and advances only its own cloud and star 
   expect(a.group.children).toHaveLength(0);
   expect(b.group.children).toHaveLength(1);
   b.dispose();
+});
+
+test('rain over a world without decks or covers falls to the sea and splashes on nothing', () => {
+  const site = worldSite({ covers: [], decks: [], dry: [] }, exclusionUniforms());
+  const { y, wet } = site.surface(vec2(0, 0));
+  expect(y).toMatchObject({ value: 0 });
+  expect(wet).toMatchObject({ value: false });
+  expect(() => site.room(vec3(0, 5, 0), float(1))).not.toThrow();
+  // One deck is the last one too, with nothing below it to choose from.
+  const one = worldSite({ covers: [], decks: [{ x0: 0, x1: 1, z0: 0, z1: 1, top: 3 }], dry: [] }, exclusionUniforms());
+  expect(one.surface(vec2(0, 0)).y).toMatchObject({ value: 3 });
+});
+
+test('a host releases its rain and its rotor spray the same way', () => {
+  const rain = createRain(10, { covers: [], decks: [], dry: [] }, rainUniforms());
+  const spray = createRotorSpray(uniform(0));
+  const scene = new Group().add(rain.group, spray.mesh);
+  let released = 0;
+  for (const mesh of [...rain.group.children, spray.mesh] as Mesh[]) {
+    mesh.geometry.addEventListener('dispose', () => released++);
+    (mesh.material as Material).addEventListener('dispose', () => released++);
+  }
+  for (const it of [rain, spray, rain, spray]) it.dispose();
+  expect(released).toBe(6);
+  expect(scene.children).toHaveLength(0);
+});
+
+test('the weather lights the sky by the sun it is given, whatever the sky showed before', () => {
+  const clear = { cloudCover: 0, cloudDensity: 0.3, storm: 0, haze: 0, windSpeed: 5 };
+  const noon = new Vector3(0, 1, 0), evening = new Vector3(0.99, 0.12, 0).normalize();
+  const used = new OceanSky(), fresh = new OceanSky();
+  used.setWeather(1, noon, { ...clear, cloudCover: 1, storm: 1 });
+  const low = used.setWeather(1, evening, clear);
+  expect(low).toEqual(fresh.setWeather(1, evening, clear));
+  expect(low).toEqual({ closed: 0, dim: used.dim.value, gain: used.gain.value });
+  expect(used.sunPosition.value.equals(evening)).toBe(true);
+  expect(low.gain).toBeGreaterThan(fresh.setWeather(1, noon, clear).gain);
 });

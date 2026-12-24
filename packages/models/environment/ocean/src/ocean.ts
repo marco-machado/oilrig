@@ -115,27 +115,40 @@ const LENGTHS = [512, 96, 17];
 /** Round piles intersecting the waterline in local meters. */
 export type Piercing = readonly [x: number, z: number, radius: number];
 
+const uniforms = () => ({
+  time: uniform(0),
+  rain: uniform(0),
+  /** How strongly rotors flatten the sea, and where. */
+  washSea: uniform(0),
+  washCenter: uniform(new Vector2()),
+  /** Also makes the waves (`update`) and bounds their height (`coversBelow`). */
+  windSpeed: uniform(0),
+  sunDir: uniform(new Vector3(0, 1, 0)),
+  sunColor: uniform(new Color()),
+  sunIntensity: uniform(0),
+  fogColor: uniform(new Color()),
+});
+export type OceanInputs = ReturnType<typeof uniforms>;
+
 export class Ocean {
   readonly sim: OceanSimulation;
   readonly mesh: Mesh;
   /** How far the grid reaches from the camera (m). */
   readonly radius: number;
-  readonly uniforms = {
-    time: uniform(0),
-    rain: uniform(0),
-    washSea: uniform(0),
-    washCenter: uniform(new Vector2()),
-    windSpeed: uniform(0),
-    sunDir: uniform(new Vector3(0, 1, 0)),
-    sunColor: uniform(new Color()),
-    sunIntensity: uniform(0),
-    fogColor: uniform(new Color()),
-  };
+  readonly uniforms: OceanInputs;
   private readonly material: MeshPhysicalNodeMaterial;
 
-  constructor(renderer: WebGPURenderer, q: OceanQuality, pts: readonly Piercing[]) {
+  /**
+   * `piercings` get rings of foam. `inputs` are a host's own uniforms, so it sets them once for
+   * its whole world.
+   */
+  constructor(renderer: WebGPURenderer, q: OceanQuality, piercings: readonly Piercing[] = [], inputs: OceanInputs = uniforms()) {
+    if (!renderer.initialized || !(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend) {
+      throw new Error('Ocean requires an initialized WebGPU renderer.');
+    }
+    this.uniforms = inputs;
     this.sim = new OceanSimulation(renderer, q.N, LENGTHS);
-    this.material = this.createMaterial(pts);
+    this.material = this.createMaterial(piercings);
     const grid = radialGrid(q.rings, q.sectors, 0.3, 36);
     this.radius = grid.boundingSphere!.radius;
     this.mesh = new Mesh(grid, this.material);
@@ -337,12 +350,27 @@ export class Ocean {
     return mat;
   }
 
-  /** Highest view direction Y guaranteed to hit water for a camera this far above the waterline. */
+  /** Advances the waves to `time` (s) in a wind of `uniforms.windSpeed` (m/s) from `windDirection` (compass degrees). */
+  update(time: number, dt: number, windDirection: number) {
+    this.sim.setWind(this.uniforms.windSpeed.value, windDirection);
+    this.sim.update(time, dt);
+  }
+
+  /**
+   * For a camera `height` meters above mean sea level: the y of the highest unit view direction
+   * that is sure to end on the sea. Everything lower in the view is covered by this mesh, so
+   * what lies behind it there cannot show (the water absorbs it long before the far plane).
+   * -2, which no direction is below, when a crest might reach the camera.
+   */
   coversBelow(height: number) {
-    // Measured for this spectrum. Recheck the wave heights if its scale or swell changes.
+    // The surface height's standard deviation, measured with this spectrum (five points for 25 s
+    // per weather, the game's `tender.state.heights`): 1.26 m at 5 m/s, 1.46 at 7, 1.93 at 11, 2.45 at 17
+    // and no more above that. Measure again if the spectrum's scale or swell changes.
     const sigma = Math.min(2.5, 0.77 + 0.1 * this.uniforms.windSpeed.value);
-    if (height <= 5 * sigma) return -2; // A crest could reach the camera.
-    // Allow for deep troughs and sideways displacement at the grid rim.
+    // Five deviations: a crest that high passes a given point about once in months.
+    if (height <= 5 * sigma) return -2;
+    // The rim is long, so somewhere on it a trough runs deeper than that; it also moves
+    // sideways with the waves, and the grid's center snaps to the camera.
     const drop = height + 6.5 * sigma;
     return -drop / Math.hypot(drop, this.radius * 0.95);
   }

@@ -268,7 +268,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
       const baked = prof.time('interior', () => interior.update(sunDir.fromArray(celestial.sunDirection), weather.cloudCover, U.nightLights.value, atmosphere.sun.shadow.intensity));
       if (baked) prof.note(baked);
     }
-    if (!off.has('ocean')) prof.time('ocean', () => ocean.update(simTime, dt, camera.position, weather.windSpeed, weather.windDirection));
+    if (!off.has('ocean')) prof.time('ocean', () => ocean.update(simTime, dt, weather.windDirection));
     prof.time('tender', () => tender.update(dt, camera.position));
     prof.begin('world');
     furniture.update(simTime);
@@ -284,7 +284,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
     }
     for (const d of layout.doors) doors.setOpen(d.id, g.doorsNear.has(d.id) || (g.online && g.doorsSaid.get(d.id) === true));
     doors.update(dt);
-    rain.update();
+    rain.update(drone.group.visible ? drone.group.matrixWorld : null);
     prof.end('world');
     prof.time('avatars', () => {
       seated.clear();
@@ -327,7 +327,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
     }
     // Where the sea covers the sky in this render the sky is not shaded. Only here: the
     // environment map and the probe bakes (earlier in the frame) see the sky without the sea.
-    atmosphere.sky.hiddenBelow.value = off.has('ocean') ? -2 : ocean.coversBelow(camera.position.y, weather.windSpeed);
+    atmosphere.sky.hiddenBelow.value = off.has('ocean') ? -2 : ocean.coversBelow(camera.position.y);
     prof.time('render', () => pipeline.render());
     atmosphere.sky.hiddenBelow.value = -2;
     if (g.shotWanted) {

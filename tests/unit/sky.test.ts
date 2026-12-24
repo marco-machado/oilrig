@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three/webgpu';
-import { type SkyParams, closedSky, skyGain, skyRadiance } from '../../apps/client/src/env/sky.ts';
+import { type SkyParams, closedSky, skyGain, skyRadiance } from '@oilrig/sky';
 
 // How bright the clear sky stands against its own sun, on the model the game lights the world
 // by. The shader has the same terms and is given the same gain.

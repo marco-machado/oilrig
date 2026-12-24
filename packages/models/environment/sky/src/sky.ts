@@ -1,7 +1,7 @@
 // Physical sky: Preetham scattering and procedural clouds adapted from three.js
 // SkyMesh (MIT), extended with a rotating star field, a phase-lit moon, haze/fog,
 // storm darkening and lightning.
-import { BackSide, BoxGeometry, Mesh, NodeMaterial, Vector2, Vector3 } from 'three/webgpu';
+import { BackSide, BoxGeometry, MathUtils, Mesh, NodeMaterial, Vector2, Vector3 } from 'three/webgpu';
 import {
   Fn,
   If,
@@ -50,8 +50,7 @@ const LUMA = [0.2126, 0.7152, 0.0722] as const;
  * measure.
  */
 export function closedSky(cover: number, thickness: number) {
-  const t = Math.min(1, Math.max(0, (cover - CLOSING.from) / (CLOSING.to - CLOSING.from)));
-  return Math.min(1, t * t * (3 - 2 * t) * thickness);
+  return Math.min(1, MathUtils.smoothstep(cover, CLOSING.from, CLOSING.to) * thickness);
 }
 
 /** `level`: the sunE at which the scattered light needs no help. `max`: the most it is raised, by eye. */
@@ -68,6 +67,7 @@ const LOW_SUN = { level: 840, max: 8 };
  *
  * `clear` is how much of this sky is open air: 0 under a closed deck, which is dark on purpose,
  * and in fog, whose own color comes from the horizon and whited everything out when raised.
+ * The shader (OceanSky.gain) and skyRadiance (SkyParams.gain) must be given the same value.
  */
 export function skyGain(sunY: number, clear: number): number {
   const e = sunE(sunY);
@@ -76,10 +76,29 @@ export function skyGain(sunY: number, clear: number): number {
   return 1 + (open - 1) * up * clear;
 }
 
+const clock = () => uniform(0);
+const heading = () => uniform(new Vector2());
+export interface SkyInputs {
+  time: ReturnType<typeof clock>;
+  /** Unit vector the wind blows toward, in XZ. */
+  windDir: ReturnType<typeof heading>;
+  lightning: ReturnType<typeof clock>;
+}
+
+export interface SkyWeather {
+  cloudCover: number;
+  /** 0 thin to 1 thick. */
+  cloudDensity: number;
+  storm: number;
+  haze: number;
+  /** At the ground (m/s). */
+  windSpeed: number;
+}
+
 export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
-  readonly time = uniform(0);
-  readonly windDir = uniform(new Vector2());
-  readonly lightning = uniform(0);
+  readonly time: SkyInputs['time'];
+  readonly windDir: SkyInputs['windDir'];
+  readonly lightning: SkyInputs['lightning'];
   readonly turbidity = uniform(2.2);
   readonly rayleigh = uniform(1.2);
   readonly mieCoefficient = uniform(0.005);
@@ -102,12 +121,21 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
   /** Overall dimming under thick overcast and storms. */
   readonly dim = uniform(1);
   readonly cloudTime = uniform(0);
-  /** Set to the ocean cutoff for the main pass. Restore -2 for probes and environment maps. */
+  /**
+   * View directions whose y is below this are left black. A host's main pass sets it to where its
+   * sea surely covers the sky: drawn later, the sea cannot keep the GPU from shading what it
+   * hides, at 1440p the sky under the whole sea every frame. -2 shades everything, as environment
+   * maps and light probes need.
+   */
   readonly hiddenBelow = uniform(-2);
 
-  constructor() {
+  /** `inputs`: a host's own uniforms, so it sets them once for its whole world. */
+  constructor(inputs: SkyInputs = { time: clock(), windDir: heading(), lightning: clock() }) {
     const material = new NodeMaterial();
     super(new BoxGeometry(1, 1, 1), material);
+    this.time = inputs.time;
+    this.windDir = inputs.windDir;
+    this.lightning = inputs.lightning;
     this.frustumCulled = false;
     this.renderOrder = -1000;
 
@@ -322,9 +350,134 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
     material.vertexNode = vertexNode;
     material.colorNode = colorNode;
   }
+
+  /**
+   * Sets the clouds and the air for this weather, with the sun in this direction, and drifts the
+   * clouds on by `dt`. Returns what a host lights its world by: how `closed` the deck is
+   * (closedSky), how much it dims the sky and the sky's `gain` (skyGain).
+   */
+  setWeather(dt: number, sun: Vector3, { cloudCover, cloudDensity, storm, haze, windSpeed }: SkyWeather) {
+    this.sunPosition.value.copy(sun);
+    const thickness = 0.35 + 0.65 * cloudDensity;
+    this.cloudCoverage.value = cloudCover;
+    this.cloudDensity.value = thickness;
+    this.storm.value = storm;
+    this.haze.value = haze;
+    this.turbidity.value = 2.2 + 5 * haze;
+    const overcast = Math.min(1, cloudCover * cloudCover * thickness);
+    const dim = this.dim.value = (1 - 0.72 * overcast) * (1 - 0.5 * storm);
+    const closed = closedSky(cloudCover, thickness);
+    const gain = this.gain.value = skyGain(sun.y, (1 - closed) * (1 - MathUtils.smoothstep(haze, 0.05, 0.6)));
+    // Cloud drift at the speed of a real layer: wind aloft (about twice the surface wind) over a
+    // deck ~1.5 km up. The shader's cloud UV is (horizontal / height) * cloudScale / elevation, so
+    // a layer moving at V m/s advances V / 1500 * cloudScale / elevation UV per second; cloudTime
+    // counts that in units of cloudSpeed. A small floor keeps the shapes evolving on calm days.
+    const elevation = 1 - 0.9 * this.cloudElevation.value;
+    const uvPerSecond = ((2 * windSpeed) / 1500) * this.cloudScale.value / elevation;
+    this.cloudTime.value += dt * (0.05 + uvPerSecond / this.cloudSpeed.value);
+    return { closed, dim, gain };
+  }
+
+  dispose() {
+    this.removeFromParent();
+    this.geometry.dispose();
+    this.material.dispose();
+  }
+
+  /** Radiance of the open sky in direction `dir` (scene units, as the shader has it), without clouds. Written to `out`. */
+  radiance(dir: Vector3, out: number[]) {
+    return skyRadiance(this.air, this.sunPosition.value, dir, out);
+  }
+
+  /** What the air leaves of direct sunlight: its color, written to `rgb`, and its strength, returned. */
+  sunlight(rgb: number[]) {
+    return sunTransmittance(this.air, this.sunPosition.value, rgb);
+  }
+
+  /** The shader's inputs for the same terms on the CPU. */
+  private readonly params: SkyParams = { turbidity: 0, rayleigh: 0, mieCoefficient: 0, mieDirectionalG: 0, gain: 0 };
+  private get air() {
+    const p = this.params;
+    p.turbidity = this.turbidity.value;
+    p.rayleigh = this.rayleigh.value;
+    p.mieCoefficient = this.mieCoefficient.value;
+    p.mieDirectionalG = this.mieDirectionalG.value;
+    p.gain = this.gain.value;
+    return p;
+  }
 }
+
+// ---------- CPU mirror of the Preetham terms, for lighting and fog colors ----------
+
+export interface SkyParams {
+  turbidity: number;
+  rayleigh: number;
+  mieCoefficient: number;
+  mieDirectionalG: number;
+  /** See skyGain(). */
+  gain: number;
+}
+
+const TOTAL_RAYLEIGH = [5.804542996261093e-6, 1.3562911419845635e-5, 3.0265902468824876e-5];
+const MIE_CONST = [1.8399918514433978e14, 2.7798023919660528e14, 4.0790479543861094e14];
+const FLOOR = [0, 0.0003, 0.00075];
 
 function sunE(sunY: number) {
   const zen = Math.acos(Math.max(-1, Math.min(1, sunY)));
   return 1000 * Math.max(0, 1 - Math.exp(-(1.6110731556870734 - zen) / 1.5));
+}
+
+// These run several times a frame (fog color, exposure), one color channel at a time, so they
+// need no arrays to work in.
+
+/** How much of channel `i` the air itself scatters, by the height of the sun. */
+function rayleigh(p: SkyParams, sunY: number, i: number) {
+  const sunfade = 1 - Math.min(1, Math.max(0, 1 - Math.exp(sunY / 450000)));
+  return TOTAL_RAYLEIGH[i] * (p.rayleigh - (1 - sunfade));
+}
+
+/** How much of channel `i` the haze in it scatters. */
+const mie = (p: SkyParams, i: number) => 0.434 * (0.2 * p.turbidity * 10e-18) * MIE_CONST[i] * p.mieCoefficient;
+
+/** How much air there is toward a direction of this height, against straight up. */
+function airMass(dirY: number) {
+  const zen = Math.acos(Math.max(0, dirY));
+  return 1 / (Math.cos(zen) + 0.15 * Math.pow(93.885 - (zen * 180) / Math.PI, -1.253));
+}
+
+/** What is left of the light that comes through that much air, given what the air and the haze scatter. */
+const extinction = (r: number, m: number, mass: number) => Math.exp(-(r * 8400 * mass + m * 1250 * mass));
+
+/**
+ * Sky radiance (scene units, same as the shader) for a direction. Clouds ignored. Written to
+ * `out`, which is returned: pass one to keep the caller free of garbage.
+ */
+export function skyRadiance(p: SkyParams, sun: Vector3, dir: Vector3, out: number[] = [0, 0, 0]): number[] {
+  const mass = airMass(dir.y);
+  const E = sunE(sun.y);
+  const cosT = dir.dot(sun);
+  const rPhase = 0.05968310365946075 * (1 + Math.pow(cosT * 0.5 + 0.5, 2));
+  const g = p.mieDirectionalG;
+  const mPhase = (0.07957747154594767 * (1 - g * g)) / Math.pow(1 - 2 * g * cosT + g * g, 1.5);
+  const k = Math.min(1, Math.max(0, Math.pow(1 - sun.y, 5)));
+  for (let i = 0; i < 3; i++) {
+    const r = rayleigh(p, sun.y, i);
+    const m = mie(p, i);
+    const left = extinction(r, m, mass);
+    const ratio = (r * rPhase + m * mPhase) / (r + m);
+    let lin = Math.pow(E * ratio * (1 - left), 1.5);
+    lin *= 1 + (Math.sqrt(E * ratio * left) - 1) * k;
+    out[i] = (lin * p.gain + 0.1 * left) * 0.04 + FLOOR[i];
+  }
+  return out;
+}
+
+/**
+ * Color (written to `rgb`) and relative strength (returned) of direct sunlight after
+ * atmospheric extinction.
+ */
+export function sunTransmittance(p: SkyParams, sun: Vector3, rgb: number[]): number {
+  const mass = airMass(sun.y);
+  for (let i = 0; i < 3; i++) rgb[i] = extinction(rayleigh(p, sun.y, i), mie(p, i), mass);
+  return sunE(sun.y) / 1000;
 }

@@ -1,11 +1,4 @@
-import {
-  BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshBasicNodeMaterial,
-  PointLight, Sphere, Vector3,
-} from 'three/webgpu';
-import {
-  Fn, attribute, cameraPosition, color, cross, float, fract, mix, mx_noise_float, normalize, positionWorld, sin,
-  smoothstep, uniform, vec3,
-} from 'three/tsl';
+import { Group, PointLight, Vector3 } from 'three/webgpu';
 import {
   type AutopilotStage,
   DIMS,
@@ -31,9 +24,8 @@ import type { AimedLight } from '../render/stableClusteredLighting.ts';
 import { U } from '../state.ts';
 import { FlightOverlay, type FlightReadout } from './flightOverlay.ts';
 import { LAMPS, createManta } from '@oilrig/manta';
+import { createRotorSpray } from '@oilrig/particle-effects';
 import { createRescueVTOL } from '@oilrig/rescue-vtol';
-
-/* eslint-disable @typescript-eslint/no-explicit-any */
 
 // The game owns world placement, clustered lights, spray, sound and the pilot's controls.
 // Both airframes consume local inputs without importing any of these systems.
@@ -55,71 +47,6 @@ export function flightMode(pose: DronePose, grounded: boolean, spooling: boolean
 }
 
 export type FlightMode = ReturnType<typeof flightMode>;
-
-/** Spray kicked up from a deck: camera-facing quads flowing outward along the surface. */
-function deckSpray(count: number) {
-  const seeds = new Float32Array(count * 4 * 4);
-  const corners = new Float32Array(count * 4 * 2);
-  const idx = new Uint32Array(count * 6);
-  const cs = [
-    [-1, -1],
-    [1, -1],
-    [1, 1],
-    [-1, 1],
-  ];
-  for (let i = 0; i < count; i++) {
-    const s = [Math.random(), Math.random(), Math.random(), Math.random()];
-    for (let k = 0; k < 4; k++) {
-      seeds.set(s, (i * 4 + k) * 4);
-      corners.set(cs[k], (i * 4 + k) * 2);
-    }
-    idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(count * 4 * 3), 3));
-  g.setAttribute('aSeed', new BufferAttribute(seeds, 4));
-  g.setAttribute('aCorner', new BufferAttribute(corners, 2));
-  g.setIndex(new BufferAttribute(idx, 1));
-  g.boundingSphere = new Sphere(new Vector3(), 1e5);
-
-  const center = uniform(new Vector3(D.pad[0], D.pad[1], D.pad[2]));
-  const strength = uniform(0);
-  /** Light on the spray: sky, sun and the lamps around it (unlit, it would glow white at night). */
-  const light = uniform(new Color(1, 1, 1));
-  const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
-  m.fog = true;
-  const life: any = Fn(() => {
-    const sd = attribute('aSeed', 'vec4') as any;
-    return fract(U.time.mul(sd.w.mul(0.6).add(0.55)).add(sd.x));
-  })();
-  m.positionNode = Fn(() => {
-    const sd = attribute('aSeed', 'vec4') as any;
-    const c = attribute('aCorner', 'vec2') as any;
-    const t: any = life;
-    const ang: any = sd.y.mul(Math.PI * 2).add(t.mul(0.5));
-    const r: any = float(1.6).add(t.mul(t.mul(-6).add(17)));
-    const hop: any = sin(t.mul(Math.PI)).mul(sd.z.mul(1.0).add(0.15));
-    const base: any = (center as any).add(vec3(ang.cos().mul(r), hop.add(0.08), ang.sin().mul(r)));
-    const size = t.mul(2.0).add(0.45);
-    const toCam = normalize(cameraPosition.sub(base));
-    const right = normalize(cross(vec3(0, 1, 0), toCam));
-    const up = cross(toCam, right);
-    return base.add(right.mul(c.x.mul(size))).add(up.mul(c.y.mul(size)));
-  })();
-  const c = attribute('aCorner', 'vec2') as any;
-  const soft = smoothstep(1, 0.2, c.length());
-  const n = mx_noise_float(vec3(c.mul(1.7), life.mul(3))).mul(0.5).add(0.5);
-  // Fine mist: it scatters back only part of the light falling on it.
-  m.colorNode = mix(color(0xb9c2c6), color(0xeef2f3), n).mul(light).mul(0.45);
-  // Puffs fade out close to the camera, so none sweep through the cockpit as a hard-edged veil.
-  const near = smoothstep(2.0, 4.5, positionWorld.sub(cameraPosition).length());
-  m.opacityNode = soft.mul(n.mul(0.6).add(0.4)).mul(life.oneMinus()).mul(smoothstep(0, 0.1, life)).mul(strength).mul(near).mul(0.2);
-  const mesh = new Mesh(g, m);
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 15;
-  mesh.name = 'rotor-wash';
-  return { mesh, center, strength, light };
-}
 
 // ---------------------------------------------------------------- sway
 
@@ -192,7 +119,7 @@ export function blendPose<T extends DronePose>(a: DronePose, b: T, u: number): T
 const HEAD_AIM = new Vector3(0, -0.45, -0.89).normalize();
 
 export class Drone {
-  readonly spray = deckSpray(700);
+  readonly spray = createRotorSpray(U.time);
   readonly manta = D.model === 'manta' ? createManta() : undefined;
   readonly rescue = D.model === 'rescue-vtol' ? createRescueVTOL({ length: Number(D.parameters.length) }) : undefined;
   readonly group = this.manta?.group ?? new Group();
@@ -241,7 +168,6 @@ export class Drone {
     this.group.visible = pose.visible;
     if (!pose.visible) {
       U.washSea.value = 0;
-      U.droneCabin.value.makeTranslation(0, -1e5, 0);
       this.spray.strength.value = 0;
       this.spray.mesh.visible = false;
       this.headLight.intensity = 0;
@@ -254,16 +180,16 @@ export class Drone {
     this.group.rotation.set(pose.pitch, pose.yaw, pose.roll, 'YXZ');
     this.group.updateMatrixWorld();
     (this.headLight.userData as AimedLight).aim!.copy(HEAD_AIM).transformDirection(this.group.matrixWorld);
-    U.droneCabin.value.copy(this.group.matrixWorld).invert();
 
     const rpm = Math.max(0, pose.rotor);
     const [vx, climb, vz] = pose.velocity;
     const speed = Math.hypot(vx, vz);
+    const { r, g, b } = U.ambient.value;
     this.manta?.update(dt, {
       rotorRpm: rpm * D.rotorHz * 60, motorRpm: pose.motorRpm, skidCompression: pose.skidCompression,
       altitude: y, agl: ground === null ? null : Math.max(0, y - ground),
       speed, climb, heading: -pose.yaw * 180 / Math.PI, pitch: pose.pitch, roll: pose.roll,
-      occupied, mode, exposure: U.exposure.value, night: U.nightLights.value, ambient: U.ambient.value.toArray(),
+      occupied, mode, exposure: U.exposure.value, night: U.nightLights.value, ambient: [r, g, b],
     });
     if (this.rescue) {
       const forward = -vx * Math.sin(pose.yaw) - vz * Math.cos(pose.yaw);

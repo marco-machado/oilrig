@@ -4,7 +4,7 @@ Oilrig's code was written for this project. It adapts the following open-source 
 
 ## FFT ocean: owenyuwono/poseidon (MIT), after gasgiant/FFT-Ocean (MIT)
 
-The files `fft.ts`, `spectrum.ts` and `simulation.ts` in both `apps/client/src/env/ocean/` and `packages/models/environment/ocean/src/` port the GPU Stockham inverse FFT, the Horvath (2015) JONSWAP/TMA spectrum with directional spreading, the wavenumber-weighted choppiness, and the Jacobian foam accumulator. They follow https://github.com/owenyuwono/poseidon, which ports https://github.com/gasgiant/FFT-Ocean.
+The files `fft.ts`, `spectrum.ts` and `simulation.ts` in `packages/models/environment/ocean/src/` port the GPU Stockham inverse FFT, the Horvath (2015) JONSWAP/TMA spectrum with directional spreading, the wavenumber-weighted choppiness, and the Jacobian foam accumulator. They follow https://github.com/owenyuwono/poseidon, which ports https://github.com/gasgiant/FFT-Ocean.
 
 ```
 MIT License — Copyright (c) 2026 owenyuwono (poseidon); Copyright (c) 2020 Ivan Pensionerov (FFT-Ocean)
@@ -27,7 +27,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SO
 
 ## Sky: three.js SkyMesh (MIT)
 
-`apps/client/src/env/sky.ts` and `packages/models/environment/sky/src/sky.ts` adapt the Preetham scattering and procedural clouds from `three/examples/jsm/objects/SkyMesh.js`. Both add stars, a phase-lit moon, haze, overcast and storm handling. Copyright © 2010–2026 three.js authors, MIT License.
+`packages/models/environment/sky/src/sky.ts` adapts the Preetham scattering and procedural clouds from `three/examples/jsm/objects/SkyMesh.js`. It adds stars, a phase-lit moon, haze, overcast and storm handling. Copyright © 2010–2026 three.js authors, MIT License.
 
 ## Astronomy formulas
 

@@ -22,8 +22,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DIMS, type VesselDef } from '@oilrig/shared';
 import type { MaterialSet } from './materials/index.ts';
-import type { Ocean } from '../env/ocean/ocean.ts';
-import { WaveSampler } from '../env/ocean/waveSampler.ts';
+import { type Ocean, WaveSampler } from '@oilrig/ocean';
 import { tubeGeometry } from '@oilrig/geometry';
 
 // A rigid-inflatable tender moored at the boat landing. Its heave, pitch and roll follow

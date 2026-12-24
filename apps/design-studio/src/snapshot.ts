@@ -93,7 +93,7 @@ function copyGeometry(node: Mesh) {
 }
 
 /** Copy a single instant before asynchronous encoding. Omit stage transforms, lights and live userData. */
-export function snapshot(root: Object3D, owned = new Set<Texture>()) {
+function snapshot(root: Object3D, owned: Set<Texture>) {
   const materials = new Map<Material, Material>();
   const geometries = new Map<BufferGeometry, BufferGeometry>();
   function material(source: MeshStandardMaterial) {
@@ -123,7 +123,7 @@ export function snapshot(root: Object3D, owned = new Set<Texture>()) {
       dest.scale.copy(node.scale);
     }
     for (const child of node.children) {
-      if (!child.visible || child.userData.modelKitHelper) continue;
+      if (!child.visible || child.userData.layoutHelper) continue;
       const part = copy(child);
       if (part instanceof Mesh || part.children.length) dest.add(part);
     }

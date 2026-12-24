@@ -7,7 +7,7 @@ const factories: Record<string, string> = {
   manta: "import { createModel as make } from '@oilrig/manta';",
   'or-04': "import { createModel as make } from '@oilrig/or-04';",
   'rescue-vtol': "import { createModel as make } from '@oilrig/rescue-vtol'; export { createRescueVTOL } from '@oilrig/rescue-vtol';",
-  imported: "import { loadGLB as make } from '@oilrig/model-studio/glb';",
+  imported: "import { loadGLB as make } from './portable/glb.ts';",
 };
 for (const id of ['skipper', 'courier', 'medusa', 'fiddler', 'heron', 'platform']) {
   factories[id] = "import { createModel as make } from '@oilrig/" + id + "';";
@@ -16,7 +16,7 @@ for (const id of ['skipper', 'courier', 'medusa', 'fiddler', 'heron', 'platform'
 // Generate actual single-model ES modules. Only the host's Three.js stays external.
 // The Studio fills in the current parameters, settings and optional GLB on export.
 function entry(id: string) {
-  if (id === 'player') return "export { mount } from '@oilrig/model-studio/player';";
+  if (id === 'player') return "export { mount } from './portable/player.ts';";
   const imported = id === 'imported';
   return `${factories[id]}
     export const preset = __STUDIO_PRESET__;

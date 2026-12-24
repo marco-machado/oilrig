@@ -5,10 +5,10 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { modelTools } from './tools.ts';
 import { defaults, parseValue, preset, readPreset, type Part, type Values } from '@oilrig/model-api';
-import { release } from '@oilrig/model-studio';
 import { catalog } from './catalog.ts';
 import { azimuth } from './framing.ts';
 import type { StudioInputs, StudioModel } from './model.ts';
+import { release } from './release.ts';
 import { studioStage } from './stage.ts';
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;

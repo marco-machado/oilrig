@@ -15,7 +15,6 @@ Platform paths and boundaries verified on 2026-12-24 at `6f68c5c`.
 | `packages/models/` | Private model workspaces grouped by category | `aircraft/`, `characters/`, `world/`, `environment/` |
 | [`packages/models/world/platform/`](../../packages/models/world/platform/) | Platform dimensions, drawing, renderer, elevator and sounds | [Public entry points](../../packages/models/world/platform/package.json) |
 | `packages/model-api/` | Model contract, presets and registry | `packages/model-api/src/index.ts` |
-| `packages/model-studio/` | Reusable inspector, player and file support | `packages/model-studio/src/index.ts` |
 | `apps/design-studio/` | Independent neutral viewer and editor | `apps/design-studio/src/main.ts` |
 | `apps/server/` | `@oilrig/server`: the one Node process (HTTP, `/ws`, `/auth`, `/api/v1`, `/mcp`, static files, SQLite) | `apps/server/src/server.ts` |
 | `apps/client/` | `@oilrig/client`: Vite app (game, sign-up, map) | `apps/client/vite.config.ts` |

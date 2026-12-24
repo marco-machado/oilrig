@@ -705,3 +705,34 @@ test('character motion blends, pauses, resumes and survives reload independently
   await expect(page).not.toHaveURL(/motion=move/);
   await expect(page.locator('#rotors')).toHaveAttribute('aria-label', 'Run rotors');
 });
+
+test('edits Manta seat and camera mounts and previews telemetry without moving the airframe', async ({ page }) => {
+  await page.goto(studioURL + '/?inspect&view=pilot');
+  await page.locator('#parameters-open').click();
+  const read = () => page.evaluate(() => {
+    const { manta, camera } = (window as any).__designStudio;
+    const screen = manta.group.getObjectByName('Pilot flight display');
+    let pixels = '';
+    screen.material.emissiveNode.traverse((node: any) => {
+      if (node.isTextureNode) pixels = node.value.image.toDataURL();
+    });
+    return { seat: manta.group.getObjectByName('Pilot seat').position.x,
+      eye: manta.group.worldToLocal(camera.position.clone()).x, body: manta.group.position.toArray(), pixels };
+  });
+  const before = await read();
+  await page.getByLabel('Altitude').fill('520');
+  await page.getByLabel('Vertical speed').fill('-4');
+  await page.getByLabel('Heading').fill('142');
+  const after = await read();
+  expect(after.pixels === before.pixels).toBe(false);
+  expect(after.body).toEqual(before.body);
+  await page.getByText('Physical layout', { exact: true }).click();
+  await page.getByLabel('Position X').fill('-0.48');
+  await page.getByLabel('Physical part').selectOption({ label: 'camera · Pilot eye' });
+  await page.getByLabel('Position X').fill('-0.52');
+  const edited = await read();
+  expect(edited.seat).toBeCloseTo(-0.48);
+  expect(edited.eye).toBeCloseTo(-0.52);
+  await page.getByText('Restore defaults').click();
+  expect((await read()).seat).toBeCloseTo(before.seat);
+});

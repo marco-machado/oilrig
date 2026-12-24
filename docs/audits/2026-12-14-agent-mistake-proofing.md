@@ -166,7 +166,7 @@ These are real today. Each one is also the motivating example for a recommendati
 |---|---|---|
 | `doc-paths` | Backticked paths in AGENTS.md, SKILL.md, README and `docs/codebase/*.md` exist and are not re-export-only. Named identifiers such as `RG16F` must be found by grep | D9 |
 | `import-boundaries` | An allow-matrix between areas, plus reachability: `ui-page/main.ts` does not reach `three*`; `shared/index.ts` does not reach `three*`, `apps/` or the DOM; `world/`, `game/`, `env/`, `render/` do not reach `design-studio/`; `rest.ts`/`mcp.ts` import only `service`, `schemas`, `events`, `keys` and `AgentError` (the ApiService rule) | none today (A3) |
-| `three-import` | Imports come from `three/webgpu`, `three/tsl` and `three/addons` only | `map/model.ts:6` (WebGL map, probably intentional: `check-allow`), `packages/model-studio/src/glb.ts:1`, `packages/model-api/src/model.ts:1`, `rescue-vtol/createRescueVTOL.js:2` |
+| `three-import` | Imports come from `three/webgpu`, `three/tsl` and `three/addons` only | `map/model.ts:6` (WebGL map, probably intentional: `check-allow`), `apps/design-studio/src/portable/glb.ts:1`, `packages/model-api/src/model.ts:1`, `rescue-vtol/createRescueVTOL.js:2` |
 | `ts-extension` | Relative imports carry `.ts` | 0 |
 | `spot-light` | Aimed lights are point lights with `userData.aim` | `design-studio/aircraft.ts:140` |
 | `see-through-flags` | An object literal or assignment with `transparent: true` must set `depthWrite` in the same place | `env/sky.ts:298` (intentional: `check-allow`) |
@@ -205,7 +205,6 @@ These are real today. Each one is also the motivating example for a recommendati
 - **Also bring under typecheck:**
   - `.claude/hooks/dev-server-guard.ts` and `verify.ts`
   - `apps/client/vite.studio.config.ts`
-  - `examples/modelkit/main.ts`
   - the rescue-vtol JS (`checkJs`)
   - the `prepack` builds of `packages/*` with their own tsconfigs
   - pin `@types/node` to `^24`: it is `^26.6.6` while every runtime is Node 24, so Node 26 APIs typecheck and then fail at run time
@@ -342,7 +341,7 @@ The shared sim is pure (a seeded `mulberry32`, no `Date` or `Math.random`), whic
 - **Verify:** move any rail, and the hash test fails with "update the hash if intended".
 
 ### T12. Browser tests that need no GPU, in CI
-- **Do:** a Playwright project using the bundled Chromium without the Metal flags, running `refused.spec.ts`, `auth.spec.ts:15` and possibly `map.spec.ts` (unconfirmed). Also add package scripts for the four unscripted specs (`map`, `design-studio`, `modelkit`, `studio-files`), and update `TESTING.md`, which lists 7 specs (there are 11).
+- **Do:** a Playwright project using the bundled Chromium without the Metal flags, running `refused.spec.ts`, `auth.spec.ts:15` and possibly `map.spec.ts` (unconfirmed). Also add package scripts for the unscripted specs (`map`, `design-studio`, `studio-files`), and update `TESTING.md`, which lists 7 specs (there are 11).
 - **Effort:** M (6 h).
 - **Verify:** CI shows the project; breaking the refusal page fails CI.
 

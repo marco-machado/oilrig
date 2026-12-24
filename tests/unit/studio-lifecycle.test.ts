@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest';
 import { BufferGeometry, Group, Mesh, MeshStandardNodeMaterial, Texture } from 'three/webgpu';
 import { texture } from 'three/tsl';
-import { release } from '@oilrig/model-studio';
-import { previewSettings } from '../../packages/model-studio/src/sandbox.ts';
+import { previewSettings } from '../../apps/design-studio/src/portable/sandbox.ts';
+import { release } from '../../apps/design-studio/src/release.ts';
 
 it('releases shared geometry, materials and TSL textures once and detaches the instance', () => {
   const group = new Group();

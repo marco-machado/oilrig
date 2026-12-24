@@ -30,7 +30,7 @@
 | Command | Description |
 |---|---|
 | `pnpm check` | Check repo rules, workspace boundaries, types, unit/server tests, auth races, and isolated builds |
-| `pnpm typecheck` | Type-check scripts, apps, tests, and the embedded inspector example |
+| `pnpm typecheck` | Type-check scripts, apps, and tests |
 | `pnpm test` | Run Vitest behaviour suites (`test:unit` and `test:server`, no mocks) |
 | `pnpm test:render` | Playwright WebGPU render & interaction suite (requires GPU) |
 | `pnpm test:auth` | End-to-end Playwright account and session flow |
@@ -45,7 +45,7 @@
 | `pnpm studio:build` | Build standalone `apps/design-studio/dist/design-studio.html` with all exporters embedded |
 | `pnpm test:studio` | Test cameras, controls, sandboxed files, exports, and an Oilrig flight in Chrome |
 | `pnpm verify:models` | Load renderer-free definitions and import all nine JS exports with only Three.js installed |
-| `pnpm verify:studio` | Build the Studio and [embedded example](../examples/modelkit/README.md) without game sources |
+| `pnpm verify:studio` | Build the Studio without game sources |
 | `pnpm aircraft <id-or-json>` | Validate a Manta or Rescue deployment preset (add `--write` to select it for the next build) |
 
 ### Performance & assets
@@ -95,7 +95,6 @@ packages/shared/src       Shared kernel for client and server: procedural platfo
                           Manta flight model & autopilot, elevator timeline, zod schemas.
 packages/model-api        Model and sound contracts, registry and preset validation.
 packages/audio            Shared audio infrastructure and footsteps. Models own their other sounds.
-packages/model-studio     Embeddable Three.js inspector, controls, GLB tools and sandbox.
 packages/shared/geometry  Three.js geometry and instrument helpers shared by models and client.
 packages/models/aircraft  Private workspaces for Manta, Rescue VTOL and the archived OR-04.
 packages/models/characters Skipper, Fiddler, Courier, Medusa and Heron, one workspace per body.

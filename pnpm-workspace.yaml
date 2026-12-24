@@ -3,6 +3,5 @@ packages:
   - packages/*
   - packages/shared/geometry
   - packages/models/*/*
-  - examples/*
 allowBuilds:
   esbuild: true

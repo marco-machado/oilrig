@@ -9,7 +9,7 @@ Everything lives in this repository. The `@oilrig/` names identify **private pnp
 ## Dependencies and ownership
 
 ```text
-apps/design-studio ──► model-studio ──► model-api
+apps/design-studio ──► model-api
         │
         └────────────► aircraft, characters and platform ──► shared/geometry ──► model-api
                                │
@@ -33,8 +33,7 @@ apps/server ─┘                      └──► @oilrig/platform/definition
 | [World models](../../packages/models/world) | Platform and elevator, Bridge and doors, deck equipment, lighting, furniture, landscaping and tender | Hosts place the models and supply motion. Packages expose individual parts through subpaths. |
 | [Environment models](../../packages/models/environment) | Sky, ocean and particle effects | The host supplies weather inputs and the initialized WebGPU renderer for ocean compute. |
 | [Audio](../../packages/audio) | Web Audio playback, spatialization, filters and shared footsteps | The host owns the audio context. Each model owns its other effects through an optional `/audio` entry. |
-| [Model Studio](../../packages/model-studio/src/index.ts) | Embeddable inspector, renderer, controls, layout editor, GLB, cleanup, module sandbox | Takes a catalog from its host. No built-in aircraft, characters or game assets. |
-| [Design Studio](../../apps/design-studio/src/main.ts) | Catalog, navigation, camera presets, references, neutral stage, import and export UI, offline build | Consumes the private workspaces directly. It has its own Vite entry, CSS and renderer. |
+| [Design Studio](../../apps/design-studio/src/main.ts) | Catalog, navigation, camera presets, references, neutral stage, parameter and layout editing, GLB import and export, module sandbox, offline build | Consumes the private workspaces directly. It has its own Vite entry, CSS and renderer. |
 | [Simulation](../../packages/shared/src/layout) | Aircraft presets, platform layout, collision, flight limits, lift motion and network signature | Imports data entry points only. |
 | [Oilrig client](../../apps/client/src/game/stage.ts) | Flight telemetry, world placement, lighting, sound, spray, crew and camera integration | Loads the playable aircraft and the world and environment factories. The game keeps the clock, the weather, movement and quality settings. |
 
@@ -97,7 +96,6 @@ Use Node 24 and the pnpm version pinned in the root manifest. From the repositor
 | Command | Result |
 | --- | --- |
 | `pnpm studio` | Studio at `http://127.0.0.1:5186/`, no backend required |
-| `pnpm --filter @oilrig/studio-example dev` | [Small embedded inspector](../../examples/modelkit/main.ts) with a third, host-defined model |
 | `pnpm dev` | Oilrig client and server, with the game at `http://localhost:5173/` |
 | `pnpm studio:build` | One file at `apps/design-studio/dist/design-studio.html` that works offline |
 | `pnpm build` | Game pages in `apps/client/dist/client`, served by the Node server |
@@ -106,31 +104,7 @@ The standalone app starts at [index.html](../../apps/design-studio/index.html). 
 
 The app caches one instance per built-in model and removes a replaced GLB immediately. On teardown it stops rendering, disconnects observers and controls, disposes the layout overlay, releases model resources and finally disposes the stage and renderer. A persisted browser history entry retains its state. Each model owns its animation state and uniforms. The host chooses the root placement and passes elapsed seconds.
 
-The [export plugin](../../apps/design-studio/studio-exports.ts) bundles each factory separately. Three.js stays external in a downloaded JavaScript module. The offline HTML player includes the matching runtime and license. The full Studio embeds all exporters, fonts and references. When another game needs a single live model, export its JavaScript and provide the matching Three.js revision. For future source reuse, the isolated build verifies that the Studio, model workspaces, geometry, API and inspector work without Oilrig sources.
-
-### Embed the inspector
-
-Give the container a real height, for example `height: 80dvh`. This is a trusted registration path. The application explicitly imports the code it chooses to run.
-
-```ts
-import { mountStudio } from '@oilrig/model-studio';
-import * as manta from '@oilrig/manta';
-import * as rescue from '@oilrig/rescue-vtol';
-
-const studio = await mountStudio(document.querySelector<HTMLElement>('#studio')!, [
-  { ...manta.definition, label: 'Manta', createModel: manta.createModel },
-  { ...rescue.definition, label: 'Rescue VTOL', createModel: rescue.createModel },
-]);
-
-const saved = studio.snapshot();
-await studio.load(saved);
-// On route teardown
-studio.dispose();
-```
-
-The inspector mounts a shadow root, controls and canvas in the supplied element. It owns its renderer and camera. The application owns the surrounding page. Save the current preset before switching models if edits should persist. `load` validates the complete preset before replacing the current model. Await it before requesting another load. `snapshot()` returns detached preset data. `dispose()` stops animation, disconnects resize observation, removes the UI and releases rendering resources.
-
-The generic shell supports trusted catalog selection, orbit, reset, parameter editing, physical metadata, JSON load/save and GLB snapshots. Applications with their own UI can import `parameterForm`, `layoutEditor`, `loadGLB`, `encodeGLB`, `sandboxPreview` and `configuredModule` separately. The full Studio app provides the file menus and model-specific views. A single-model HTML export contains the selected viewer and its controls.
+The [export plugin](../../apps/design-studio/studio-exports.ts) bundles each factory separately. Three.js stays external in a downloaded JavaScript module. The offline HTML player includes the matching runtime and license. The full Studio embeds all exporters, fonts and references. When another game needs a single live model, export its JavaScript and provide the matching Three.js revision. For future source reuse, the isolated build verifies that the Studio, model workspaces, geometry and API work without Oilrig sources.
 
 ## Model API
 
@@ -148,7 +122,7 @@ interface Model<Inputs> {
 - Each factory creates an independent object tree. Never reuse the same group under two parents.
 - A static model can return only `group`. A live model reads its inputs during the call. The host owns the clock. Pass elapsed seconds, with zero for a pose change without simulation time advancing.
 - `setLayout` is optional. It applies edits the visual actually supports. A metadata position can describe a virtual mount without moving any mesh.
-- In the reusable inspector, `dispose` overrides the default release of exclusively owned meshes, materials, textures, skeletons and instancing resources. Supply a disposer when sharing resources between instances. A game using a factory directly owns cleanup.
+- In the Studio, `dispose` overrides the default release of exclusively owned meshes, materials, textures, skeletons and instancing resources. Supply a disposer when sharing resources between instances. A game using a factory directly owns cleanup.
 - `createModel(options)` is the editor-facing convenience factory. All nine factories and generated modules retain previous parameter values across partial updates. The native factories use their own typed inputs. They do not require a Studio class.
 
 ### Use Manta in a game loop
@@ -237,7 +211,7 @@ console.log(result.preset.parts);
 | `preset(def, values?, parts?)` | Create a normalized format-1 preset. |
 | `readPreset(def, input)` and `registry.resolve(input)` | Reject incompatible data before applying it. Resolve also returns the registered definition. |
 
-Field types are `range` with min, max, step and optional unit, `toggle` with boolean values, `select` with labeled string options and `color` with six-digit hexadecimal RGB. Each declares a label and initial value. Use stable identifiers starting with a letter. The [example](../../examples/modelkit/main.ts) defines controls for a new model.
+Field types are `range` with min, max, step and optional unit, `toggle` with boolean values, `select` with labeled string options and `color` with six-digit hexadecimal RGB. Each declares a label and initial value. Use stable identifiers starting with a letter.
 
 A minimal deployment file is plain JSON.
 
@@ -339,10 +313,9 @@ export function createModel(options = {}) {
 
 Adjust the model in **Isolated preview**. **Save JavaScript** creates a wrapper with the original source embedded as a data URL and the current flat settings. The new file can be reopened in Studio. Its outer interface covers parameters, settings, the factory and optional preset. Package-specific named exports are not forwarded. Close the dialog to discard the temporary instance. The main catalog and game deployment are unchanged.
 
-- The parent never imports the user's module. [sandboxPreview](../../packages/model-studio/src/sandbox.ts) uses an iframe with `allow-scripts` and an opaque origin. Bundled modules use an import map. The child CSP restricts scripts, images, connections, workers, forms and frames. The parent owns the close and download buttons.
+- The parent never imports the user's module. [sandboxPreview](../../apps/design-studio/src/portable/sandbox.ts) uses an iframe with `allow-scripts` and an opaque origin. Bundled modules use an import map. The child CSP restricts scripts, images, connections, workers, forms and frames. The parent owns the close and download buttons.
 - Messages are accepted only from that frame and its null origin. The receiver bounds JSON length and accepts flat primitive settings. No message can register new game code or apply a deployment preset.
 - The file picker caps JavaScript files at 32 MiB and preset JSON at 1 MiB. The sandbox is browser isolation, not a VM. It does not guarantee CPU, memory or GPU quotas or prevent every form of outbound navigation. An infinite loop or expensive shader can still hang the tab. Use trusted files. A saved JavaScript file still contains the original executable code. Review it before integrating it with a game.
-- To use this preview in another host, supply `sandboxPreview(container, source, runtime, onSettings)` with bundled ES module strings for `three`, `three/webgpu`, `three/tsl` and `player`. The player must export `mount`. The helper returns a cleanup function. The Studio app supplies these strings through its Vite plugin. The plain inspector requires no such plugin.
 
 ## Verification and troubleshooting
 
@@ -353,13 +326,13 @@ pnpm studio:build
 pnpm test:studio
 ```
 
-Run the repository's default Manta regression suite against the checked-in Manta preset. The [Rescue world test](../../tests/unit/rescue-world.test.ts) selects a second configuration in an isolated module graph. [Browser tests](../../tests/e2e/modelkit.spec.ts) exercise a real offline flight, instrument changes, physical edits, preset validation and a sandboxed JavaScript round trip. The [unit suite](../../tests/unit/modelkit.test.ts) checks scale agreement, identity, schema validation and copy isolation.
+Run the repository's default Manta regression suite against the checked-in Manta preset. The [Rescue world test](../../tests/unit/rescue-world.test.ts) selects a second configuration in an isolated module graph. A [browser test](../../tests/e2e/rescue-flight.spec.ts) flies Rescue offline in the game. The Studio's own tests cover [instrument changes and physical edits](../../tests/e2e/design-studio.spec.ts), and [preset validation and a sandboxed JavaScript round trip](../../tests/e2e/studio-files.spec.ts). The [model API suite](../../tests/unit/model-api.test.ts) checks scale agreement, identity, schema validation and copy isolation.
 
 The following checks run inside `pnpm check`.
 
 - [`pnpm check:boundaries`](../../scripts/check-boundaries.ts) checks the private workspace manifests and source imports, including re-exports and dynamic imports. Models may depend on the API and geometry, and geometry on the API. Apps cannot import one another.
 - [`pnpm verify:models`](../../scripts/verify-models.ts) loads every definition with Three.js resolution blocked. It imports exported JavaScript in a temporary consumer with only the installed Three.js dependency and exercises models that need no browser canvas.
-- [`pnpm verify:studio`](../../scripts/verify-studio.ts) copies the Studio, example and model workspaces into a temporary directory, performs a frozen offline installation from the populated pnpm store and builds both without the game or server sources. The Studio must emit a single HTML file.
+- [`pnpm verify:studio`](../../scripts/verify-studio.ts) copies the Studio and model workspaces into a temporary directory, performs a frozen offline installation from the populated pnpm store and builds the Studio without the game or server sources. The Studio must emit a single HTML file.
 
 Run `pnpm test:studio` locally with Chrome and graphics acceleration. Playwright starts the game and Studio independently. Set `PW_BASE_URL` and `PW_STUDIO_URL` to target existing development servers. The suite opens all nine exported modules in isolated frames, verifies cockpit instruments and layout edits, tests offline HTML and flies Rescue in the game.
 

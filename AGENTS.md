@@ -14,7 +14,7 @@ pnpm studio:build                 # apps/design-studio/dist/design-studio.html
 pnpm test:studio                  # Studio and game integration in Chrome
 pnpm preview                      # production build, served by the Node server alone on http://localhost:8787
 pnpm check                        # repo rules, types, unit + server tests, auth races, boundaries and isolated builds
-pnpm typecheck                    # tsc for scripts, apps, tests and the inspector example
+pnpm typecheck                    # tsc for scripts, apps and tests
 pnpm test                         # all Vitest projects
 pnpm test:unit                    # shared code and the world, driven directly (tests/unit)
 pnpm test:server                  # the real server over HTTP and WebSockets (tests/server)
@@ -94,7 +94,7 @@ Change platform dimensions and structural geometry in [the platform package](pac
 
 ### Private models and Design Studio
 
-Keep all local workspaces private under `@oilrig/` with `workspace:*` dependencies. Each model lives under `packages/models/<category>/<id>`, where the category is `aircraft`, `characters`, `world` or `environment`. Keep sound effects with their model under its optional `/audio` entry. Only playback infrastructure and footsteps belong in `packages/audio` (`@oilrig/audio`). Put reusable drawing code in `packages/shared/geometry` (`@oilrig/geometry`). Use `@oilrig/model-api` for contracts, presets and the renderer-free helpers that the simulation and the models share, and `@oilrig/model-studio` for the generic editor. The server owns agent behavior.
+Keep all local workspaces private under `@oilrig/` with `workspace:*` dependencies. Each model lives under `packages/models/<category>/<id>`, where the category is `aircraft`, `characters`, `world` or `environment`. Keep sound effects with their model under its optional `/audio` entry. Only playback infrastructure and footsteps belong in `packages/audio` (`@oilrig/audio`). Put reusable drawing code in `packages/shared/geometry` (`@oilrig/geometry`). Use `@oilrig/model-api` for contracts, presets and the renderer-free helpers that the simulation and the models share. The editor, exports and sandbox belong to `apps/design-studio`. The server owns agent behavior.
 
 The simulation can import only the model API and renderer-free `/definition` entries from other workspaces, including the aircraft, platform and Bridge definitions. Keep the renderers and the `/audio` entries in the client. If one of these definitions gains a source dependency, include it in the server stage of the [Dockerfile](Dockerfile).
 

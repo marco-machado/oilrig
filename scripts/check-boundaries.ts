@@ -8,7 +8,7 @@ const fail = (file: string, message: string) => {
   console.error(file + ' — ' + message);
   process.exitCode = 1;
 };
-const files = globSync(['apps/*/package.json', 'examples/*/package.json', 'packages/*/package.json',
+const files = globSync(['apps/*/package.json', 'packages/*/package.json',
   'packages/shared/geometry/package.json', 'packages/models/*/*/package.json']);
 const workspaces = files.map(file => {
   const manifest = JSON.parse(readFileSync(file, 'utf8'));
@@ -25,8 +25,8 @@ const local = new Map(workspaces.map(w => [w.name, w]));
 for (const { dir, file, deps, name } of workspaces) {
   const model = dir.startsWith('packages/models/');
   const audio = dir === 'packages/audio';
-  const library = model || audio || ['packages/model-api', 'packages/model-studio', 'packages/shared/geometry'].includes(dir);
-  const studio = dir === 'apps/design-studio' || dir.startsWith('examples/');
+  const library = model || audio || ['packages/model-api', 'packages/shared/geometry'].includes(dir);
+  const studio = dir === 'apps/design-studio';
   const allowedLibraries = new Set<string>();
   if (library && dir !== 'packages/model-api') allowedLibraries.add('packages/model-api');
   if (model) allowedLibraries.add('packages/shared/geometry');
@@ -45,7 +45,6 @@ for (const { dir, file, deps, name } of workspaces) {
     }
     if (target && !deps.has(key)) fail(source, 'Undeclared workspace import ' + spec);
     if (target?.dir.startsWith('apps/')) fail(source, 'Applications cannot be imported by other workspaces');
-    if (!studio && target?.dir === 'packages/model-studio') fail(source, 'Editor code belongs to the Studio');
     if (studio && target?.dir === 'packages/shared') fail(source, 'Studio cannot depend on game simulation');
     if (library && target && !allowedLibraries.has(target.dir)) fail(source, name + ' cannot import ' + spec);
     if (audio && key === 'three') fail(source, 'Audio must remain renderer-free');

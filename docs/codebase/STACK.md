@@ -35,7 +35,7 @@ See the [workspace map](STRUCTURE.md) and [model architecture](../design-studio/
 
 | Tool | Purpose | Evidence |
 |------|---------|----------|
-| `typescript` 7.0.2 | Type check (seven `tsc -p` projects: root, client, design-studio, server, tests/unit, tests/server, examples/modelkit) | `package.json` `typecheck` |
+| `typescript` 7.0.2 | Type check (six `tsc -p` projects: root, client, design-studio, server, tests/unit, tests/server) | `package.json` `typecheck` |
 | `vitest` 5.1.1 | Test runner, projects `unit` and `server` | `vitest.config.ts` |
 | `@playwright/test` 1.65.1 | Browser suites with installed Chrome + WebGPU flags | `playwright.config.ts` |
 | `vite` 8.3.8 | Client dev server (proxies `/mcp`, `/api/`, `/auth/`, `/ws`, `/healthz`, `/refused` to server) and build; second config for Design Studio | `apps/client/vite.config.ts`, `apps/design-studio/vite.config.ts` |
@@ -54,7 +54,7 @@ pnpm dev                     # Node server (8787) + Vite (5173), scripts/dev.ts
 pnpm build                   # Vite build of the client
 pnpm start                   # node apps/server/src/main.ts (serves the built client)
 pnpm check                   # check.ts + check:boundaries + typecheck + vitest + verify:auth + verify:models + verify:studio (CI)
-pnpm typecheck               # tsc for root, client, design-studio, server, tests/unit, tests/server, examples/modelkit
+pnpm typecheck               # tsc for root, client, design-studio, server, tests/unit, tests/server
 pnpm test                    # vitest run (both projects)
 pnpm test:render             # Playwright render suite (needs a GPU)
 docker build -t oilrig .     # the container image

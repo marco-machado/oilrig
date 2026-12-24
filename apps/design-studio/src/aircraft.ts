@@ -40,7 +40,7 @@ function rescueCamera(group: Group, view: string, camera: PerspectiveCamera) {
   const p = new Vector3();
   group.updateMatrixWorld();
   group.traverse(node => {
-    if (!(node instanceof Mesh) || node.parent?.userData.modelKitHelper) return;
+    if (!(node instanceof Mesh) || node.parent?.userData.layoutHelper) return;
     const positions = node.geometry.attributes.position;
     for (let i = 0; i < positions.count; i++) {
       p.fromBufferAttribute(positions, i).applyMatrix4(node.matrixWorld).sub(target);

@@ -16,7 +16,7 @@
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:server": "vitest run --project server",
-    "typecheck": "tsc -p tsconfig.json && tsc -p apps/client && tsc -p apps/design-studio && tsc -p apps/server && tsc -p tests/unit && tsc -p tests/server && tsc -p examples/modelkit",
+    "typecheck": "tsc -p tsconfig.json && tsc -p apps/client && tsc -p apps/design-studio && tsc -p apps/server && tsc -p tests/unit && tsc -p tests/server",
     "check": "node scripts/check.ts && pnpm check:boundaries && pnpm typecheck && pnpm test && pnpm verify:auth && pnpm verify:models && pnpm verify:studio",
     "verify:auth": "node scripts/verify-auth.ts",
     "test:render": "playwright test tests/e2e/render.spec.ts",
@@ -35,7 +35,7 @@
     "aircraft": "node scripts/aircraft.ts",
     "verify:models": "node scripts/verify-models.ts",
     "check:boundaries": "node scripts/check-boundaries.ts",
-    "test:studio": "playwright test tests/e2e/design-studio.spec.ts tests/e2e/studio-files.spec.ts tests/e2e/modelkit.spec.ts",
+    "test:studio": "playwright test tests/e2e/design-studio.spec.ts tests/e2e/studio-files.spec.ts tests/e2e/rescue-flight.spec.ts",
     "verify:studio": "node scripts/verify-studio.ts"
   },
   "devDependencies": {
@@ -53,7 +53,6 @@
     "@oilrig/manta": "workspace:*",
     "@oilrig/medusa": "workspace:*",
     "@oilrig/model-api": "workspace:*",
-    "@oilrig/model-studio": "workspace:*",
     "@oilrig/ocean": "workspace:*",
     "@oilrig/or-04": "workspace:*",
     "@oilrig/particle-effects": "workspace:*",

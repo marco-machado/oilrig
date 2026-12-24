@@ -1,5 +1,7 @@
 import { defaults, preset, type Part, type Values } from '@oilrig/model-api';
-import { layoutEditor, encodeGLB, parameterForm } from '@oilrig/model-studio';
+import { layoutEditor } from './layout.ts';
+import { parameterForm } from './parameters.ts';
+import { encodeGLB } from './snapshot.ts';
 import { previewModule } from './portable/preview.ts';
 import type { Entry } from './catalog.ts';
 import type { StudioModel } from './model.ts';

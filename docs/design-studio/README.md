@@ -4,7 +4,7 @@ Design Studio is an independent browser app in this repository. Preview three ai
 
 Manta opens by default. The playable game can use either Manta or the Heavy Rescue VTOL. The OR-04 remains an archive with both cabins.
 
-Read the [architecture, model API and deployment guide](architecture.md) or run the [embedded inspector example](../../examples/modelkit/README.md). All workspaces are private to this repository.
+Read the [architecture, model API and deployment guide](architecture.md). All workspaces are private to this repository.
 
 ## Open Design Studio
 

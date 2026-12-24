@@ -1,5 +1,4 @@
 import { parseValue, type Parameters, type Values } from '@oilrig/model-api';
-export type { Parameters, Values } from '@oilrig/model-api';
 /** The same controls run in the Studio and the exported single-model viewer. */
 export function parameterForm(container: HTMLElement, schema: Parameters, values: Values, change: (key: string) => void) {
   const refresh: (() => void)[] = [];

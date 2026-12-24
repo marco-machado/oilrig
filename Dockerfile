@@ -7,7 +7,6 @@ COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/client/package.json apps/client/
 COPY apps/design-studio/package.json apps/design-studio/
 COPY apps/server/package.json apps/server/
-COPY examples/modelkit/package.json examples/modelkit/
 COPY packages/model-api/package.json packages/model-api/
 COPY packages/audio/package.json packages/audio/
 COPY packages/models/environment/ocean/package.json packages/models/environment/ocean/
@@ -20,7 +19,6 @@ COPY packages/models/world/landscaping/package.json packages/models/world/landsc
 COPY packages/models/world/lighting/package.json packages/models/world/lighting/
 COPY packages/models/world/platform/package.json packages/models/world/platform/
 COPY packages/models/world/tender/package.json packages/models/world/tender/
-COPY packages/model-studio/package.json packages/model-studio/
 COPY packages/models/aircraft/manta/package.json packages/models/aircraft/manta/
 COPY packages/models/aircraft/or-04/package.json packages/models/aircraft/or-04/
 COPY packages/models/aircraft/rescue-vtol/package.json packages/models/aircraft/rescue-vtol/

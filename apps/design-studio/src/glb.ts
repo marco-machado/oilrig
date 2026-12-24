@@ -1,5 +1,6 @@
 import { Box3, Group, Vector3 } from 'three/webgpu';
-import { loadGLB, release } from '@oilrig/model-studio';
+import { loadGLB } from './portable/glb.ts';
+import { release } from './release.ts';
 import type { Entry } from './catalog.ts';
 import type { Parameters } from '@oilrig/model-api';
 

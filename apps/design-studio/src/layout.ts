@@ -4,7 +4,7 @@ import type { Part, XYZ } from '@oilrig/model-api';
 /** Edits the caller's working copy, in reference metres. Helpers stay out of GLB snapshots. */
 export function layoutEditor(container: HTMLElement, root: Object3D, parts: Part[], changed: () => void) {
   const layer = new Group();
-  layer.userData.modelKitHelper = true;
+  layer.userData.layoutHelper = true;
   layer.visible = false;
   const sphere = new SphereGeometry(0.085, 12, 8);
   const box = new BoxGeometry();

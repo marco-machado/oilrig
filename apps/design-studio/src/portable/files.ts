@@ -1,8 +1,8 @@
-import { importMap } from '@oilrig/model-studio';
 import type { Preset, Values } from '@oilrig/model-api';
 import type { Entry } from '../catalog.ts';
 import type { StudioModel } from '../model.ts';
 import html from './player.html?raw';
+import { importMap } from './sandbox.ts';
 
 function base64(bytes: Uint8Array) {
   let binary = '';

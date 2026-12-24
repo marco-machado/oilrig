@@ -1,5 +1,5 @@
-import { configuredModule, sandboxPreview } from '@oilrig/model-studio';
 import type { Values } from '@oilrig/model-api';
+import { configuredModule, sandboxPreview } from './sandbox.ts';
 
 export async function previewModule(file: File, download: (blob: Blob, name: string) => void) {
   if (file.size > 32 * 1024 * 1024) throw new Error('Choose a module under 32 MB.');

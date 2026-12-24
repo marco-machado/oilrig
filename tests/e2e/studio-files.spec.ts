@@ -123,3 +123,64 @@ test('every built-in model exports a working module with its own controls', asyn
     await expect(page.locator('.live-preview')).toHaveCount(0);
   }
 });
+
+test('restores a complete preset, rejects incompatible files and leaves markers out of GLB', async ({ page }, info) => {
+  await page.goto(studioURL + '/?model=rescue-vtol');
+  await page.locator('#parameters-open').click();
+  await page.getByText('Physical layout', { exact: true }).click();
+  await page.getByLabel('Position X').fill('-0.63');
+  await page.getByLabel('Fuselage length').fill('9');
+  await page.locator('#export-open').click();
+  const saving = page.waitForEvent('download');
+  await page.locator('[data-export=json]').click();
+  const path = info.outputPath('aircraft.json');
+  await (await saving).saveAs(path);
+  const data = JSON.parse(await readFile(path, 'utf8'));
+  expect(data.parts[0].position[0]).toBe(-0.63);
+  await page.locator('[data-model=manta]').click();
+  await page.locator('#glb-file').setInputFiles(path);
+  await expect(page.locator('[data-model=rescue-vtol]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#parameters-open').click();
+  await page.getByText('Physical layout', { exact: true }).click();
+  await expect(page.getByLabel('Position X')).toHaveValue('-0.63');
+  await expect(page.getByLabel('Fuselage length')).toHaveValue('9');
+  await page.locator('#export-open').click();
+  const snapshot = page.waitForEvent('download');
+  await page.locator('[data-export=glb]').click();
+  const glb = info.outputPath('aircraft.glb');
+  await (await snapshot).saveAs(glb);
+  const bytes = await readFile(glb);
+  expect(JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12))).materials).toHaveLength(5);
+  data.version = 'future';
+  await page.locator('#glb-file').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });
+  await expect(page.locator('#file-status')).toContainText('Incompatible');
+  await page.locator('#parameters-open').click();
+  await expect(page.getByLabel('Fuselage length')).toHaveValue('9');
+});
+
+test('runs a downloaded module in an opaque frame and reopens the configured copy', async ({ page }, info) => {
+  await page.goto(studioURL + '/?model=rescue-vtol');
+  await page.locator('#export-open').click();
+  const download = page.waitForEvent('download');
+  await page.locator('[data-export=js]').click();
+  const path = info.outputPath('rescue.js');
+  await (await download).saveAs(path);
+  const file = page.locator('#glb-file');
+  await file.setInputFiles(path);
+  const frame = page.frameLocator('.live-preview iframe');
+  await expect(page.locator('.live-preview iframe')).toHaveAttribute('sandbox', 'allow-scripts');
+  await expect(frame.locator('body')).toHaveAttribute('data-ready', 'true', { timeout: 20000 });
+  expect(await frame.locator('body').evaluate(() => {
+    try { return parent.document.title; } catch { return 'isolated'; }
+  })).toBe('isolated');
+  await frame.getByLabel('Nacelle tilt').fill('51');
+  const saving = page.waitForEvent('download');
+  await page.getByText('Save JavaScript').click();
+  const configured = info.outputPath('configured.js');
+  await (await saving).saveAs(configured);
+  await page.locator('.live-preview').getByText('Close').click();
+  await file.setInputFiles(configured);
+  await expect(frame.getByLabel('Nacelle tilt')).toHaveValue('51');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.live-preview')).toHaveCount(0);
+});

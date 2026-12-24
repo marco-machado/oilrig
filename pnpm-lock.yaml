@@ -208,9 +208,6 @@ importers:
       '@oilrig/model-api':
         specifier: workspace:*
         version: link:packages/model-api
-      '@oilrig/model-studio':
-        specifier: workspace:*
-        version: link:packages/model-studio
       '@oilrig/ocean':
         specifier: workspace:*
         version: link:packages/models/environment/ocean
@@ -371,9 +368,6 @@ importers:
       '@oilrig/model-api':
         specifier: workspace:*
         version: link:../../packages/model-api
-      '@oilrig/model-studio':
-        specifier: workspace:*
-        version: link:../../packages/model-studio
       '@oilrig/or-04':
         specifier: workspace:*
         version: link:../../packages/models/aircraft/or-04
@@ -434,34 +428,6 @@ importers:
         specifier: ^8.18.2
         version: 8.18.2
 
-  examples/modelkit:
-    dependencies:
-      '@oilrig/manta':
-        specifier: workspace:*
-        version: link:../../packages/models/aircraft/manta
-      '@oilrig/model-api':
-        specifier: workspace:*
-        version: link:../../packages/model-api
-      '@oilrig/model-studio':
-        specifier: workspace:*
-        version: link:../../packages/model-studio
-      '@oilrig/rescue-vtol':
-        specifier: workspace:*
-        version: link:../../packages/models/aircraft/rescue-vtol
-      three:
-        specifier: 0.187.0
-        version: 0.187.0
-    devDependencies:
-      '@types/three':
-        specifier: 0.187.0
-        version: 0.187.0
-      typescript:
-        specifier: 7.0.2
-        version: 7.0.2
-      vite:
-        specifier: 8.3.8
-        version: 8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(yaml@2.9.1)
-
   packages/audio:
     dependencies:
       '@oilrig/model-api':
@@ -469,19 +435,6 @@ importers:
         version: link:../model-api
 
   packages/model-api:
-    devDependencies:
-      '@types/three':
-        specifier: 0.187.0
-        version: 0.187.0
-
-  packages/model-studio:
-    dependencies:
-      '@oilrig/model-api':
-        specifier: workspace:*
-        version: link:../model-api
-      three:
-        specifier: 0.187.0
-        version: 0.187.0
     devDependencies:
       '@types/three':
         specifier: 0.187.0

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaults, parseValue, type Parameters } from '@oilrig/model-api';
-import { loadGLB } from '@oilrig/model-studio/glb';
+import { loadGLB } from '../../apps/design-studio/src/portable/glb.ts';
 
 const controls: Parameters = {
   speed: { type: 'range', label: 'Speed', min: 0.1, max: 2, step: 0.1, initial: 1 },

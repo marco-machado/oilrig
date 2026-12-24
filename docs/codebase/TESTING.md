@@ -37,6 +37,8 @@ pnpm perf | pnpm trace | pnpm screenshots | pnpm bench     # measurement, not pa
 
 ### 3) Test Scope Matrix
 
+Platform coverage verified on 2026-12-24 at `6f68c5c`. [Package architecture tests](../../tests/unit/package-architecture.test.ts) check the shared dimensions, one static mesh per finish, material ownership and the lift and glass used during probe bakes. [Elevator tests](../../tests/unit/elevator.test.ts) exercise the timeline, gates and passenger movement. [Object viewer tests](../../tests/unit/object-viewer.test.ts) check that each rendered kind remains available in the viewer.
+
 | Scope | Covered? | Typical target | Notes |
 |-------|----------|----------------|-------|
 | Unit | yes | Shared sims (astronomy, weather, drone, elevator, doors), motor walkability, validation, navigation, perception, chat, gait, interpolation | Behaviour tests against real Rapier and the real `World` with `MemoryWorldStore` |

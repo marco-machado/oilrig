@@ -2,7 +2,7 @@
 
 Verified on 2026-12-15 at commit `4bd0048` (focus: MCP server implementation; full repo baseline originally verified on 2026-12-06 at `81739b3`).
 
-The [Studio and model architecture](../design-studio/architecture.md) covers the private model workspaces, data entry points, shared geometry and independent Studio app.
+Platform integration verified on 2026-12-24 at `6f68c5c`. See [Platform in the game](../design-studio/architecture.md#platform-in-the-game) for the client and model entry points.
 
 ## Core Sections (Required)
 
@@ -12,7 +12,7 @@ The [Studio and model architecture](../design-studio/architecture.md) covers the
 - Why this classification: `packages/shared/src/index.ts` re-exports layout, physics, sims and protocol, and both apps depend on `@oilrig/shared` as source. `apps/server/src/world/runtime.ts` takes Rapier, config and a store as options and imports nothing from `server.ts`.
 - Primary constraints:
   - One Node process with a synchronous SQLite database: code between two `await`s is atomic, and requests interleave only at an `await` (`apps/server/src/db/database.ts`, `scripts/verify-auth.ts`).
-  - Client and server must compute the same world: geometry, movement and time-driven models live in `shared` and run on both sides.
+  - Client and server use the same layout, movement rules and simulation clock. The shared layout and client renderer read the same structural drawing from `@oilrig/platform`.
   - The world is expensive to build (comment in `server.ts`: about a fifth of a second of the event loop and over a hundred megabytes), so it is built on first need and its clocks run only while something needs them.
 
 ### 2) System Flow
@@ -34,6 +34,7 @@ agent   --/api/v1 | /mcp (Bearer ork_...)--> server.ts api() --> WorldRuntime.ap
 
 | Layer or module | Owns | Must not own | Evidence |
 |-----------------|------|--------------|----------|
+| `@oilrig/platform` | Platform dimensions and drawing, static meshes, moving lift and lift sounds | Rapier world, navigation or lift scheduling | [Definition](../../packages/models/world/platform/src/definition.ts), [factory](../../packages/models/world/platform/src/factory.ts), [audio](../../packages/models/world/platform/audio/index.ts) |
 | `packages/shared` | Layout data, colliders, motor, sims, protocol schemas, constants (`WORLD`, `PLAYER`, `NET`) | Anything side-specific | `packages/shared/src/index.ts`, `config.ts` |
 | `server.ts` | Listener, WS upgrade and heartbeat, static files with ETag/Brotli, world boot/idle/close | World rules | `apps/server/src/server.ts` |
 | `WorldRuntime` | Composition of `World`, `AgentManager`, `EventLog`, `ApiService`, the API Hono app; `active`/`listening` | HTTP listener or sockets | `apps/server/src/world/runtime.ts` |
@@ -42,6 +43,12 @@ agent   --/api/v1 | /mcp (Bearer ork_...)--> server.ts api() --> WorldRuntime.ap
 | `api/` | `ApiService`, REST, MCP, keys, rate limiter, event log | Divergent REST vs MCP behaviour | `apps/server/src/api/service.ts` |
 | `auth/` + `db/accounts.ts` | Sign-up, sign-in, sessions, lock, origin policy, PBKDF2 | Awaits between re-read and write | `apps/server/src/auth/routes.ts`, `db/accounts.ts` |
 | Client `game/` | Wiring of renderer, scene, session, messages, frame loop | Geometry and movement rules | `apps/client/src/main.ts`, `apps/client/src/game/` |
+
+#### From platform geometry to gameplay
+
+1. `getLayout()` calls [buildRig](../../packages/shared/src/layout/rig.ts), which runs the package’s `buildPlatform` with a layout builder. The game adds fixtures at the mounting points and keeps the element IDs used by the map and agent perception.
+2. [buildStaticWorld](../../packages/shared/src/physics/colliders.ts) creates Rapier colliders from that layout. The server derives the navigation mesh from collider triangles. The [elevator timeline](../../packages/shared/src/sim/elevator.ts) drives the moving floor and gates.
+3. The [client](../../apps/client/src/game/stage.ts) renders the platform once through `createPlatform(materials)`. The map and object viewer can still select individual elements from the complete layout.
 
 ### 4) Reused Patterns
 

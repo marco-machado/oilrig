@@ -27,7 +27,8 @@ Verified on 2026-12-15 at commit `4bd0048` (focus: MCP server implementation; fu
 ### 3) Import and Module Conventions
 
 - Import grouping/order: Node built-ins (`node:` prefix), then third-party, then `@oilrig/shared`, then relative. Seen consistently in `server.ts`, `runtime.ts`, `tests/server/helpers.ts`; nothing enforces it.
-- Alias vs relative import policy: `@oilrig/shared` for the shared package; relative paths with the `.ts` extension everywhere else. Three is imported from `three/webgpu`, `three/tsl` and `three/addons/...`, never bare `three` (AGENTS.md).
+- Use public workspace exports across package boundaries and relative paths with the `.ts` extension within a package. Three is imported from `three/webgpu`, `three/tsl` and `three/addons/...`, never bare `three` (AGENTS.md).
+- `@oilrig/shared` reads dimensions and `buildPlatform` from `@oilrig/platform/definition`. Keep the visual and audio factories in the client. [The boundary check](../../scripts/check-boundaries.ts) enforces renderer-free simulation imports. Platform imports verified on 2026-12-24 at `6f68c5c`.
 - Public exports/barrel policy: one barrel, `packages/shared/src/index.ts` (`export *` of each module). Apps have no barrels except `apps/client/src/ui/components/index.ts`. Named exports throughout: no `export default` in `apps/*/src`, `packages/shared/src`, `scripts` or `tests`; only the Vite, Vitest and Playwright config files have one.
 
 ### 4) Error and Logging Conventions

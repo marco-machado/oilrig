@@ -2,6 +2,8 @@
 
 Verified on 2026-12-15 at commit `4bd0048` (focus: MCP server implementation). 537 tracked files.
 
+Platform paths and boundaries verified on 2026-12-24 at `6f68c5c`.
+
 ## Core Sections (Required)
 
 ### 1) Top-Level Map
@@ -10,7 +12,8 @@ Verified on 2026-12-15 at commit `4bd0048` (focus: MCP server implementation). 5
 |------|---------|----------|
 | `packages/shared/` | `@oilrig/shared`: world layout as data, Rapier colliders, character motor, deterministic sims, zod protocol, snapshot interpolation. Imported as source by client, server and tests | `packages/shared/src/index.ts` |
 | `packages/shared/geometry/` | Shared Three.js helpers, independent of the simulation | `packages/shared/geometry/index.ts` |
-| `packages/models/` | Private aircraft and character workspaces | `packages/models/aircraft/`, `packages/models/characters/` |
+| `packages/models/` | Private model workspaces grouped by category | `aircraft/`, `characters/`, `world/`, `environment/` |
+| [`packages/models/world/platform/`](../../packages/models/world/platform/) | Platform dimensions, drawing, renderer, elevator and sounds | [Public entry points](../../packages/models/world/platform/package.json) |
 | `packages/model-api/` | Model contract, presets and registry | `packages/model-api/src/index.ts` |
 | `packages/model-studio/` | Reusable inspector, player and file support | `packages/model-studio/src/index.ts` |
 | `apps/design-studio/` | Independent neutral viewer and editor | `apps/design-studio/src/main.ts` |
@@ -41,7 +44,8 @@ Not source (gitignored): `node_modules`, `dist`, `bench-results/` (1.1 GB), `out
 
 | Boundary | What belongs here | What must not be here |
 |----------|-------------------|------------------------|
-| `packages/shared/src/layout` | Every structural element, place and zone as data (`getLayout()`); dimensions in `dims.ts` | Rendering or server code |
+| `packages/models/world/platform/src` | `dimensions.ts` and `rig.ts` supply the renderer-free drawing. `factory.ts` and `lift.ts` build the visuals. | Host imports or simulation state |
+| `packages/shared/src/layout` | `rig.ts` adapts the drawing and adds fixtures. `dims.ts` combines model dimensions with game settings. `getLayout()` assembles elements, places and zones. | A second platform drawing, rendering or server code |
 | `packages/shared/src/physics` | Colliders from the layout (`buildStaticWorld`), `CharacterMotor`, stairs, triangles | A second character controller |
 | `packages/shared/src/sim` | Deterministic models evaluated on both sides: astronomy, clock, weather, drone, elevator, doors | State that differs per side |
 | `packages/shared/src/protocol` | zod schemas for socket messages (`PROTOCOL_VERSION = 6`) and accounts | Transport code |
@@ -50,14 +54,14 @@ Not source (gitignored): `node_modules`, `dist`, `bench-results/` (1.1 GB), `out
 | `apps/server/src/agents` | Navmesh, agent bodies and tasks, perception, elevator rides | REST or MCP specifics |
 | `apps/server/src/api` | `ApiService` (shared behaviour), `rest.ts` (REST/SSE/auth middleware), `mcp.ts` (Streamable HTTP MCP server and 14 tools), `schemas.ts` (shared Zod schemas), `keys.ts` (key crypto + `RateLimiter`), `events.ts` (`EventLog`), `interactables.ts` (door/drone/elevator actions) | Behaviour implemented in only one of REST or MCP; direct HTTP listener wiring |
 | `apps/server/src/auth`, `db` | `/auth` routes, origin policy, password hashing; `Accounts`, `SqlWorldStore`, `Database` | An `await` between a re-read and its write |
-| `apps/client/src/game` | Wiring: `stage`, `game`, `session`, `messages`, `interact`, `precompile`, `frame` | Geometry or movement rules (those live in `shared`) |
+| `apps/client/src/game` | Wiring of the stage, session, messages, interaction and frame loop. `Game.updatePlatform` supplies lift and weather inputs during precompilation and gameplay. | Platform geometry or movement rules |
 | `apps/client/src/world`, `env`, `render`, `net`, `player`, `ui` | Meshes from the layout, sky/ocean/weather/audio, post pipeline, socket and avatars, controls, DOM UI | |
 
 ### 4) Naming and Organization Rules
 
 - File naming pattern: camelCase `.ts` in the client (`stableClusteredLighting.ts`, `avatarBody.ts`, `chaseCamera.ts`); lower-case single words in server and shared; two kebab-case exceptions (`apps/server/src/db/world-store.ts`, `tests/unit/chat-command.test.ts`). Tests are `<topic>.test.ts` (Vitest) and `<topic>.spec.ts` (Playwright).
 - Directory organization pattern: by domain within each package (`world`, `agents`, `api`, `auth`, `db`; `layout`, `physics`, `sim`, `protocol`, `net`), not by technical layer.
-- Import aliasing or path conventions: the only alias is the workspace package `@oilrig/shared` (and `@oilrig/shared/*` -> `src/*`). Everything else is relative with the `.ts` extension. Tests import server code relatively (`../../apps/server/src/...`). One tsconfig `paths` entry maps `@dimforge/rapier3d-compat` to the browser package's types for the client.
+- Workspace imports use public entry points. The simulation imports `@oilrig/platform/definition`. The client uses `@oilrig/platform`, `@oilrig/platform/audio` and `@oilrig/platform/elevator`. The shared package exposes `src/*` through `@oilrig/shared/*`. Relative TypeScript imports carry the `.ts` extension. Tests import server code relatively (`../../apps/server/src/...`). One tsconfig `paths` entry maps `@dimforge/rapier3d-compat` to the browser package's types for the client.
 
 ### 5) Evidence
 

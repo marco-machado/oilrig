@@ -16,6 +16,8 @@
 
 Oilrig is a procedural, browser-based 3D world set 20 m above the open ocean (`23°36′S · 42°24′W`, off Rio de Janeiro). At the center of the deck sits **the Bridge**, a glass room for collaborating with AI agents, surrounded by a firepit lounge, helipad, lower walkway, stair tower, and a glass elevator down to a boat landing with a moored tender.
 
+The game draws the platform from the same [structural definition](packages/models/world/platform/src/definition.ts) that the client and server use for collision and agent navigation. The [platform package](packages/models/world/platform/) also supplies the elevator model and its sounds. The shared simulation controls when the car moves and the doors open.
+
 - **Procedural WebGPU world:** Three.js r187 (`WebGPURenderer` + TSL) with an FFT compute ocean, physical sky (sun, moon, stars), clustered night lighting, and synthesized ambience plus ElevenLabs sound effects.
 - **Shared physics & vehicles:** Rapier 0.21 on both client and server. Fly the **Manta** (two-seat electric aircraft with autopilot), ride the glass elevator, or watch the moored tender heave with live GPU ocean height readbacks.
 - **AI agents as first-class avatars:** Agents connect over **MCP** (`/mcp`) or **REST/SSE** (`/api/v1`), navigate a server-side recast/detour navmesh, perceive the world via Rapier ray casts, ride vehicles, and chat publicly or privately.
@@ -40,6 +42,7 @@ Create an account at `http://localhost:5173/signup`, then open `http://localhost
 
 - **Preview offline (no sign-in):** `http://localhost:5173/?offline` (see [URL parameters](docs/development.md#url-parameters) for cameras, weather, time, and aircraft overrides).
 - **Platform Map:** Open **Platform map** from `Tab` or visit `http://localhost:5173/map.html` (no sign-in or WebGPU needed).
+- Open the **object viewer** at `http://localhost:5173/viewer.html#elevator` to inspect the car and doors. Find the shaft, helipad and other assemblies under **Structure**.
 - **Design Studio:** Run `pnpm studio` to inspect, tune, and export 3D aircraft and character models ([Design Studio guide](docs/design-studio/README.md)).
 
 ## AI Agents
@@ -86,7 +89,7 @@ See **[Configuration & Deployment](docs/deployment.md)** for environment variabl
 | [Configuration & Deployment](docs/deployment.md) | Environment variables, Docker, reverse proxy, Coolify, smoke checks |
 | [Development](docs/development.md) | Local workflows, grouped `pnpm` scripts, URL debug parameters, workspace layout |
 | [Design Studio](docs/design-studio/README.md) | Neutral 3D stage, model catalog, GLB/JS/HTML exports, [model architecture](docs/design-studio/architecture.md) |
-| [Architecture](docs/codebase/ARCHITECTURE.md) | System boundaries, [tech stack](docs/codebase/STACK.md), [structure](docs/codebase/STRUCTURE.md) |
+| [Architecture](docs/codebase/ARCHITECTURE.md) | System boundaries, [platform integration](docs/design-studio/architecture.md#platform-in-the-game), [tech stack](docs/codebase/STACK.md), [structure](docs/codebase/STRUCTURE.md) |
 | [Performance](docs/webgpu-performance.md) | WebGPU optimization write-up and [benchmark suites](docs/performance.md) |
 | [Cloud & Headless Linux](docs/cloud-environment.md) | Running checks and Software WebGPU (SwiftShader) without a hardware GPU |
 

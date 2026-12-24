@@ -16,9 +16,13 @@ apps/design-studio ──► model-studio ──► model-api
                                └─────────────────► model-api (as needed)
 
 apps/client ─────────► Manta and Rescue visual factories, shared/geometry
+        ├────────────► @oilrig/platform ──► shared/geometry
+        ├────────────► @oilrig/platform/elevator (object viewer)
+        └────────────► @oilrig/platform/audio and @oilrig/audio
+
 apps/client ─┐
-             ├───────► shared/src ──► Manta and Rescue /definition, model-api
-apps/server ─┘
+             ├───────► shared/src ──┬──► Manta and Rescue /definition, model-api
+apps/server ─┘                      └──► @oilrig/platform/definition
 ```
 
 | Location | Responsibility | Boundary |
@@ -35,7 +39,15 @@ apps/server ─┘
 | [Simulation](../../packages/shared/src/layout) | Aircraft presets, platform layout, collision, flight limits, lift motion and network signature | Imports data entry points only. |
 | [Oilrig client](../../apps/client/src/game/stage.ts) | Flight telemetry, world placement, lighting, sound, spray, crew and camera integration | Loads the playable aircraft and platform factories. Sky and ocean remain in the game. |
 
-The simulation calls `buildPlatform` from `@oilrig/platform/definition` and adds the game’s fixtures at the supplied mounting points. The resulting layout supplies collision, navigation and the map. The client calls `createPlatform()` for the same structure batched by finish and skips those elements in the game’s generic mesh builder. The game supplies the lift pose, calls, weather and lighting each frame and triggers `@oilrig/platform/audio` on lift transitions. The Studio keeps its individually selectable sections.
+### Platform in the game
+
+The [shared layout adapter](../../packages/shared/src/layout/rig.ts) and the [visual factory](../../packages/models/world/platform/src/factory.ts) both call `buildPlatform`. The adapter imports it through `@oilrig/platform/definition`, adds the game’s fixtures and marks the visible elements drawn by the package with `platform: true`. The layout retains the invisible ramps, guards and walls used for collision.
+
+[The game stage](../../apps/client/src/game/stage.ts) passes its materials to `createPlatform(materials)`. [The structure builder](../../apps/client/src/world/structure.ts) skips marked elements when given the platform group and merges the remaining geometry by material. This keeps one static mesh per finish. The stage excludes the moving lift and platform glass from light probe bakes.
+
+The [shared elevator timeline](../../packages/shared/src/sim/elevator.ts) determines the car height, stop and door opening. `Game.updatePlatform` supplies the pose, destination, pending call, wetness and night lighting before the first probe bake and on each frame. The [frame loop](../../apps/client/src/game/frame.ts) drives the motor sound and triggers door and chime cues through `@oilrig/platform/audio`.
+
+The standalone `createModel()` factory keeps sections individually selectable. The platform is outside the [Studio catalog](../../apps/design-studio/src/catalog.ts). Oilrig’s [object viewer](../../apps/client/src/viewer/catalog.ts) uses the layout for individual assemblies and `createMovingLift()` from `@oilrig/platform/elevator` for the car and landing doors.
 
 ### Standalone packages
 

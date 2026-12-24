@@ -80,20 +80,23 @@ The Oilrig environment described in [Cloud environment](docs/cloud-environment.m
 
 ## Architecture
 
-### `packages/shared` is the single source of truth
+### Shared world layout and simulation
 
-Client and server both import `@oilrig/shared` (source `.ts`, no build step). The world is **data**: `layout/` builds every beam, deck, stair, rail, door, piece of furniture, place and zone once (`getLayout()`), each with a semantic `id`/`kind`. Everything else derives from it:
+Client and server both import `@oilrig/shared` (source `.ts`, no build step). `getLayout()` assembles the world as data with stable IDs and kinds. For the platform, [layout/rig.ts](packages/shared/src/layout/rig.ts) calls `buildPlatform` from `@oilrig/platform/definition` and adds the game's lamps and props in construction order.
 
-- `physics/colliders.ts` builds the Rapier world from the layout (`buildStaticWorld`); the server's navmesh is generated from those colliders' triangles; the client's meshes (`apps/client/src/world/structure.ts`) are built from the same elements.
+- `physics/colliders.ts` builds the Rapier world from the layout (`buildStaticWorld`). The server generates its navmesh from those colliders' triangles.
+- [stage.ts](apps/client/src/game/stage.ts) calls `createPlatform(materials)` and passes the group to `buildStructure`. Keep the `element.platform` check specific to this path so the map and object viewer can still draw individual elements.
 - `physics/motor.ts` (`CharacterMotor`) is the one character controller: the browser predicts with it, the server simulates agents with it, the tests walk routes with it.
 - `sim/` holds deterministic models evaluated identically on both sides from the shared clock: astronomy, seeded weather, the drone (schedule, flight model, autopilot), the elevator timeline, the automatic doors' sensors (`sim/doors.ts`: the server decides for everyone, the browser applies the same rule to its own player at once).
 - `protocol/` is the zod schemas for the WebSocket messages (`PROTOCOL_VERSION`) and accounts.
 
-World layout and simulation live in `packages/shared/src`. Aircraft geometry and physical definitions live with their model. The shared aircraft adapter reads the selected preset from `packages/shared/src/layout/aircraft.json`.
+Change platform dimensions and structural geometry in [the platform package](packages/models/world/platform/src) (`dimensions.ts` and `rig.ts`). Keep game fixtures, collision rules and the elevator timeline in `packages/shared/src`. Aircraft geometry and physical definitions live with their model. The shared aircraft adapter reads the selected preset from `packages/shared/src/layout/aircraft.json`.
 
 ### Private models and Design Studio
 
-Keep all local workspaces private under `@oilrig/` with `workspace:*` dependencies. Each model lives under `packages/models/<category>/<id>`, where the category is `aircraft`, `characters`, `world` or `environment`. Keep sound effects with their model under its optional `/audio` entry. Only playback infrastructure and footsteps belong in `packages/audio` (`@oilrig/audio`). Put reusable drawing code in `packages/shared/geometry` (`@oilrig/geometry`). Use `@oilrig/model-api` for contracts and presets, and `@oilrig/model-studio` for the generic editor. The simulation can only consume the aircraft models’ renderer-free `/definition` entries and the model API. The server owns agent behavior.
+Keep all local workspaces private under `@oilrig/` with `workspace:*` dependencies. Each model lives under `packages/models/<category>/<id>`, where the category is `aircraft`, `characters`, `world` or `environment`. Keep sound effects with their model under its optional `/audio` entry. Only playback infrastructure and footsteps belong in `packages/audio` (`@oilrig/audio`). Put reusable drawing code in `packages/shared/geometry` (`@oilrig/geometry`). Use `@oilrig/model-api` for contracts and presets, and `@oilrig/model-studio` for the generic editor. The server owns agent behavior.
+
+The simulation can import only the model API and renderer-free `/definition` entries from other workspaces, including the aircraft and platform definitions. Keep the platform renderer and `@oilrig/platform/audio` in the client. If the platform definition gains a source dependency, include it in the server stage of the [Dockerfile](Dockerfile).
 
 `apps/design-studio` owns the neutral stage, catalog, reference views and export plugin. Keep the game's environment setup and client state in `apps/client`. Standalone environment models take their inputs from the host. Models never import a host or another model. Registration in the Studio is independent of the playable fleet. See [architecture and workflow](docs/design-studio/architecture.md) and run `pnpm check` after workspace changes. The isolation checks build the Studio without any game sources and load single-model exports outside the workspace.
 
@@ -129,7 +132,7 @@ When the operator corrects a mistake, fix it and add its rule here. A rule alrea
 | Outside `/auth`, write the store before memory, and move no cursor or state for a request that was dropped | Nothing: review (e313131, cbf6a96) |
 | A test sets up the state it needs instead of relying on the test before it | Nothing: review (f2d9169) |
 | Behaviour for REST and MCP goes in `ApiService` | Architecture: both call `api/service.ts` |
-| Geometry and movement change in `packages/shared` | Architecture: client, server and tests derive from `getLayout()` and `CharacterMotor` |
+| Change platform geometry in `@oilrig/platform`. Keep world assembly and movement rules in `@oilrig/shared`. | Client and server use `getLayout()` and `CharacterMotor`. [Platform tests](tests/unit/package-architecture.test.ts) check the shared layout and client meshes. |
 | Lights change `intensity`, never `visible` / `castShadow` in the game's own render | Nothing: judgment. Bake passes hide lights on purpose and the drone's clustered lights come and go with it, so a runtime guard refuses correct code (see "Rendering rules") |
 | Reuse the running dev server. Start another server or run browser suites only when asked | Check port 5173 before starting a server or browser suite |
 | Find the root cause before fixing, and check current sources online, not only memory; never hide the symptom | Nothing: judgment (corrected five times) |

@@ -19,7 +19,7 @@ import { StableClusteredLighting } from '../render/stableClusteredLighting.ts';
 import { AtlasSunLightNode } from '../render/sunAtlas.ts';
 import { loadSettings } from '../ui/ui.ts';
 import { Doors } from '../world/doors.ts';
-import { Drone, DroneSound } from '../world/drone.ts';
+import { Drone } from '../world/drone.ts';
 import { InteriorLight } from '../world/interiorLight.ts';
 import { createMaterials } from '../world/materials.ts';
 import { buildRig } from '../world/rig.ts';
@@ -149,9 +149,8 @@ export async function buildStage(app: HTMLElement) {
   ]);
   const sound = new SoundEngine();
   sound.setVolume(settings.volume);
-  const droneSound = new DroneSound(sound);
-  atmosphere.onLightning = (d) => sound.thunder(d);
-  doors.onMove = (def, seconds) => sound.doorSlide(def.id, def.center, seconds);
+  atmosphere.onLightning = (delaySeconds) => sound.thunder(delaySeconds);
+  doors.onMove = (def, seconds) => sound.slideDoor(def.id, def.center, seconds);
 
   // Player.
   const controls = new Controls(renderer.domElement);
@@ -187,7 +186,6 @@ export async function buildStage(app: HTMLElement) {
     lampsAround,
     interior,
     sound,
-    droneSound,
     controls,
   };
 }

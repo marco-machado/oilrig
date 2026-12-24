@@ -4,6 +4,8 @@ export interface OceanInputs {
   heightAboveSea: number;
   waveHeight: number;
   indoors?: boolean;
+  /** How much of the sea is heard indoors. A light cabin lets more through than a room (0.32). */
+  indoorLevel?: number;
 }
 
 export function seaLevels(phase: number, { heightAboveSea, waveHeight }: OceanInputs) {
@@ -28,11 +30,11 @@ export function createSound(host: AudioHost) {
   return {
     ...channel.controls,
     update(dt, inputs) {
-      channel.setIndoors(inputs.indoors ?? false);
+      channel.setIndoors(inputs.indoors ?? false, inputs.indoorLevel);
       phase += dt * (0.12 + inputs.waveHeight * 0.05);
       const levels = seaLevels(phase, inputs);
-      if (!surf?.active) surf = brown.play({ outdoors: true, loop: true, filter: 'lowpass', frequency: 500, gain: 0 });
-      if (!wash?.active) wash = white.play({ outdoors: true, loop: true, filter: 'bandpass', frequency: 1300, q: 0.7, gain: 0 });
+      if (!surf?.active) surf = brown.play({ outdoors: true, loop: true, loopStart: Math.random() * 2, filter: 'lowpass', frequency: 500, gain: 0 });
+      if (!wash?.active) wash = white.play({ outdoors: true, loop: true, loopStart: Math.random() * 2, filter: 'bandpass', frequency: 1300, q: 0.7, gain: 0 });
       surf.update({ gain: levels.surf, smoothing: 0.3 });
       surf.update({ frequency: levels.frequency, smoothing: 0.5 });
       wash.update({ gain: levels.wash, smoothing: 0.08 });

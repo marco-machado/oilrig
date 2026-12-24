@@ -7,14 +7,14 @@ import { lampLightAt } from '../render/localLight.ts';
 import type { createPipeline } from '../render/pipeline.ts';
 import { saveScreenshot } from '../screenshot.ts';
 import { U } from '../state.ts';
-import { cabinPose, flightMode, flightReadout, swayPose } from '../world/drone.ts';
+import { cabinPose, flightMode, flightReadout, soundRotors, swayPose } from '../world/drone.ts';
 import type { Game } from './game.ts';
 import { promptFor } from './interact.ts';
 import { RING } from './stage.ts';
 
 /** The frame loop: one call advances the shared simulations, the player and the scene, and renders. */
 export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>) {
-  const { atmosphere, avatars, camera, controls, dbg, doors, drone, droneSound, dynRes, furniture, interior, labels, lamps, lampsAround, layout, lights, ocean, off, prof, props, rain, renderer, sound, sw, tender } =
+  const { atmosphere, avatars, camera, controls, dbg, doors, drone, dynRes, furniture, interior, labels, lamps, lampsAround, layout, lights, ocean, off, prof, props, rain, renderer, sound, sw, tender } =
     g.stage;
   const seat = g.seat;
   const chase = g.chase;
@@ -99,15 +99,15 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
       if (liftNow.phase === 'closing' || liftNow.phase === 'opening') {
         const { door, z0 } = DIMS.ELEVATOR;
         const position: Vec3 = [(door.x0 + door.x1) / 2, liftNow.y + 1.2, z0];
-        if (liftNow.phase === 'opening' && g.liftPhase === 'travel') sound.elevator?.trigger({ type: 'chime', position });
-        sound.elevator?.trigger({ type: liftNow.phase === 'closing' ? 'close' : 'open', position });
+        if (liftNow.phase === 'opening' && g.liftPhase === 'travel') sound.ringElevator('chime', position);
+        sound.ringElevator(liftNow.phase === 'closing' ? 'close' : 'open', position);
       }
       g.liftPhase = liftNow.phase;
     }
     g.carY = liftNow.y;
     if (g.calling && (performance.now() > g.calling.until || (liftNow.stop === g.calling.stop && liftNow.phase !== 'closing'))) g.calling = null;
     liftCentre[1] = liftNow.y + 1.2;
-    sound.elevator?.update(dt, { position: liftCentre, moving: liftNow.phase === 'travel' });
+    sound.runElevator(dt, liftCentre, liftNow.phase === 'travel');
     prof.end('elevator');
 
     // Drone schedule (offline) and pose.
@@ -252,13 +252,16 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
     listenerUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
     sound.setListener(camera.position, listenerFwd, listenerUp);
     const inCabin = player.seated && !chase.on;
-    droneSound.set(dpose, player.seated, inCabin);
+    const indoors = g.joined && (player.seated ? inCabin : player.indoors);
+    soundRotors(sound, dt, dpose, { aboard: player.seated, inCabin, indoors });
     sound.update(dt, {
       heightAboveSea: camera.position.y - PLAYER.eyeHeight,
       windSpeed: weather.windSpeed,
       waveHeight: weather.waveHeight,
       rain: weather.rain,
-      indoors: g.joined && (player.seated ? inCabin : player.indoors),
+      indoors,
+      inCabin,
+      slipstream: player.seated ? Math.hypot(...dpose.velocity) : 0,
     });
     prof.end('audio');
 

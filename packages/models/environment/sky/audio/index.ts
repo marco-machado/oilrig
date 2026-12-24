@@ -4,12 +4,24 @@ export interface WindInputs {
   windSpeed: number;
   /** Wind exposure, from 0 (sheltered) to 1 (fully exposed). */
   exposure: number;
+  /** The listener's own speed through the air (m/s): a rush added to the wind, deeper and steadier than a gust. */
+  slipstream?: number;
   indoors?: boolean;
+  /** How much of the wind and thunder is heard indoors. A light cabin lets more through than a room (0.32). */
+  indoorLevel?: number;
 }
 
 export interface ThunderEvent {
   type: 'thunder';
   delaySeconds: number;
+}
+
+export function windLevels({ windSpeed, exposure, slipstream = 0 }: WindInputs, wander = 0) {
+  const speed = windSpeed + slipstream * 0.7;
+  return {
+    gain: Math.min(0.5, (speed / 18) ** 2 * 0.6) * exposure,
+    frequency: 380 + speed * 25 + wander * 120 - slipstream * 6,
+  };
 }
 
 export function thunderLevels(seconds: number) {
@@ -30,12 +42,13 @@ export function createSound(host: AudioHost) {
   let wander = 0;
   return {
     ...channel.controls,
-    update(dt, { windSpeed, exposure, indoors = false }) {
-      channel.setIndoors(indoors);
-      if (!wind?.active) wind = white.play({ outdoors: true, loop: true, filter: 'bandpass', frequency: 500, q: 1.4, gain: 0 });
+    update(dt, inputs) {
+      channel.setIndoors(inputs.indoors ?? false, inputs.indoorLevel);
+      if (!wind?.active) wind = white.play({ outdoors: true, loop: true, loopStart: Math.random() * 2, filter: 'bandpass', frequency: 500, q: 1.4, gain: 0 });
       if (dt > 0) wander = (wander + (Math.random() - 0.5) * dt * 3) * 0.995;
-      wind.update({ gain: Math.min(0.5, (windSpeed / 18) ** 2 * 0.6) * exposure, smoothing: 0.4 });
-      wind.update({ frequency: 380 + windSpeed * 25 + wander * 120, smoothing: 0.6 });
+      const { gain, frequency } = windLevels(inputs, wander);
+      wind.update({ gain, smoothing: 0.4 });
+      wind.update({ frequency, smoothing: 0.6 });
     },
     trigger({ delaySeconds }) {
       const { delay, frequency, peak, attack } = thunderLevels(delaySeconds);

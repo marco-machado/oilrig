@@ -1,5 +1,5 @@
-// Generates the sound effects in apps/client/public/sfx with the ElevenLabs sound-effects
-// API (eleven_text_to_sound_v3).
+// Generates the packages' sound samples with the ElevenLabs sound-effects API
+// (eleven_text_to_sound_v3). Each goes to the package that plays it (`homes`).
 //
 //   ELEVENLABS_API_KEY=… node scripts/sfx.ts            all of them
 //   ELEVENLABS_API_KEY=… node scripts/sfx.ts steps-wood   only the named ones
@@ -16,16 +16,24 @@
 // again without generating anything.
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = path.join(ROOT, 'apps/client/public/sfx');
+const FOOTSTEPS = path.join(ROOT, 'packages/audio/src/footsteps');
 const MASTERS = path.join(ROOT, 'assets/sfx');
 const TAKES_DIR = path.join(MASTERS, 'takes');
 const RATE = 32000;
 const API = 'https://api.elevenlabs.io/v1/sound-generation';
+
+/** The folders that hold a sample: beside the sound of each package that plays it. */
+function homes(name: string) {
+  if (name.startsWith('steps-')) return [FOOTSTEPS];
+  const models = name === 'drone-loop' ? ['aircraft/manta', 'aircraft/rescue-vtol'] : [name === 'door-slide' ? 'world/bridge' : 'world/platform'];
+  return models.map((model) => path.join(ROOT, 'packages/models', model, 'audio'));
+}
 
 type Job =
   | { name: string; kind: 'steps'; text: string; seconds: number; gap: number }
@@ -241,12 +249,12 @@ function encode(job: Job, master: Buffer) {
   const loop = job.kind === 'loop';
   const codec = loop ? ['-c:a', 'flac', '-f', 'flac'] : ['-ar', '48000', '-c:a', 'libopus', '-b:a', '64k', '-f', 'ogg'];
   const name = `${job.name}.${loop ? 'flac' : 'ogg'}`;
-  const temp = mkdtempSync(path.join(OUT, '.encode-'));
+  const temp = mkdtempSync(path.join(tmpdir(), 'oilrig-sfx-'));
   try {
     // A seekable output lets FFmpeg fill in the FLAC sample count required by WebKit.
     const file = path.join(temp, name);
     execFileSync(process.env.FFMPEG ?? 'ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-fflags', '+bitexact', ...codec, file], { input: master });
-    renameSync(file, path.join(OUT, name));
+    for (const home of homes(job.name)) copyFileSync(file, path.join(home, name));
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
@@ -307,7 +315,6 @@ function packSteps(job: Job, take: { x: Float32Array; cuts: Cut[]; found: number
 }
 
 async function main() {
-  mkdirSync(OUT, { recursive: true });
   mkdirSync(TAKES_DIR, { recursive: true });
   const flags = ['--encode', '--recut'];
   const encodeOnly = process.argv.includes('--encode');
@@ -320,7 +327,7 @@ async function main() {
     }
     return;
   }
-  const manifestPath = path.join(OUT, 'footsteps.json');
+  const manifestPath = path.join(FOOTSTEPS, 'footsteps.json');
   let manifest: Manifest = {};
   try {
     manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
@@ -342,7 +349,8 @@ async function main() {
   const worker = async () => {
     for (let job = queue.shift(); job; job = queue.shift()) {
       if (job.kind === 'oneshot') {
-        writeFileSync(path.join(OUT, `${job.name}.mp3`), setPeak(await generate(job, 'mp3_44100_128'), job.level));
+        const mp3 = setPeak(await generate(job, 'mp3_44100_128'), job.level);
+        for (const home of homes(job.name)) writeFileSync(path.join(home, `${job.name}.mp3`), mp3);
         console.log(`${job.name}.mp3`);
         continue;
       }

@@ -38,9 +38,9 @@ Both are reimplemented in `packages/shared/src/sim/astronomy.ts`.
 
 ## Sound effects: ElevenLabs
 
-The files in `apps/client/public/sfx` (footsteps on each surface, the drone's rotors, the elevator's motor, chime and doors, the sliding doors) were generated for this project with the ElevenLabs sound-effects API (`eleven_text_to_sound_v2`) by `scripts/sfx.ts`, which also cuts the footstep takes into single steps. Their use is governed by the ElevenLabs terms of service for the account that generated them.
+The sounds of the footsteps on each surface, the drone's rotors, the elevator's motor, chime and doors, and the sliding doors were generated for this project with the ElevenLabs sound-effects API (`eleven_text_to_sound_v2`) by `scripts/sfx.ts`, which also cuts the footstep takes into single steps. Their use is governed by the ElevenLabs terms of service for the account that generated them.
 
-The packages include copies of these recordings in `packages/audio/src/footsteps/`, `packages/models/world/platform/audio/`, `packages/models/world/bridge/audio/`, `packages/models/aircraft/manta/audio/` and `packages/models/aircraft/rescue-vtol/audio/`.
+The packages that play them hold the recordings: `packages/audio/src/footsteps/`, `packages/models/world/platform/audio/`, `packages/models/world/bridge/audio/`, `packages/models/aircraft/manta/audio/` and `packages/models/aircraft/rescue-vtol/audio/`.
 
 ## Fonts: Instrument Sans, Instrument Serif, JetBrains Mono (SIL Open Font License 1.1)
 

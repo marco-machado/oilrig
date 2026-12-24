@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect } from '@playwright/test';
 import { setPointerLocked, test } from './game.ts';
 import { DIMS, NET, PLAYER } from '@oilrig/shared';
@@ -232,7 +233,8 @@ test('a sliding door is heard to stop as it stops', async ({ page }) => {
   });
   await page.goto('/?offline&q=low&hour=12&weather=fair&name=Tester');
   await page.getByRole('button', { name: 'Join platform' }).click();
-  const slides = await page.evaluate(async () => {
+  const sample = [...readFileSync('packages/models/world/bridge/audio/door-slide.mp3')];
+  const slides = await page.evaluate(async (sample) => {
     const { doors, layout, player, sound } = (window as any).__oilrig;
     const played: Array<{ seconds: number; at: number; offset: number; rate: number; cut: number }> = (window as any).__played;
     await sound.ready();
@@ -243,7 +245,7 @@ test('a sliding door is heard to stop as it stops', async ({ page }) => {
 
     // The moment in the door's sound that is heard as its stop: the thud, where the file first
     // comes within 3 dB of its loudest.
-    const file = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await (await fetch('/sfx/door-slide.mp3')).arrayBuffer());
+    const file = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(Uint8Array.from(sample).buffer);
     const x = file.getChannelData(0);
     const span = Math.round(file.sampleRate * 0.005);
     const energy: number[] = [];
@@ -289,7 +291,7 @@ test('a sliding door is heard to stop as it stops', async ({ page }) => {
     await slide(() => player.teleport(near));
     const turnedBack = await slide(() => player.teleport(away), 250);
     return { open, shut, turnedBack };
-  });
+  }, sample);
   // One thud a slide, within the 80 ms inside which a sound and what makes it are taken for one event.
   for (const [slide, thuds] of Object.entries(slides)) {
     expect(thuds, slide).toHaveLength(1);

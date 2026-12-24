@@ -17,7 +17,7 @@ import {
   lerpAngle,
   padOccupied,
 } from '@oilrig/shared';
-import { INDOORS, type LoopVoice, SPEED_OF_SOUND, type SoundEngine, setTarget } from '../env/audio.ts';
+import type { SoundEngine } from '../env/audio.ts';
 import { type Game, LOCAL_ID } from '../game/game.ts';
 import type { Controls } from '../player/controls.ts';
 import type { AimedLight } from '../render/stableClusteredLighting.ts';
@@ -574,49 +574,10 @@ export class DroneSeat {
 
 // ================================================================ sound
 
-/** The rotors as the listener hears them: a loop on the sound engine, placed at the drone. */
-export class DroneSound {
-  private readonly sound: SoundEngine;
-  private voice: LoopVoice | null = null;
-
-  constructor(sound: SoundEngine) {
-    this.sound = sound;
-  }
-
-  /**
-   * Both views aboard the drone travel with its rotors. Only the cabin muffles them.
-   */
-  set(pose: DronePose | null, aboard: boolean, inCabin: boolean) {
-    const sound = this.sound;
-    sound.cabin.inside = inCabin;
-    const t = sound.now;
-    if (t === null) return;
-    sound.cabin.slipstream = aboard && pose ? Math.hypot(...pose.velocity) : 0;
-    if (!pose || !pose.visible || pose.rotor < 0.01) {
-      if (this.voice) setTarget(this.voice.gain.gain, 0, t, 0.4);
-      return;
-    }
-    this.voice ??= sound.loopVoice('drone-loop.flac', 14);
-    const v = this.voice;
-    if (!v) return;
-    const [x, y, z] = pose.position;
-    const lx = x - sound.listenerPos[0];
-    const ly = y + D.fans[0].y - sound.listenerPos[1];
-    const lz = z - sound.listenerPos[2];
-    const dist = Math.max(1, Math.hypot(lx, ly, lz));
-    // Doppler from the speed along the line of sight (positive = receding).
-    const vr = aboard ? 0 : (pose.velocity[0] * lx + pose.velocity[1] * ly + pose.velocity[2] * lz) / dist;
-    const doppler = SPEED_OF_SOUND / (SPEED_OF_SOUND + Math.max(-150, Math.min(150, vr)));
-    const rpm = Math.max(0, pose.rotor);
-    setTarget(v.src.playbackRate, Math.max(0.3, (0.55 + 0.5 * rpm) * doppler), t, 0.08);
-    // Heard from a room it is outside the walls: down, and without its highs.
-    const walls = sound.indoors && !aboard;
-    setTarget(v.gain.gain, Math.min(1.2, rpm * rpm * 1.1) * (inCabin ? 0.55 : walls ? INDOORS.level : 1), t, 0.15);
-    // Air absorbs the highs over distance; the cabin muffles them for whoever sits inside.
-    const air = Math.max(500, 15000 * Math.exp(-dist / 380));
-    setTarget(v.filter.frequency, inCabin ? 1800 : walls ? Math.min(air, 900) : air, t, 0.1);
-    sound.place(v.panner, x, y + D.fans[0].y, z);
-  }
+/** Sounds the aircraft's rotors where the drone is, for a listener aboard it or not. */
+export function soundRotors(sound: Pick<SoundEngine, 'runAircraft'>, dt: number, pose: DronePose, listener: { aboard: boolean; inCabin: boolean; indoors: boolean }) {
+  const { position, velocity, visible, rotor } = pose;
+  sound.runAircraft(dt, { position, velocity, rotorRpm: visible ? rotor * D.rotorHz * 60 : 0, ...listener });
 }
 
 // ================================================================ flight overlay

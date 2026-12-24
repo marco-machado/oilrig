@@ -148,7 +148,16 @@ export function doors(materials: MaterialSet) {
   } };
 }
 
-/** The host supplies a height and door progress. Doors can only open at the car's stop. */
+export interface LiftInputs {
+  y: number;
+  doors: number;
+  /** Null during travel, including the instant the car departs. */
+  stop: number | null;
+  /** Active travel and a pending call can light different buttons. */
+  destination: number | null;
+  calling: number | null;
+}
+
 export function elevator(materials: MaterialSet, state: FinishState) {
   const group = new Group();
   group.name = 'lift';
@@ -161,14 +170,14 @@ export function elevator(materials: MaterialSet, state: FinishState) {
     const lit = uniform(0);
     station([E.x1 + 0.02, y + 1.1, E.z0 - E.portal - 0.02], [0, 0, -1], lit, group);
     group.add(landing.group);
-    return { y, lit, landing };
+    return { lit, landing };
   });
-  return { group, update(height: number, open: number, calling: string) {
-    cabin.group.position.y = height;
-    cabin.update(!landings.some(stop => stop.y === height));
-    landings.forEach(({ y, lit, landing }, i) => {
-      landing.update(y === height ? open : 0);
-      lit.value = calling === (i ? 'deck' : 'landing') ? 1 : 0;
+  return { group, update({ y, doors, stop, destination, calling }: LiftInputs) {
+    cabin.group.position.y = y;
+    cabin.update(stop === null);
+    landings.forEach(({ lit, landing }, i) => {
+      landing.update(stop === i ? doors : 0);
+      lit.value = calling === i || destination === i ? 1 : 0;
     });
   } };
 }

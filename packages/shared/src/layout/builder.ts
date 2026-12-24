@@ -1,3 +1,4 @@
+import { RAIL_HEIGHT } from './dims.ts';
 import type {
   BoxElement,
   DoorDef,
@@ -216,7 +217,7 @@ export class LayoutBuilder {
       id: this.nextId(kind),
       kind,
       points,
-      height: o.height ?? 1.1,
+      height: o.height ?? RAIL_HEIGHT,
       material: o.material ?? 'steelYellow',
       collide: o.collide ?? true,
       render: true,

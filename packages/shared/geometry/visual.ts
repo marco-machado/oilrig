@@ -1,12 +1,12 @@
 import { Group, InstancedMesh, Mesh, type BufferGeometry, type Material, type Object3D } from 'three/webgpu';
 
 /** A tree owns its geometry and materials. Several meshes may share a resource in this tree. */
-export function disposeTree(root: Object3D) {
+export function disposeTree(root: Object3D, borrowed?: ReadonlySet<Material>) {
   const resources = new Set<Material | BufferGeometry>();
   root.traverse(node => {
     if (!(node instanceof Mesh)) return;
     resources.add(node.geometry);
-    for (const material of [node.material].flat()) resources.add(material);
+    for (const material of [node.material].flat()) if (!borrowed?.has(material)) resources.add(material);
     if (node instanceof InstancedMesh) node.dispose();
   });
   root.removeFromParent();

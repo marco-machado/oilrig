@@ -1,6 +1,9 @@
 import type { Definition, Parameter, Parameters } from '@oilrig/model-api';
 import { ELEVATOR } from './dimensions.ts';
 
+export * as dimensions from './dimensions.ts';
+export { buildPlatform, type PlatformBuilder, type PlatformSection } from './rig.ts';
+
 const toggle = (label: string, initial = true): Parameter => ({ type: 'toggle', label, initial });
 const range = (label: string, initial: number, min = 0, max = 1, step = 0.01): Parameter =>
   ({ type: 'range', label, min, max, step, initial });

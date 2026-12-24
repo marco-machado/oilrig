@@ -1,9 +1,11 @@
 import { Box3, Group, Mesh, PointLight, Vector3 } from 'three/webgpu';
 import { expect, test } from 'vitest';
-import { getLayout } from '@oilrig/shared';
+import { createMaterials } from '../../apps/client/src/world/materials/index.ts';
+import { buildStructure } from '../../apps/client/src/world/structure.ts';
+import { getLayout, WORLD } from '@oilrig/shared';
 import * as sharedDimensions from '@oilrig/shared/layout/dims.ts';
-import * as platformDimensions from '../../packages/models/world/platform/src/dimensions.ts';
-import { createModel as platform } from '@oilrig/platform';
+import { dimensions } from '@oilrig/platform/definition';
+import { createModel as platform, createPlatform } from '@oilrig/platform';
 import { createModel as elevator } from '@oilrig/platform/elevator';
 import { createModel as stairs } from '@oilrig/platform/stairs';
 import { createModel as bridge, definition as bridgeDefinition, type DoorMove } from '@oilrig/bridge';
@@ -11,7 +13,10 @@ import { createModel as door } from '@oilrig/bridge/sliding-door';
 
 test('standalone dimensions match the shared platform and Bridge layout', () => {
   // The shared elevator also includes simulation settings and stop labels.
-  expect({ ...sharedDimensions }).toMatchObject({ ...platformDimensions });
+  const { SEABED, BRIDGE_FOOTPRINT, ...structure } = dimensions;
+  expect({ ...sharedDimensions }).toMatchObject(structure);
+  expect(WORLD.seabed).toBe(SEABED);
+  expect(sharedDimensions.BRIDGE).toMatchObject(BRIDGE_FOOTPRINT);
   const { x0, x1, z0, z1, floor } = sharedDimensions.BRIDGE;
   const model = bridge();
   model.group.position.set((x0 + x1) / 2, floor, (z0 + z1) / 2);
@@ -66,6 +71,61 @@ test('the platform owns the structure and lift, with independently switchable se
   model.update(0, { elevator: true });
   expect(part('lift').visible).toBe(true);
   expect(part('deck-rail').visible).toBe(false);
+  model.dispose();
+});
+
+test('the game draws the complete static layout once per finish and retains ownership of shared materials', () => {
+  const layout = getLayout();
+  const materials = createMaterials();
+  const full = buildStructure(layout, materials);
+  const platform = createPlatform(materials);
+  const rest = buildStructure(layout, materials, platform.group);
+  const staticMeshes = [...platform.group.children, ...rest.children].filter(o => o instanceof Mesh);
+  expect(staticMeshes).toHaveLength(full.children.length);
+  for (const expected of full.children as Mesh[]) {
+    const actual = staticMeshes.find(o => o.material === expected.material)!;
+    expect(actual.geometry.index?.count).toBe(expected.geometry.index?.count);
+    expect(actual.geometry.attributes.position.count).toBe(expected.geometry.attributes.position.count);
+    expect(actual.castShadow).toBe(expected.castShadow);
+  }
+  expect(platform.glass[0]).toBe(staticMeshes.find(o => o.material === materials.glassThin));
+  let disposed = 0;
+  for (const material of Object.values(materials)) material.addEventListener('dispose', () => disposed++);
+  platform.dispose();
+  expect(disposed).toBe(0);
+  for (const mesh of [...full.children, ...rest.children] as Mesh[]) mesh.geometry.dispose();
+  for (const material of Object.values(materials)) material.dispose();
+});
+
+test('the game batches the platform by finish and keeps the lift and glass available for probe bakes', () => {
+  const layout = getLayout();
+  const owned = layout.elements.filter(e => e.platform);
+  expect(owned).toHaveLength(355);
+  expect(owned.every(e => e.render)).toBe(true);
+  expect(layout.elements.filter(e => e.render && !e.platform).map(e => e.kind)).toContain('windsock-pole');
+  expect(owned.filter(e => e.kind === 'terrace')).toHaveLength(4);
+  const model = createPlatform();
+  const meshes = model.group.children.filter(o => o instanceof Mesh);
+  expect(meshes).toHaveLength(9);
+  expect(new Set(meshes.map(o => o.material)).size).toBe(meshes.length);
+  expect(model.glass).toEqual(meshes.filter(o => o.material.transparent));
+  expect(model.glass).toHaveLength(1);
+  expect(model.lift.group.parent).toBe(model.group);
+  const car = model.lift.group.getObjectByName('elevator-car')!;
+  const lamp = car.getObjectByProperty('isPointLight', true) as PointLight;
+  const stops = model.lift.group.children.filter(o => o.name === 'landing-doors');
+  const leaves = () => stops.map(stop => stop.getObjectByName('right-inner')!.position.x);
+  const inputs = { y: 20, stop: 1, doors: 1, destination: null, calling: null, wetness: 0, night: 0 };
+  model.update(inputs);
+  expect(leaves()).toEqual([0.25, 1.25]);
+  // At departure height still equals the old stop. Only the timeline decides which gates can open.
+  model.update({ ...inputs, stop: null, destination: 0, calling: 1, wetness: 1, night: 1 });
+  expect(leaves()).toEqual([0.25, 0.25]);
+  expect(lamp.intensity).toBe(5.5);
+  model.update({ ...inputs, y: 3, stop: 0 });
+  expect(car.position.y).toBe(3);
+  expect(leaves()).toEqual([1.25, 0.25]);
+  expect(lamp.intensity).toBe(1.5);
   model.dispose();
 });
 

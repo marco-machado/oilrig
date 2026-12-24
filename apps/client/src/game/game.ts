@@ -23,6 +23,7 @@ import {
 import type { NetClient } from '../net/client.ts';
 import type { Player } from '../player/player.ts';
 import type { TouchControls } from '../player/touch.ts';
+import { U } from '../state.ts';
 import type { UI } from '../ui/ui.ts';
 import { DronePoses, type DroneSeat } from '../world/drone.ts';
 import { ChaseCamera } from './chaseCamera.ts';
@@ -121,6 +122,16 @@ export class Game {
   /** The time everyone shares: the server's when online. */
   now() {
     return this.online ? this.net.serverNow() : Date.now();
+  }
+
+  /** The initial probe bake and live frames use the same lift and weather inputs. */
+  updatePlatform(pose: ReturnType<typeof elevatorPose>) {
+    this.stage.platform.update({
+      wetness: U.wetness.value, night: U.nightLights.value,
+      y: pose.y, doors: pose.doors, stop: pose.stop,
+      destination: pose.phase === 'travel' ? this.liftState.to : null,
+      calling: this.calling?.stop ?? null,
+    });
   }
 
   nameOf(id: string | null) {

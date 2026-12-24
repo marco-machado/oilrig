@@ -4,12 +4,16 @@ import { buffers, channel } from './playback.ts';
 import { orient, place, sourceMotion } from './spatial.ts';
 
 /** Start or resume the context in a user gesture. Only its owner closes it. */
-export function createAudioHost(context: BaseAudioContext, output: AudioNode = context.destination) {
+export function createAudioHost(context: BaseAudioContext, output: AudioNode = context.destination, { compress = true } = {}) {
   const master = context.createGain();
-  const compressor = context.createDynamicsCompressor();
-  compressor.threshold.value = -14;
-  compressor.ratio.value = 3;
-  master.connect(compressor).connect(output);
+  const compressor = compress ? context.createDynamicsCompressor() : null;
+  if (compressor) {
+    compressor.threshold.value = -14;
+    compressor.ratio.value = 3;
+    master.connect(compressor).connect(output);
+  } else {
+    master.connect(output);
+  }
   const cache = buffers(context);
   const channels = new Set<AudioChannel>();
   const listener: [number, number, number] = [0, 0, 0];
@@ -39,7 +43,7 @@ export function createAudioHost(context: BaseAudioContext, output: AudioNode = c
       for (const bus of channels) bus.controls.dispose();
       cache.clear();
       master.disconnect();
-      compressor.disconnect();
+      compressor?.disconnect();
     },
   });
 }

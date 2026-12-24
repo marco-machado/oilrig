@@ -145,7 +145,7 @@ function stair(bins: GeometryBins, el: { bottom: Vec3; top: Vec3; width: number;
   }
 }
 
-function rail(bins: GeometryBins, el: { height: number; points: Vec3[]; material: MaterialId; glass: boolean }) {
+function rail(bins: GeometryBins, el: { height: number; points: Vec3[]; material: MaterialId; guardHeight: number }) {
   const h = el.height;
   const pts = el.points;
   for (let i = 0; i < pts.length - 1; i++) {
@@ -154,7 +154,7 @@ function rail(bins: GeometryBins, el: { height: number; points: Vec3[]; material
     const len = Math.hypot(q[0] - p[0], q[2] - p[2]);
     if (len < 1e-3) continue;
     const level = Math.abs(p[1] - q[1]) < 0.01;
-    const guard = el.glass && level ? 0.3 : 0;
+    const guard = level ? el.guardHeight : 0;
     const posts = Math.max(1, Math.ceil(len / 1.8));
     for (let k = 0; k <= posts; k++) {
       if (k === 0 && i > 0) continue; // shared corner post
@@ -180,7 +180,14 @@ function rail(bins: GeometryBins, el: { height: number; points: Vec3[]; material
 export class Structure {
   private readonly parts = new Map<string, GeometryBins>();
 
+  private readonly batch: boolean;
+
+  constructor({ batch = false } = {}) {
+    this.batch = batch;
+  }
+
   private part(name: string) {
+    if (this.batch) name = 'structure';
     let bins = this.parts.get(name);
     if (!bins) this.parts.set(name, bins = new GeometryBins());
     return bins;
@@ -213,11 +220,16 @@ export class Structure {
     stair(this.part(kind), { bottom, top, width, risers, material: 'grating' });
   }
 
-  rail(kind: string, points: Vec3[], { height = 1.1, glass = true } = {}) {
-    rail(this.part(kind), { points, height, glass, material: 'steelYellow' });
+  rail(kind: string, points: Vec3[], { height = 1.1, glass = true, guardHeight = 0.3 } = {}) {
+    rail(this.part(kind), { points, height, guardHeight: glass ? guardHeight : 0, material: 'steelYellow' });
   }
 
   build(materials: MaterialSet) {
+    if (this.batch) {
+      const bins = this.parts.get('structure');
+      this.parts.clear();
+      return bins?.build(materials) ?? new Group();
+    }
     const group = new Group();
     for (const [kind, bins] of this.parts) {
       const part = bins.build(materials);

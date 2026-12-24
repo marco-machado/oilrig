@@ -25,13 +25,21 @@ class GeometryBins {
     list.push(g);
     this.bins.set(material, list);
   }
-  build(materials: MaterialSet, opts: { castShadow: (m: MaterialId) => boolean }): Group {
+  build(materials: MaterialSet, opts: { castShadow: (m: MaterialId) => boolean; platform?: Group }): Group {
     const group = new Group();
     for (const [id, list] of this.bins) {
+      // The platform and the remaining world share a few finishes. Extend the existing
+      // static mesh in place so the platform retains its glass and probe references.
+      const existing = opts.platform?.children.find(o => o instanceof Mesh && o.material === materials[id]);
+      if (existing instanceof Mesh) list.unshift(existing.geometry);
       const merged = mergeGeometries(list, false);
       for (const g of list) g.dispose();
       if (!merged) continue;
       merged.computeBoundingSphere();
+      if (existing instanceof Mesh) {
+        existing.geometry = merged;
+        continue;
+      }
       const mesh = new Mesh(merged, materials[id]);
       mesh.name = `structure-${id}`;
       mesh.castShadow = opts.castShadow(id);
@@ -139,11 +147,11 @@ function rail(bins: GeometryBins, el: RailElement) {
   }
 }
 
-/** Builds merged meshes (one per material) for every rendered layout element. */
-export function buildStructure(layout: Layout, materials: MaterialSet): Group {
+// The map and viewer use the full layout. In game, the package has already drawn the platform.
+export function buildStructure(layout: Layout, materials: MaterialSet, platform?: Group): Group {
   const bins = new GeometryBins();
   for (const el of layout.elements) {
-    if (!el.render) continue;
+    if (!el.render || (platform && el.platform)) continue;
     switch (el.type) {
       case 'tube':
         bins.add(el.material, tubeGeometry(el.a, el.b, el.radius));
@@ -165,6 +173,7 @@ export function buildStructure(layout: Layout, materials: MaterialSet): Group {
     }
   }
   return bins.build(materials, {
+    platform,
     castShadow: (m) => m !== 'glass' && m !== 'glassThin' && m !== 'net',
   });
 }

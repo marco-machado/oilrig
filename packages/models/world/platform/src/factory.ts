@@ -1,17 +1,35 @@
-import { Box3, Group, Vector3 } from 'three/webgpu';
+import { Box3, Group, type Material, Mesh, Vector3 } from 'three/webgpu';
 import { createMaterials, createState, disposeTree, updateState, visualModel } from '@oilrig/geometry/finishes';
 import { Structure } from '@oilrig/geometry/structure';
 import type { Definition, Values } from '@oilrig/model-api';
-import { HELIPAD } from './dimensions.ts';
-import { drawings } from './rig.ts';
-import { button, car, doors, elevator, entrance } from './lift.ts';
+import { ELEVATOR, HELIPAD, RAIL_GUARD, RAIL_HEIGHT } from './dimensions.ts';
+import { buildPlatform, type Finish, type PlatformSection } from './rig.ts';
+import { button, car, doors, elevator, entrance, type LiftInputs } from './lift.ts';
 import type { PartId } from './definition.ts';
 
 const layers = {
   jacket: 'jacket', truss: 'truss', deck: 'deck', terrace: 'terrace', walkway: 'walkway',
   stairs: 'stairs', 'stair-tower': 'tower', 'boat-landing': 'landing', 'elevator-shaft': 'elevator',
   helipad: 'helipad', 'safety-net': 'net', padGangway: 'gangways', topGangway: 'gangways',
-} satisfies Record<keyof typeof drawings, string>;
+} satisfies Record<PlatformSection, string>;
+
+const finish = (id: Finish) => id === 'steelGrey' ? 'steelGray' : id;
+
+/** Both visual modes consume the same drawing as the simulation. */
+function drawPlatform(select: (id: PlatformSection) => Structure | undefined) {
+  let b: Structure | undefined;
+  buildPlatform({
+    section(id) { b = select(id); },
+    tube: (kind, start, end, radius, material = 'steelYellow') => b?.tube(kind, start, end, radius, finish(material)),
+    beam: (kind, start, end, depth, width, material = 'steelYellow') => b?.beam(kind, start, end, depth, width, finish(material)),
+    boxMinMax: (kind, min, max, material) => b?.boxMinMax(kind, min, max, finish(material)),
+    slab: (kind, outer, holes, top, thickness, material) => b?.slab(kind, outer, holes, top, thickness, finish(material)),
+    stair: (kind, bottom, top, width, risers) => b?.stair(kind, bottom, top, width, risers),
+    rail: (kind, points, options) => b?.rail(kind, points, {
+      height: options?.height ?? RAIL_HEIGHT, glass: options?.collide ?? true, guardHeight: RAIL_GUARD,
+    }),
+  });
+}
 
 function flight(b: Structure, v: Values) {
   const run = Number(v.run), rise = Number(v.rise), width = Number(v.width);
@@ -33,9 +51,7 @@ export function factory(def: Definition, part?: PartId) {
     const group = new Group();
     const sections = new Map<Group, string>();
     const rails: Group[] = [];
-    function draw(name: string, drawPart: (b: Structure) => void) {
-      const b = new Structure();
-      drawPart(b);
+    function add(name: string, b: Structure) {
       const section = b.build(materials);
       section.name = name;
       group.add(section);
@@ -46,17 +62,15 @@ export function factory(def: Definition, part?: PartId) {
     }
 
     let pose: ((values: Values) => void) | undefined;
-    if (!part) {
-      for (const id of Object.keys(drawings) as (keyof typeof drawings)[]) draw(layers[id], drawings[id]);
-    } else if (part === 'railings') {
-      draw(part, b => b.rail('guardrail', [[0, 0, 0], [Number(v.length), Number(v.rise), 0]],
-        { height: Number(v.height), glass: Boolean(v.glass) }));
+    if (part === 'railings') {
+      const b = new Structure();
+      b.rail('guardrail', [[0, 0, 0], [Number(v.length), Number(v.rise), 0]],
+        { height: Number(v.height), glass: Boolean(v.glass), guardHeight: RAIL_GUARD });
+      add(part, b);
     } else if (part === 'stairs') {
-      draw(part, b => flight(b, v));
-    } else if (part === 'gangway') {
-      draw(part, v.variant === 'elevator' ? drawings.topGangway : drawings.padGangway);
-    } else if (part === 'elevator') {
-      draw(part, drawings['elevator-shaft']);
+      const b = new Structure();
+      flight(b, v);
+      add(part, b);
     } else if (part === 'elevator-car') {
       const cabin = car(materials, state);
       group.add(cabin.group);
@@ -70,14 +84,29 @@ export function factory(def: Definition, part?: PartId) {
       group.add(station.group);
       pose = values => { station.lit.value = Number(values.lit); };
     } else {
-      draw(part, drawings[part]);
+      const selected = part === 'gangway' ? (v.variant === 'elevator' ? 'topGangway' : 'padGangway')
+        : part === 'elevator' ? 'elevator-shaft' : part;
+      const drawings = new Map<PlatformSection, Structure>();
+      drawPlatform(id => {
+        if (selected && selected !== id) return;
+        if (!drawings.has(id)) drawings.set(id, new Structure());
+        return drawings.get(id);
+      });
+      for (const [id, b] of drawings) add(part ?? layers[id], b);
     }
 
     if (!part || part === 'elevator') {
       const lift = elevator(materials, state);
       group.add(lift.group);
       sections.set(lift.group, 'elevator');
-      pose = values => lift.update(Number(values.carHeight), Number(values.doors), String(values.calling));
+      pose = values => {
+        const y = Number(values.carHeight);
+        const stop = ELEVATOR.stops.findIndex(height => height === y);
+        lift.update({
+          y, doors: Number(values.doors), stop: stop < 0 ? null : stop, destination: null,
+          calling: values.calling === 'deck' ? 1 : values.calling === 'landing' ? 0 : null,
+        });
+      };
     }
 
     if (part === 'elevator' || part === 'elevator-shaft') group.position.set(...entrance).negate();
@@ -96,4 +125,32 @@ export function factory(def: Definition, part?: PartId) {
       dispose: () => disposeTree(group),
     };
   });
+}
+
+export interface PlatformInputs extends LiftInputs {
+  wetness: number;
+  night: number;
+}
+
+/** Fixed assembly in world metres. Batch static sections by finish, keeping the moving lift separate. */
+export function createPlatform(shared?: Record<Finish | 'stone', Material>) {
+  const state = createState();
+  // Borrow the host's weather-aware finishes when batching into an existing world.
+  const materials = createMaterials(state, 0, HELIPAD, shared && { ...shared, steelGray: shared.steelGrey });
+  const structure = new Structure({ batch: true });
+  drawPlatform(() => structure);
+  const group = structure.build(materials);
+  group.name = 'platform';
+  const glass = group.children.filter(o => o instanceof Mesh && o.material === materials.glassThin);
+  const lift = elevator(materials, state);
+  group.add(lift.group);
+  return {
+    group, glass, lift,
+    update(inputs: PlatformInputs) {
+      state.wetness.value = inputs.wetness;
+      state.nightLights.value = inputs.night;
+      lift.update(inputs);
+    },
+    dispose: () => disposeTree(group, shared && new Set(Object.values(shared))),
+  };
 }

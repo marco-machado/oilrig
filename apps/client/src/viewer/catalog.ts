@@ -1,10 +1,10 @@
 import { Box3, BoxGeometry, Group, Mesh, MeshStandardNodeMaterial, type Object3D } from 'three/webgpu';
+import { createMovingLift } from '@oilrig/platform/elevator';
 import {
   type BoxElement,
   DIMS,
   type DoorDef,
   type Element,
-  type ElevatorPose,
   type FurnitureDef,
   type FurnitureKind,
   type Layout,
@@ -22,7 +22,6 @@ import { Avatars } from '../net/avatars.ts';
 import { QUALITY, type QualityName } from '../render/quality.ts';
 import { U } from '../state.ts';
 import { Doors } from '../world/doors.ts';
-import { ElevatorView } from '../world/elevator.ts';
 import { buildFurniture } from '../world/furniture.ts';
 import { buildLights } from '../world/lights.ts';
 import type { MaterialSet } from '../world/materials/index.ts';
@@ -31,9 +30,9 @@ import { buildStructure } from '../world/structure.ts';
 import { MooringLines, buildTenderHull } from '../world/tender.ts';
 
 // Every object the client builds, made with the game's own builders and moved to the
-// origin: footprint centred on (0, 0), floor at y = 0. The models in packages/ are not here:
-// Design Studio shows them. Furniture, props, doors and light fixtures come from the shared
-// layout, so a new instance or size shows up here by itself.
+// origin: footprint centred on (0, 0), floor at y = 0. Furniture, props, doors
+// and light fixtures come from the shared layout, so a new instance or size
+// shows up here by itself.
 // The platform's structure stays at its place in the world (`inPlace`), where its materials
 // are painted. A new kind of element needs a part in ASSEMBLIES: tests/unit/object-viewer.test.ts
 // fails until it has one.
@@ -344,12 +343,12 @@ const elevator: Entry = {
   category: 'Fittings',
   about:
     'The glass elevator’s moving parts: a car with a stone floor, bronze frame and handrails, a ceiling lamp and a button panel, plus the four-leaf landing doors, which slide clear of the whole doorway, and the call button at the stop. The shaft is part of the platform structure.',
-  source: 'apps/client/src/world/elevator.ts',
+  source: 'packages/models/world/platform/src/lift.ts',
   inWorld: `One, from the boat landing (${DIMS.ELEVATOR.stops[0]} m) to the main deck (${DIMS.ELEVATOR.stops[1]} m).`,
   view: { dir: [0.8, 0.45, -1.3] },
-  build(m) {
+  build() {
     const E = DIMS.ELEVATOR;
-    const lift = new ElevatorView(m);
+    const lift = createMovingLift();
     const root = new Group();
     const shift = new Group();
     // The car's floor slab hangs below its floor level: stand it on the ground.
@@ -357,21 +356,17 @@ const elevator: Entry = {
     shift.add(lift.group);
     root.add(shift);
     const state = { doors: 0, calling: false, travel: false };
-    const pose = (): ElevatorPose => ({
-      y: E.stops[0],
-      vy: 0,
-      doors: state.travel ? 0 : state.doors,
-      phase: state.travel ? 'travel' : state.doors >= 1 ? 'open' : 'opening',
-      stop: state.travel ? null : 0,
-      openSince: 0,
-    });
-    lift.update(pose(), null);
+    const update = () => lift.update({
+      y: E.stops[0], doors: state.doors, stop: state.travel ? null : 0,
+      calling: state.calling ? 0 : null, destination: null,
+    }, U.nightLights.value);
+    update();
     // Show the lower stop only: hide the doors and button of the deck stop, 17 m up.
     root.updateMatrixWorld(true);
     for (const c of lift.group.children) if (new Box3().setFromObject(c).min.y > 10) c.visible = false;
     return {
       root,
-      update: () => lift.update(pose(), state.calling ? 0 : null),
+      update,
       controls: [
         { type: 'range', label: 'Doors', min: 0, max: 1, step: 0.01, value: 0, format: (v) => (v === 0 ? 'closed' : v === 1 ? 'open' : `${Math.round(v * 100)}%`), set: (v) => void (state.doors = v) },
         { type: 'toggle', label: 'Called (button lit)', value: false, set: (v) => void (state.calling = v) },

@@ -1,6 +1,7 @@
 import { NeutralToneMapping, PerspectiveCamera, type PointLight, Scene, Vector3, WebGPURenderer } from 'three/webgpu';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
+import { createPlatform } from '@oilrig/platform';
 import { buildStaticWorld, getLayout } from '@oilrig/shared';
 import { debugParams } from '../debug.ts';
 import { Atmosphere } from '../env/atmosphere.ts';
@@ -20,7 +21,6 @@ import { AtlasSunLightNode } from '../render/sunAtlas.ts';
 import { loadSettings } from '../ui/ui.ts';
 import { Doors } from '../world/doors.ts';
 import { Drone, DroneSound } from '../world/drone.ts';
-import { ElevatorView } from '../world/elevator.ts';
 import { buildFurniture } from '../world/furniture.ts';
 import { InteriorLight } from '../world/interiorLight.ts';
 import { buildLights } from '../world/lights.ts';
@@ -103,8 +103,9 @@ export async function buildStage(app: HTMLElement) {
   await setLoading('Generating the world…', 0.45);
   // World.
   const materials = createMaterials();
-  const structure = buildStructure(layout, materials);
-  scene.add(structure);
+  const platform = createPlatform(materials);
+  const structure = buildStructure(layout, materials, platform.group);
+  scene.add(platform.group, structure);
   const props = buildProps(layout, materials, off.has('grass') ? 0 : q.grassDensity);
   scene.add(props.group);
   const lights = buildLights(layout, materials);
@@ -113,8 +114,6 @@ export async function buildStage(app: HTMLElement) {
   scene.add(doors.group);
   const furniture = buildFurniture(layout, materials);
   scene.add(furniture.group);
-  const lift = new ElevatorView(materials);
-  scene.add(lift.group);
   const atmosphere = new Atmosphere(renderer, scene, { shadowMapSize: q.shadowMapSize, shadowDistance: q.shadowDistance });
   const ocean = new Ocean(renderer, { N: q.oceanN, rings: q.oceanRings, sectors: q.oceanSectors });
   if (!off.has('ocean')) scene.add(ocean.mesh);
@@ -151,7 +150,8 @@ export async function buildStage(app: HTMLElement) {
     avatars.group,
     props.group,
     doors.group,
-    lift.group,
+    platform.lift.group,
+    ...platform.glass,
     drone.group,
     drone.spray.mesh,
     tender.group,
@@ -188,7 +188,7 @@ export async function buildStage(app: HTMLElement) {
     lights,
     doors,
     furniture,
-    lift,
+    platform,
     atmosphere,
     ocean,
     rain,

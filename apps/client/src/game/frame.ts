@@ -14,7 +14,7 @@ import { RING } from './stage.ts';
 
 /** The frame loop: one call advances the shared simulations, the player and the scene, and renders. */
 export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>) {
-  const { atmosphere, avatars, camera, controls, dbg, doors, drone, droneSound, dynRes, furniture, interior, labels, lamps, lampsAround, layout, lift, lights, ocean, off, prof, props, rain, renderer, sound, sw, tender } =
+  const { atmosphere, avatars, camera, controls, dbg, doors, drone, droneSound, dynRes, furniture, interior, labels, lamps, lampsAround, layout, lights, ocean, off, prof, props, rain, renderer, sound, sw, tender } =
     g.stage;
   const seat = g.seat;
   const chase = g.chase;
@@ -96,19 +96,18 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
     sw.setElevator(liftNow.y, gatesOpen);
     if (g.joined) player.ride(g.carY, liftNow.y);
     if (liftNow.phase !== g.liftPhase) {
-      const doorAt = (stop: number | null): Vec3 => [(DIMS.ELEVATOR.door.x0 + DIMS.ELEVATOR.door.x1) / 2, (stop === null ? liftNow.y : DIMS.ELEVATOR.stops[stop]) + 1.2, DIMS.ELEVATOR.z0];
-      if (liftNow.phase === 'closing' || (liftNow.phase === 'opening' && g.liftPhase !== 'travel')) sound.playAt('elevator-doors.mp3', doorAt(liftNow.stop), 0.7, 3);
-      if (liftNow.phase === 'opening' && g.liftPhase === 'travel') {
-        sound.playAt('elevator-chime.mp3', doorAt(liftNow.stop), 0.8, 3);
-        sound.playAt('elevator-doors.mp3', doorAt(liftNow.stop), 0.7, 3);
+      if (liftNow.phase === 'closing' || liftNow.phase === 'opening') {
+        const { door, z0 } = DIMS.ELEVATOR;
+        const position: Vec3 = [(door.x0 + door.x1) / 2, liftNow.y + 1.2, z0];
+        if (liftNow.phase === 'opening' && g.liftPhase === 'travel') sound.elevator?.trigger({ type: 'chime', position });
+        sound.elevator?.trigger({ type: liftNow.phase === 'closing' ? 'close' : 'open', position });
       }
       g.liftPhase = liftNow.phase;
     }
     g.carY = liftNow.y;
     if (g.calling && (performance.now() > g.calling.until || (liftNow.stop === g.calling.stop && liftNow.phase !== 'closing'))) g.calling = null;
-    lift.update(liftNow, g.calling?.stop ?? null);
     liftCentre[1] = liftNow.y + 1.2;
-    sound.setElevator(liftCentre, liftNow.phase === 'travel');
+    sound.elevator?.update(dt, { position: liftCentre, moving: liftNow.phase === 'travel' });
     prof.end('elevator');
 
     // Drone schedule (offline) and pose.
@@ -264,6 +263,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
     prof.end('audio');
 
     prof.time('atmosphere', () => atmosphere.update(dt, camera.position, celestial, weather, lampsAround(camera.position)));
+    g.updatePlatform(liftNow);
     if (!off.has('probes')) {
       const baked = prof.time('interior', () => interior.update(sunDir.fromArray(celestial.sunDirection), weather.cloudCover, U.nightLights.value, atmosphere.sun.shadow.intensity));
       if (baked) prof.note(baked);

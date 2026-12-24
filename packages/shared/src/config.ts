@@ -1,12 +1,14 @@
 // World constants shared by client and server. Units are metres and seconds.
 // Axes: +x east, +y up, -z north. Sea level is y = 0.
 
+import { dimensions } from '@oilrig/platform/definition';
+
 export const WORLD = {
   // Off the coast of Rio de Janeiro, roughly over the Santos Basin.
   latitude: -23.6,
   longitude: -42.4,
   seaLevel: 0,
-  seabed: -30,
+  seabed: dimensions.SEABED,
 } as const;
 
 export const PLAYER = {

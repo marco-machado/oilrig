@@ -1,4 +1,9 @@
-import type { Rect } from '@oilrig/geometry/structure';
+export interface Rect { x0: number; x1: number; z0: number; z1: number }
+
+export const SEABED = -30;
+export const BRIDGE_FOOTPRINT = { x0: -24, x1: 8, z0: -12, z1: 2 } as const;
+/** Glass band above level guardrails, included in their collision height. */
+export const RAIL_GUARD = 0.3;
 
 export const DECK = { x0: -30, x1: 30, z0: -20, z1: 20, top: 20, thickness: 0.1 } as const;
 export const GIRDER = { depth: 1.0, width: 0.5 } as const;

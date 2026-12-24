@@ -32,8 +32,10 @@ apps/server ─┘
 | [Audio](../../packages/audio) | Web Audio playback, spatialization, filters and shared footsteps | The host owns the audio context. Each model owns its other effects through an optional `/audio` entry. |
 | [Model Studio](../../packages/model-studio/src/index.ts) | Embeddable inspector, renderer, controls, layout editor, GLB, cleanup, module sandbox | Takes a catalog from its host. No built-in aircraft, characters or game assets. |
 | [Design Studio](../../apps/design-studio/src/main.ts) | Catalog, navigation, camera presets, references, neutral stage, import and export UI, offline build | Consumes the private workspaces directly. It has its own Vite entry, CSS and renderer. |
-| [Simulation](../../packages/shared/src/layout/aircraft.ts) | Approved aircraft, preset selection, contact and collision conversion, flight limits and network signature | Imports data entry points only. |
-| [Oilrig client](../../apps/client/src/world/drone.ts) | Flight telemetry, world placement, lighting, sound, spray, crew and camera integration | Loads the two playable visual factories. The platform, helipad, sky and ocean remain in the game. |
+| [Simulation](../../packages/shared/src/layout) | Aircraft presets, platform layout, collision, flight limits, lift motion and network signature | Imports data entry points only. |
+| [Oilrig client](../../apps/client/src/game/stage.ts) | Flight telemetry, world placement, lighting, sound, spray, crew and camera integration | Loads the playable aircraft and platform factories. Sky and ocean remain in the game. |
+
+The simulation calls `buildPlatform` from `@oilrig/platform/definition` and adds the game’s fixtures at the supplied mounting points. The resulting layout supplies collision, navigation and the map. The client calls `createPlatform()` for the same structure batched by finish and skips those elements in the game’s generic mesh builder. The game supplies the lift pose, calls, weather and lighting each frame and triggers `@oilrig/platform/audio` on lift transitions. The Studio keeps its individually selectable sections.
 
 ### Standalone packages
 

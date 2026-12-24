@@ -1,3 +1,5 @@
+import { createAudioHost } from '@oilrig/audio';
+import { createSound as createElevatorSound } from '@oilrig/platform/audio';
 import type { Surface, Vec3 } from '@oilrig/shared';
 
 /** Where a looping sample plays from: its source, level, filter and 3D panner. */
@@ -90,7 +92,7 @@ export class SoundEngine {
   private readonly buffers = new Map<string, AudioBuffer>();
   private readonly steps = new Map<string, ReturnType<typeof prepareSteps>>();
   private readonly lastStep = new Map<string, number>();
-  private lift: LoopVoice | null = null;
+  elevator?: Awaited<ReturnType<typeof createElevatorSound>>;
   /** Each sliding door's latest sound, and when its door stops (context time). */
   private readonly sliding = new Map<string, { src: AudioBufferSourceNode; gain: GainNode; stops: number }>();
   /**
@@ -156,7 +158,15 @@ export class SoundEngine {
     this.rainGain = ctx.createGain();
     this.rainGain.gain.value = 0;
     this.loop(this.white).connect(this.rainFilter).connect(this.rainGain).connect(this.master);
-    this.loaded = this.loadSamples();
+    // The listener and compressor already belong to the game audio context.
+    const host = createAudioHost(ctx, this.master, { compress: false });
+    const elevator = createElevatorSound(host).then(sound => {
+      this.elevator = sound;
+    }).catch(error => {
+      host.dispose();
+      console.warn('Elevator sounds did not load:', error);
+    });
+    this.loaded = Promise.all([this.loadSamples(), elevator]).then(() => {});
   }
 
   private async fetchBuffer(name: string) {
@@ -177,12 +187,12 @@ export class SoundEngine {
         if (key && cuts[key]) this.steps.set(key, prepareSteps(buffer.getChannelData(0), buffer.sampleRate, cuts[key]));
       };
       // The loops and the surfaces underfoot most often first; the rest follow.
-      const first = ['drone-loop.flac', 'elevator-loop.flac', 'steps-wood-walk.ogg', 'steps-wood-run.ogg', 'steps-grating-walk.ogg', 'steps-grating-run.ogg', 'steps-stone-walk.ogg', 'steps-stone-run.ogg'];
+      const first = ['drone-loop.flac', 'steps-wood-walk.ogg', 'steps-wood-run.ogg', 'steps-grating-walk.ogg', 'steps-grating-run.ogg', 'steps-stone-walk.ogg', 'steps-stone-run.ogg'];
       await Promise.all(first.map(load));
       const rest = Object.keys(cuts)
         .map((k) => `steps-${k}.ogg`)
         .filter((n) => !first.includes(n))
-        .concat(['elevator-chime.mp3', 'elevator-doors.mp3', 'door-slide.mp3']);
+        .concat(['door-slide.mp3']);
       await Promise.all(rest.map(load));
     } catch (e) {
       console.warn('Sound effects did not load:', e);
@@ -333,22 +343,11 @@ export class SoundEngine {
     return { src, gain, filter, panner };
   }
 
-  /** The elevator car: motor hum while it travels. */
-  setElevator(carCenter: Vec3, moving: boolean) {
-    const ctx = this.ctx;
-    if (!ctx) return;
-    this.lift ??= this.loopVoice('elevator-loop.flac', 3, this.master);
-    const v = this.lift;
-    if (!v) return;
-    setTarget(v.gain.gain, moving ? 0.55 : 0, ctx.currentTime, moving ? 0.4 : 0.25);
-    this.place(v.panner, carCenter[0], carCenter[1], carCenter[2]);
-  }
-
   /**
    * A one-shot sample at a point in the world. With `lands`, the moment `lands.at` s into the
    * file is heard `lands.in` s from now: the sample starts that far ahead of it, part-way in.
    */
-  playAt(name: 'elevator-chime.mp3' | 'elevator-doors.mp3' | 'door-slide.mp3', at: Vec3, level = 1, refDistance = 4, lands?: { at: number; in: number }) {
+  private playAt(name: 'door-slide.mp3', at: Vec3, level = 1, refDistance = 4, lands?: { at: number; in: number }) {
     const ctx = this.ctx;
     const buf = this.buffers.get(name);
     if (!ctx || !buf) return;

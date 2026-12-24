@@ -340,7 +340,7 @@ type Pad = { x0: number; x1: number; z0: number; z1: number };
 type Palette = FinishState & { altitude: number; pad: Pad };
 
 /** Patterns follow the asset. Altitude is the height of its local origin above water. */
-export function createMaterials(state: FinishState, altitude = 20, pad: Pad = { x0: -10, x1: 10, z0: -10, z1: 10 }) {
+export function createMaterials(state: FinishState, altitude = 20, pad: Pad = { x0: -10, x1: 10, z0: -10, z1: 10 }, shared?: Record<string, Material>) {
   const palette = { ...state, altitude, pad };
   const factories = {
     steelYellow: () => paintedSteel(palette, 0xf0b20a, 1),
@@ -367,7 +367,7 @@ export function createMaterials(state: FinishState, altitude = 20, pad: Pad = { 
   type Key = keyof typeof factories;
   const materials = {} as Record<Key, Material>;
   for (const key of Object.keys(factories) as Key[]) {
-    let cached: Material | undefined;
+    let cached = shared?.[key];
     Object.defineProperty(materials, key, { enumerable: true, get: () => cached ??= factories[key]() });
   }
   return materials;

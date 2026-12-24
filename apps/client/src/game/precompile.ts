@@ -1,6 +1,6 @@
 import { type Light, type Object3D, Vector2, Vector3 } from 'three/webgpu';
 import type ClusteredLightsNode from 'three/addons/tsl/lighting/ClusteredLightsNode.js';
-import { celestialAt } from '@oilrig/shared';
+import { celestialAt, elevatorPose } from '@oilrig/shared';
 import type { createPipeline } from '../render/pipeline.ts';
 import { U } from '../state.ts';
 import type { Game } from './game.ts';
@@ -20,6 +20,7 @@ export async function precompile(g: Game, pipeline: ReturnType<typeof createPipe
   const weather = { ...g.localWeather.sample(gms, now), ...dbg.weather };
   // The environment map, sun and lamps as the first frame will have them.
   atmosphere.update(0, camera.position, celestial, weather);
+  g.updatePlatform(elevatorPose(g.liftState, now));
   lights.update(0);
   // Everything, not only what the boot camera sees: the drone, for one, starts hidden.
   const saved: Array<[Object3D, boolean, boolean]> = [];

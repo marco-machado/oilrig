@@ -59,12 +59,6 @@ function facade(b: LayoutBuilder, f: Facade) {
 
 export function buildBridge(b: LayoutBuilder) {
   const P = BRIDGE;
-  const floorRect: Rect = { x0: P.x0, x1: P.x1, z0: P.z0, z1: P.z1 };
-  const terraceRect: Rect = { x0: TERRACE.x0, x1: TERRACE.x1, z0: TERRACE.z0, z1: TERRACE.z1 };
-
-  // Teak terrace around the Bridge.
-  b.slab('terrace', terraceRect, [floorRect], TERRACE.top, 0.15, 'teak', { surface: 'wood' });
-
   // The Bridge's floor, roof and fascia.
   b.boxMinMax('bridge-floor', [P.x0, 19.9, P.z0], [P.x1, P.floor, P.z1], 'concrete', { surface: 'stone' });
   const ceiling = P.floor + P.height;

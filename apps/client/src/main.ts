@@ -35,7 +35,7 @@ async function boot() {
   }
   const stage = await buildStage(app);
   if (!stage) return;
-  const { avatars, camera, controls, dbg, doors, drone, furniture, labels, layout, lift, prof, renderer, scene, sound, sw, tender } = stage;
+  const { avatars, camera, controls, dbg, doors, drone, furniture, labels, layout, platform, prof, renderer, scene, sound, sw, tender } = stage;
 
   const g = new Game(stage);
   g.seat = new DroneSeat(g);
@@ -139,7 +139,8 @@ async function boot() {
     tender,
     furniture,
     sw,
-    lift,
+    platform,
+    lift: platform.lift,
     droneState: () => g.droneState,
     crew: () => g.crew,
     flight: () => g.seat.flight,

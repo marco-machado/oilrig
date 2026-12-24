@@ -10,6 +10,7 @@
     "@dimforge/rapier3d-compat": "0.21.0",
     "@oilrig/manta": "workspace:*",
     "@oilrig/model-api": "workspace:*",
+    "@oilrig/platform": "workspace:*",
     "@oilrig/rescue-vtol": "workspace:*",
     "zod": "4.6.7"
   }

@@ -27,6 +27,8 @@ export type MaterialId =
 export type Surface = 'metal' | 'grating' | 'wood' | 'stone' | 'hollow' | 'soft';
 
 interface ElementBase {
+  /** The game's platform model renders this element. Other views use the drawing directly. */
+  platform?: true;
   id: string;
   /** Semantic kind, e.g. "leg", "brace", "deck", "glass-wall". Used by v2 perception. */
   kind: string;

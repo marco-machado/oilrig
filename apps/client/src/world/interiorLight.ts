@@ -101,8 +101,10 @@ export class InteriorLight {
     for (const o of this.hidden) o.visible = false;
     const gridVisible = this.grid.visible;
     this.grid.visible = false;
-    grid._updateBounceGrid(this.renderer, this.scene, 0, 0);
+    // In the bake's own order: the lights' order in the scene is part of the shaders' cache key,
+    // and the other way round the first bake built every pipeline again.
     const replaced = replaceSunLights(this.scene);
+    grid._updateBounceGrid(this.renderer, this.scene, 0, 0);
     const target = this.renderer.getRenderTarget();
     this.renderer.setRenderTarget(compileTarget);
     try {

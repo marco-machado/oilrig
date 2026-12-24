@@ -48,7 +48,7 @@ Still open, and not needed here: [#35168](https://github.com/mrdoob/three.js/pul
 
 1. It updates the atmosphere and lights once, so the environment map, sun and lamps are as the first frame will have them.
 2. It makes every object visible and turns frustum culling off, so the hidden drone and objects outside the boot camera are compiled too.
-3. `InteriorLight.compileAsync()` compiles the bake's pipelines. It copies the bake's setup: the same hidden objects, the grid hidden, its bounce grid added, the sun swapped, a half-float target, and an `ArrayCamera` of 8 probes × 6 faces.
+3. `InteriorLight.compileAsync()` compiles the bake's pipelines. It copies the bake's setup: the same hidden objects, the grid hidden, the sun swapped, its bounce grid added, a half-float target, and an `ArrayCamera` of 8 probes × 6 faces. The order counts: the lights' order is part of a shader's cache key, so adding the bounce grid before the sun is swapped makes the bake build its pipelines again.
 4. It bakes the first probe, so the grid is part of the lighting the way it is in the first frame.
 5. It compiles the scene pass (`pipeline.scenePass.compileAsync()`), then restores visibility and culling.
 

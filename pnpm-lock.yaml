@@ -377,6 +377,9 @@ importers:
       '@oilrig/or-04':
         specifier: workspace:*
         version: link:../../packages/models/aircraft/or-04
+      '@oilrig/platform':
+        specifier: workspace:*
+        version: link:../../packages/models/world/platform
       '@oilrig/rescue-vtol':
         specifier: workspace:*
         version: link:../../packages/models/aircraft/rescue-vtol

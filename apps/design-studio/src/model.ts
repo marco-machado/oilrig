@@ -13,9 +13,11 @@ export interface StudioInputs {
 export interface StudioModel extends Model<StudioInputs> {
   /** Scale from reference metres when the visual scales inside a placement group. */
   layoutScale?(values: Values): number;
+  /** Size of the stage relative to one for an aircraft: its floor, fog, shadows and near plane. 1 by default. */
+  readonly stageScale?: number;
   /** Original self-contained file for lossless re-export of imported assets. */
   readonly glb?: ArrayBuffer;
-  /** Position the camera and return an orbit target, or null for a fixed eye. */
+  /** Position the camera and return an orbit target, or null for a fixed eye. From straight above, turn it as well. */
   frame(view: string, camera: PerspectiveCamera): Vector3 | null;
   reference?(view: string): { src: string; title: string };
   inspect?: object;

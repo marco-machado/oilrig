@@ -7,6 +7,7 @@ import { modelTools } from './tools.ts';
 import { defaults, parseValue, preset, readPreset, type Part, type Values } from '@oilrig/model-api';
 import { release } from '@oilrig/model-studio';
 import { catalog } from './catalog.ts';
+import { azimuth } from './framing.ts';
 import type { StudioInputs, StudioModel } from './model.ts';
 import { studioStage } from './stage.ts';
 
@@ -154,6 +155,7 @@ async function boot() {
     Object.assign(inspect, model.inspect);
     model.group.visible = true;
     active.scene.add(model.group);
+    active.fit(model.stageScale ?? 1);
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-model]')) {
       const selected = button.dataset.model === item.id;
       button.setAttribute('aria-pressed', String(selected));
@@ -205,14 +207,20 @@ async function boot() {
     const target = model.frame(view, camera);
     inside = !target;
     orbit.enabled = !inside;
-    camera.near = inside ? 0.012 : 0.06;
+    camera.near = (inside ? 0.012 : 0.06) * (model.stageScale ?? 1);
     if (!target) {
       look.setFromQuaternion(camera.quaternion, 'YXZ');
     } else {
       orbit.target.copy(target);
       orbit.minDistance = view === entry.views[0] ? 1.2 : 0.85;
       orbit.maxDistance = Math.max(camera.position.distanceTo(target) * 2.5, 26);
+      // The orbit reads its turn from the camera's place, which does not tell from straight above.
+      if (Math.hypot(camera.position.x - target.x, camera.position.z - target.z) < 1e-6) {
+        orbit.minAzimuthAngle = orbit.maxAzimuthAngle = azimuth(camera);
+      }
       orbit.update();
+      orbit.minAzimuthAngle = -Infinity;
+      orbit.maxAzimuthAngle = Infinity;
     }
     camera.updateProjectionMatrix();
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-view]')) {

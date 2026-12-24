@@ -44,7 +44,7 @@
 | `pnpm studio` | Launch [Design Studio](design-studio/README.md) to inspect/tune models, import GLBs, and export GLB, JS, or offline HTML |
 | `pnpm studio:build` | Build standalone `apps/design-studio/dist/design-studio.html` with all exporters embedded |
 | `pnpm test:studio` | Test cameras, controls, sandboxed files, exports, and an Oilrig flight in Chrome |
-| `pnpm verify:models` | Load renderer-free definitions and import all eight JS exports with only Three.js installed |
+| `pnpm verify:models` | Load renderer-free definitions and import all nine JS exports with only Three.js installed |
 | `pnpm verify:studio` | Build the Studio and [embedded example](../examples/modelkit/README.md) without game sources |
 | `pnpm aircraft <id-or-json>` | Validate a Manta or Rescue deployment preset (add `--write` to select it for the next build) |
 

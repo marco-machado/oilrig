@@ -108,7 +108,7 @@ test('the OR-04 GLB contains embedded fabric normals and a frozen instrument dis
 test('every built-in model exports a working module with its own controls', async ({ page }, info) => {
   await start(page, 'manta');
   const catalog = page.locator('#models [data-model]');
-  await expect(catalog).toHaveCount(8);
+  await expect(catalog).toHaveCount(9);
   for (const button of await catalog.all()) {
     await button.click();
     const id = await button.getAttribute('data-model');

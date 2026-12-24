@@ -26,6 +26,8 @@ export interface VoiceUpdate {
 
 export interface VoiceOptions extends Omit<VoiceUpdate, 'smoothing'> {
   loop?: boolean;
+  /** Where a loop starts again (s). Noise loops that each start again elsewhere do not repeat in step. */
+  loopStart?: number;
   outdoors?: boolean;
   offset?: number;
   duration?: number;

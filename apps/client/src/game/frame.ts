@@ -272,7 +272,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
     prof.time('tender', () => tender.update(dt, camera.position));
     prof.begin('world');
     furniture.update(simTime);
-    props.update(dt);
+    props.update();
     lights.update(simTime);
     // The sliding doors: open where the server says so, or where this browser's own sensor sees
     // its player (sooner than the server's word arrives; offline, the only sensor there is).

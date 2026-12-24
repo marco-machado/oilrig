@@ -2,9 +2,8 @@ import {
   BoxGeometry, BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, DoubleSide, Group, type Material,
   Mesh, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, TubeGeometry, Vector3,
 } from 'three/webgpu';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { tubeGeometry } from '@oilrig/geometry';
-import { createMaterials, createState, disposeTree, updateState, visualModel, type MaterialSet } from '@oilrig/geometry/finishes';
+import { mergeAll, tubeGeometry, type Vec3 } from '@oilrig/geometry';
+import { createMaterials, createState, disposal, updateState, visualModel } from '@oilrig/geometry/finishes';
 import type { Values } from '@oilrig/model-api';
 import { definition } from './definition.ts';
 
@@ -53,6 +52,7 @@ function hullGeometry(L: number, B: number, F: number): BufferGeometry {
   g.setAttribute('position', new BufferAttribute(new Float32Array(verts), 3));
   g.setIndex(idx);
   const ni = g.toNonIndexed();
+  g.dispose();
   ni.computeVertexNormals();
   ni.setAttribute('uv', new BufferAttribute(new Float32Array(ni.getAttribute('position').count * 2), 2));
   return ni;
@@ -98,13 +98,29 @@ function collarGeometry(L: number, B: number, F: number): BufferGeometry {
   return new TubeGeometry(new CatmullRomCurve3(pts, false, 'centripetal'), 120, 0.24, 14, false);
 }
 
+export interface TenderFinishes {
+  /** Planks along the hull. */
+  deck: Material;
+  /** The console's grab rail. */
+  steel: Material;
+}
+export type TenderSize = readonly [length: number, beam: number, freeboard: number];
+
+/** Where the mooring lines are made fast, just inboard of the tube, in the hull's frame. */
+export const cleats = ([L, B, F]: TenderSize): { bow: Vec3; stern: Vec3 } => ({
+  bow: [-(B / 2 - 0.47), F + 0.2, -L / 2 + 0.5],
+  stern: [B / 2 - 0.4, F + 0.2, L / 2 - 0.4],
+});
+
 /** The boat itself (hull, deck, collar, console, outboard) in its own frame: bow at -z, waterline at y = 0. */
-function buildTenderHull(L: number, B: number, F: number, materials: MaterialSet) {
+export function createTender([L, B, F]: TenderSize, finishes: TenderFinishes) {
   const hull = new Group();
+  hull.name = 'tender-hull';
   const white = new MeshPhysicalNodeMaterial({ color: 0xf4f5f2, roughness: 0.25, clearcoat: 0.6 });
   const tube = new MeshStandardNodeMaterial({ color: 0x3b4148, roughness: 0.75 });
   const dark = new MeshStandardNodeMaterial({ color: 0x1d1f22, roughness: 0.45, metalness: 0.2 });
-  const glass = new MeshPhysicalNodeMaterial({ color: 0x9fb4bd, roughness: 0.05, transmission: 0.6, transparent: true, depthWrite: false, opacity: 0.5, side: DoubleSide });
+  // Up close it writes depth, so its edges are shaded as its own surface.
+  const glass = new MeshPhysicalNodeMaterial({ color: 0x9fb4bd, roughness: 0.05, transmission: 0.6, transparent: true, opacity: 0.5, side: DoubleSide });
   // The windshield as seen from afar: a plain transparent pane, with what the
   // transmissive one lets through (60% transmission at 50% opacity: 0.5 + 0.3 × tint).
   const glassFar = new MeshPhysicalNodeMaterial({ color: new Color(0x9fb4bd).multiplyScalar(0.54), roughness: 0.05, transparent: true, opacity: 0.37, depthWrite: false, side: DoubleSide });
@@ -115,8 +131,7 @@ function buildTenderHull(L: number, B: number, F: number, materials: MaterialSet
     hull.add(mesh);
     return mesh;
   };
-  add(hullGeometry(L, B, F), white);
-  add(deckGeometry(L, B, F), materials.teakZ);
+  add(deckGeometry(L, B, F), finishes.deck);
   add(collarGeometry(L, B, F), tube);
   // Center console with windshield, a bench seat and the outboard; console and bench stand on the floor.
   const box = (w: number, h: number, d: number, x: number, y: number, z: number) => {
@@ -126,16 +141,25 @@ function buildTenderHull(L: number, B: number, F: number, materials: MaterialSet
   };
   const floorAt = (z: number) => deckY((L / 2 - z) / L, B, F);
   const consoleY = floorAt(0.1);
-  add(mergeGeometries([box(0.75, 0.92, 0.65, 0, consoleY, 0.1), box(0.9, 0.42, 0.5, 0, floorAt(1.05), 1.05)], false)!, white);
+  add(mergeAll([hullGeometry(L, B, F), box(0.75, 0.92, 0.65, 0, consoleY, 0.1), box(0.9, 0.42, 0.5, 0, floorAt(1.05), 1.05)]), white);
   const windshield = box(0.72, 0.32, 0.03, 0, consoleY + 0.9, -0.18);
   const near = add(windshield, glass);
   near.name = WINDSHIELD;
   const far = add(windshield, glassFar);
   far.name = WINDSHIELD_FAR;
   far.visible = false;
-  add(mergeGeometries([box(0.42, 0.55, 0.42, 0, 0.35, L / 2 + 0.2), box(0.22, 0.6, 0.22, 0, -0.25, L / 2 + 0.22)], false)!, dark);
-  add(tubeGeometry([0.25, consoleY + 0.92, 0.12], [-0.25, consoleY + 0.92, 0.12], 0.018, 8), materials.steelGray);
-  return { hull, near, far };
+  add(mergeAll([box(0.42, 0.55, 0.42, 0, 0.35, L / 2 + 0.2), box(0.22, 0.6, 0.22, 0, -0.25, L / 2 + 0.22)]), dark);
+  add(tubeGeometry([0.25, consoleY + 0.92, 0.12], [-0.25, consoleY + 0.92, 0.12], 0.018, 8), finishes.steel);
+  return {
+    hull,
+    /** Draws the windshield for an eye this far from the boat (m). */
+    seenFrom(distance: number) {
+      if (near.visible ? distance <= WINDSHIELD_NEAR_M + 2 : distance >= WINDSHIELD_NEAR_M - 2) return;
+      near.visible = !near.visible;
+      far.visible = !near.visible;
+    },
+    dispose: disposal(hull, [white, tube, dark, glass, glassFar]),
+  };
 }
 
 const WINDSHIELD = 'tender-windscreen';
@@ -152,10 +176,11 @@ const WINDSHIELD_NEAR_M = 40;
 export function createModel(options: Values = {}) {
   return visualModel(definition, options, ['length', 'beam', 'freeboard'], values => {
     const state = createState();
-    const { hull, near, far } = buildTenderHull(
-      Number(values.length), Number(values.beam), Number(values.freeboard), createMaterials(state, 0),
+    const materials = createMaterials(state, { altitude: 0 });
+    const boat = createTender(
+      [Number(values.length), Number(values.beam), Number(values.freeboard)], { deck: materials.teakZ, steel: materials.steelGray },
     );
-    hull.name = 'tender-hull';
+    const { hull } = boat;
     const rad = Math.PI / 180;
     return {
       group: hull,
@@ -163,13 +188,12 @@ export function createModel(options: Values = {}) {
         updateState(state, dt, v);
         hull.position.set(Number(v.surgeX), Number(v.heave), Number(v.surgeZ));
         hull.rotation.set(Number(v.pitch) * rad, Number(v.yaw) * rad, Number(v.roll) * rad, 'YXZ');
-        const distance = Number(v.cameraDistance);
-        if (near.visible ? distance > WINDSHIELD_NEAR_M + 2 : distance < WINDSHIELD_NEAR_M - 2) {
-          near.visible = !near.visible;
-          far.visible = !near.visible;
-        }
+        boat.seenFrom(Number(v.cameraDistance));
       },
-      dispose: () => disposeTree(hull),
+      dispose() {
+        boat.dispose();
+        materials.dispose();
+      },
     };
   });
 }

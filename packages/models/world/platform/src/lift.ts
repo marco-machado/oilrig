@@ -1,13 +1,13 @@
 import { BoxGeometry, type BufferGeometry, CylinderGeometry, Group, Mesh, MeshStandardNodeMaterial, PointLight } from 'three/webgpu';
 import { color, uniform } from 'three/tsl';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { FinishState, MaterialSet } from '@oilrig/geometry/finishes';
-import { tubeGeometry, type Vec3 } from '@oilrig/geometry';
+import { bronzeFrame, type FinishState, type MaterialSet } from '@oilrig/geometry/finishes';
+import { mergeAll, tubeGeometry, type Vec3 } from '@oilrig/geometry';
 import { ELEVATOR as E } from './dimensions.ts';
 
 const cx = (E.x0 + E.x1) / 2;
 const cz = (E.z0 + E.z1) / 2;
 export const entrance: Vec3 = [cx, E.stops[0], cz];
+/** From 0 to 1. */
 type Signal = FinishState['nightLights'];
 
 /** One of the four door leaves: where it stands closed, and how far it slides to open (signed). */
@@ -45,11 +45,7 @@ export function button() {
   return { group, lit };
 }
 
-function bronzeFrame() {
-  return new MeshStandardNodeMaterial({ color: 0x8c6a43, metalness: 0.85, roughness: 0.32 });
-}
-
-export function car(materials: MaterialSet, state: FinishState) {
+export function car(materials: MaterialSet, nightLights: Signal) {
   const group = new Group();
   group.name = 'elevator-car';
   const carLit = uniform(0);
@@ -88,12 +84,12 @@ export function car(materials: MaterialSet, state: FinishState) {
   }
   // The button panel stands on its own post, east of the doorway.
   frame.push(tubeGeometry([px + 0.03, 0, pz], [px + 0.03, cp[1] + 0.16, pz], 0.022, 8));
-  const frameMesh = new Mesh(mergeGeometries(frame, false)!, bronze);
+  const frameMesh = new Mesh(mergeAll(frame), bronze);
   frameMesh.castShadow = true;
   group.add(frameMesh);
   station([px, cp[1], pz], [-1, 0, 0], carLit, group);
   const lampMat = new MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.5 });
-  lampMat.emissiveNode = color(0xfff1dc).mul(state.nightLights.mul(5).add(1.5));
+  lampMat.emissiveNode = color(0xfff1dc).mul(nightLights.mul(5).add(1.5));
   group.add(new Mesh(box(-hw + 0.25, hw - 0.25, 2.36, 2.38, -hd + 0.25, hd - 0.25), lampMat));
   light.position.set(0, 2.2, 0);
   group.add(light);
@@ -104,7 +100,7 @@ export function car(materials: MaterialSet, state: FinishState) {
 
   return { group, update(traveling: boolean) {
     carLit.value = traveling ? 1 : 0;
-    light.intensity = 1.5 + 4 * state.nightLights.value;
+    light.intensity = 1.5 + 4 * nightLights.value;
   } };
 }
 
@@ -121,15 +117,12 @@ export function doors(materials: MaterialSet) {
   const h = E.door.height - 0.02;
   const stile = 0.03;
   const leafGlass = box(-q / 2, q / 2, 0, h, -0.008, 0.008);
-  const leafFrame = mergeGeometries(
-    [
-      box(-q / 2, q / 2, h - 0.05, h, -0.016, 0.016),
-      box(-q / 2, q / 2, 0, 0.07, -0.016, 0.016),
-      box(-q / 2, -q / 2 + stile, 0, h, -0.016, 0.016),
-      box(q / 2 - stile, q / 2, 0, h, -0.016, 0.016),
-    ],
-    false,
-  )!;
+  const leafFrame = mergeAll([
+    box(-q / 2, q / 2, h - 0.05, h, -0.016, 0.016),
+    box(-q / 2, q / 2, 0, 0.07, -0.016, 0.016),
+    box(-q / 2, -q / 2 + stile, 0, h, -0.016, 0.016),
+    box(q / 2 - stile, q / 2, 0, h, -0.016, 0.016),
+  ]);
   for (const side of [-1, 1]) {
     for (const inner of [true, false]) {
       const leaf = new Group();
@@ -148,6 +141,7 @@ export function doors(materials: MaterialSet) {
   } };
 }
 
+/** Stops count up from the lowest. */
 export interface LiftInputs {
   y: number;
   doors: number;
@@ -158,13 +152,14 @@ export interface LiftInputs {
   calling: number | null;
 }
 
-export function elevator(materials: MaterialSet, state: FinishState) {
+/** The car, and the doors and call button of each of the `stops` (their heights). */
+export function elevator(materials: MaterialSet, nightLights: Signal, stops: readonly number[] = E.stops) {
   const group = new Group();
   group.name = 'lift';
-  const cabin = car(materials, state);
-  cabin.group.position.set(cx, E.stops[0], cz);
+  const cabin = car(materials, nightLights);
+  cabin.group.position.set(cx, stops[0], cz);
   group.add(cabin.group);
-  const landings = E.stops.map(y => {
+  const landings = stops.map(y => {
     const landing = doors(materials);
     landing.group.position.set(cx, y, E.z0);
     const lit = uniform(0);

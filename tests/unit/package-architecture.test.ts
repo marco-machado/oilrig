@@ -1,15 +1,22 @@
-import { Box3, Group, Mesh, PointLight, Vector3 } from 'three/webgpu';
+import { Box3, BoxGeometry, Group, type Material, Mesh, type Object3D, type PointLight, Vector3 } from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import { expect, test } from 'vitest';
-import { createMaterials } from '../../apps/client/src/world/materials/index.ts';
+import { Fittings } from '../../packages/shared/geometry/index.ts';
+import { disposeGeometry } from '../../packages/shared/geometry/finishes.ts';
+import { createMaterials } from '../../apps/client/src/world/materials.ts';
+import { buildFurniture } from '../../apps/client/src/world/furniture.ts';
+import { buildLights } from '../../apps/client/src/world/lights.ts';
+import { buildProps } from '../../apps/client/src/world/props.ts';
+import { buildRig } from '../../apps/client/src/world/rig.ts';
 import { buildStructure } from '../../apps/client/src/world/structure.ts';
 import { getLayout, WORLD } from '@oilrig/shared';
 import * as sharedDimensions from '@oilrig/shared/layout/dims.ts';
 import { dimensions } from '@oilrig/platform/definition';
 import { createModel as platform, createPlatform } from '@oilrig/platform';
-import { createModel as elevator } from '@oilrig/platform/elevator';
+import { createModel as elevator, createMovingLift } from '@oilrig/platform/elevator';
 import { createModel as stairs } from '@oilrig/platform/stairs';
-import { createModel as bridge, definition as bridgeDefinition, type DoorMove } from '@oilrig/bridge';
-import { createModel as door } from '@oilrig/bridge/sliding-door';
+import { createBridge, createModel as bridge, definition as bridgeDefinition, type DoorMove } from '@oilrig/bridge';
+import { createModel as door, createSlidingDoors } from '@oilrig/bridge/sliding-door';
 
 test('standalone dimensions match the shared platform and Bridge layout', () => {
   // The shared elevator also includes simulation settings and stop labels.
@@ -74,42 +81,98 @@ test('the platform owns the structure and lift, with independently switchable se
   model.dispose();
 });
 
-test('the game draws the complete static layout once per finish and retains ownership of shared materials', () => {
+/** Each finish's triangles as text, counted, so two drawings compare whatever their order, their indexing and their meshes. */
+function drawing(roots: Object3D[]) {
+  const finishes = new Map<string, Map<string, number>>();
+  const meshes: Mesh[] = [];
+  for (const root of roots) root.traverse(o => { if (o instanceof Mesh) meshes.push(o); });
+  for (const { geometry, material } of meshes) {
+    const name = (material as Material).name || 'of its own';
+    const counts = finishes.get(name) ?? new Map<string, number>();
+    finishes.set(name, counts);
+    const { index, attributes: { position } } = geometry;
+    const vertex = (i: number) => {
+      const v = index ? index.getX(i) : i;
+      return [position.getX(v), position.getY(v), position.getZ(v)].map(n => (Math.round(n * 1e3) + 0) / 1e3).join();
+    };
+    for (let i = 0; i < (index ?? position).count; i += 3) {
+      const key = [vertex(i), vertex(i + 1), vertex(i + 2)].sort().join(' ');
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  return finishes;
+}
+
+test('the packages draw the layout and the parts it has no elements for, and nothing else, in one mesh per finish', () => {
   const layout = getLayout();
   const materials = createMaterials();
-  const full = buildStructure(layout, materials);
-  const platform = createPlatform(materials);
-  const rest = buildStructure(layout, materials, platform.group);
-  const staticMeshes = [...platform.group.children, ...rest.children].filter(o => o instanceof Mesh);
-  expect(staticMeshes).toHaveLength(full.children.length);
-  for (const expected of full.children as Mesh[]) {
-    const actual = staticMeshes.find(o => o.material === expected.material)!;
-    expect(actual.geometry.index?.count).toBe(expected.geometry.index?.count);
-    expect(actual.geometry.attributes.position.count).toBe(expected.geometry.attributes.position.count);
-    expect(actual.castShadow).toBe(expected.castShadow);
+  const structure = buildStructure(layout, materials);
+  // The lounge, the light fixtures and the ladder and fenders are pieces of the layout, not elements of it.
+  const pieces = [buildFurniture(layout, materials), buildLights(layout, materials), buildProps({ ...layout, elements: [] }, materials, 0)];
+  // The layout's planters are solid. The soil bed inside each casts the shadow at its foot.
+  const beds = layout.elements.flatMap(e => {
+    if (e.type !== 'box' || e.kind !== 'planter') return [];
+    const { center: [x, y, z], size: [w, h, d] } = e;
+    return [new Mesh(new BoxGeometry(w - 0.12, 0.04, d - 0.12).translate(x, y + h / 2 - 0.06, z), materials.corten)];
+  });
+  expect(beds).toHaveLength(7);
+  const rig = buildRig(layout, materials, 0);
+  const expected = drawing([structure, ...pieces.map(p => p.group), ...beds]);
+  const actual = drawing([rig.building, rig.clutter, rig.props.group, rig.furniture.group, rig.lights.group]);
+  expect([...actual.keys()].sort()).toEqual([...expected.keys()].sort());
+  for (const [finish, triangles] of expected) {
+    const drawn = actual.get(finish)!;
+    const differ = [...new Set([...triangles.keys(), ...drawn.keys()])].filter(key => triangles.get(key) !== drawn.get(key));
+    expect(differ.slice(0, 3), `${finish}: ${differ.length} triangles missing or extra`).toEqual([]);
   }
-  expect(platform.glass[0]).toBe(staticMeshes.find(o => o.material === materials.glassThin));
-  let disposed = 0;
-  for (const material of Object.values(materials)) material.addEventListener('dispose', () => disposed++);
-  platform.dispose();
-  expect(disposed).toBe(0);
-  for (const mesh of [...full.children, ...rest.children] as Mesh[]) mesh.geometry.dispose();
-  for (const material of Object.values(materials)) material.dispose();
+  for (const { material, castShadow } of structure.children as Mesh[]) {
+    const own = (rig.building.children as Mesh[]).filter(o => o.material === material);
+    expect(own.map(o => o.castShadow), (material as Material).name).toEqual([castShadow]);
+  }
+  // Baked and hidden surfaces are apart, and in each batch a finish is one mesh.
+  for (const batch of [rig.building, rig.clutter]) {
+    expect(batch.children.every(o => o instanceof Mesh)).toBe(true);
+    expect(new Set((batch.children as Mesh[]).map(o => o.material)).size).toBe(batch.children.length);
+  }
+  expect((rig.clutter.children as Mesh[]).map(o => (o.material as Material).name).filter(Boolean).sort())
+    .toEqual(['lamp', 'mullion', 'rubber', 'steelGray']);
+  // The panes the probe bakes hide are the ones in the scene.
+  expect(rig.glass).toHaveLength(2);
+  expect(rig.glass).toEqual((rig.building.children as Mesh[]).filter(o => (o.material as Material).transparent));
+  for (const part of [...pieces, rig]) part.dispose();
+  disposeGeometry(new Group().add(structure, ...beds));
+  materials.dispose();
 });
 
-test('the game batches the platform by finish and keeps the lift and glass available for probe bakes', () => {
-  const layout = getLayout();
-  const owned = layout.elements.filter(e => e.platform);
-  expect(owned).toHaveLength(355);
-  expect(owned.every(e => e.render)).toBe(true);
-  expect(layout.elements.filter(e => e.render && !e.platform).map(e => e.kind)).toContain('windsock-pole');
-  expect(owned.filter(e => e.kind === 'terrace')).toHaveLength(4);
+test('the rig releases its geometry and its own finishes once, and leaves the host its own', () => {
+  const materials = createMaterials();
+  const rig = buildRig(getLayout(), materials, 1);
+  const scene = new Group().add(...rig.groups);
+  const released = new Map<object, number>();
+  const watch = (o: Material | Mesh['geometry']) => {
+    released.set(o, 0);
+    o.addEventListener('dispose', () => released.set(o, released.get(o)! + 1));
+  };
+  const all = new Set<Material | Mesh['geometry']>();
+  scene.traverse(o => {
+    if (o instanceof Mesh) all.add(o.geometry).add(o.material);
+  });
+  const borrowed: ReadonlySet<object> = materials.created();
+  for (const o of [...all, ...materials.created()]) if (!released.has(o)) watch(o);
+  rig.dispose();
+  expect(scene.children).toHaveLength(0);
+  const wrong = [...released].filter(([o, times]) => times !== (borrowed.has(o) ? 0 : 1));
+  expect(wrong.map(([o, times]) => [(o as Material).type, (o as Material).name, times])).toEqual([]);
+});
+
+test('the platform draws one mesh per finish by itself, with a lift that moves', () => {
   const model = createPlatform();
   const meshes = model.group.children.filter(o => o instanceof Mesh);
   expect(meshes).toHaveLength(9);
   expect(new Set(meshes.map(o => o.material)).size).toBe(meshes.length);
-  expect(model.glass).toEqual(meshes.filter(o => o.material.transparent));
-  expect(model.glass).toHaveLength(1);
+  const panes = meshes.filter(o => o.material.transparent);
+  expect(panes).toHaveLength(1);
+  expect(panes[0].castShadow).toBe(false);
   expect(model.lift.group.parent).toBe(model.group);
   const car = model.lift.group.getObjectByName('elevator-car')!;
   const lamp = car.getObjectByProperty('isPointLight', true) as PointLight;
@@ -127,6 +190,38 @@ test('the game batches the platform by finish and keeps the lift and glass avail
   expect(leaves()).toEqual([1.25, 0.25]);
   expect(lamp.intensity).toBe(1.5);
   model.dispose();
+});
+
+test('a host lights the platform by its own night, and collects geometry only with finishes of its own', () => {
+  const finishes = createMaterials();
+  const nightLights = uniform(0);
+  const into = new Fittings();
+  const model = createPlatform({ finishes, nightLights, into });
+  expect(model.group.children).toEqual([model.lift.group]);
+  const lamp = model.group.getObjectByProperty('isPointLight', true) as PointLight;
+  const inputs = { y: 3, stop: 0, doors: 0, destination: null, calling: null };
+  model.update(inputs);
+  expect(lamp.intensity).toBe(1.5);
+  nightLights.value = 1;
+  model.update(inputs);
+  expect(lamp.intensity).toBe(5.5);
+  model.dispose();
+  disposeGeometry(into.build('structure'));
+  // Finishes that a package made for itself would be left behind in the host's collector.
+  // @ts-expect-error
+  void (() => createPlatform({ into }));
+  // @ts-expect-error
+  void (() => createBridge({ into }));
+  finishes.dispose();
+});
+
+test('a lift can be shown with one landing', () => {
+  const { stops } = sharedDimensions.ELEVATOR;
+  for (const served of [stops, [stops[0]]]) {
+    const lift = createMovingLift(served);
+    expect(lift.group.children.filter(o => o.name === 'landing-doors').map(o => o.position.y)).toEqual([...served]);
+    lift.dispose();
+  }
 });
 
 test('only doors at the current stop open and the moving car carries the lamp', () => {
@@ -268,4 +363,26 @@ test('a standalone door retains its movement callback when resized', () => {
   expect(moves).toHaveLength(1);
   expect(moves[0]).toMatchObject({ id: 'open', type: 'slide', seconds: 0.3 });
   model.dispose();
+});
+
+test('a wall without doors gets an empty set, and each door comes first under its ID', () => {
+  const { glass, steelDark } = createMaterials();
+  const finishes = { glass, sill: steelDark, nightLights: uniform(0) };
+  const none = createSlidingDoors([], finishes);
+  expect(none.panels).toEqual([]);
+  expect(none.group.children).toHaveLength(0);
+  const { doors: defs } = getLayout();
+  const { group, panels, dispose } = createSlidingDoors(defs, finishes);
+  expect(group.children.slice(0, defs.length).map(o => o.name)).toEqual(defs.map(d => d.id));
+  defs.forEach((d, i) => expect(group.getObjectByName(d.id)!.children).toEqual([panels[i].group]));
+  // Taken down, the set releases what it made and leaves the host its glass and sill.
+  const released = new Map<Material, number>();
+  group.traverse(o => { if (o instanceof Mesh) released.set(o.material, 0); });
+  for (const material of released.keys()) material.addEventListener('dispose', () => released.set(material, released.get(material)! + 1));
+  new Group().add(group);
+  dispose();
+  expect(group.parent).toBeNull();
+  expect(released.size).toBeGreaterThan(5);
+  for (const [material, times] of released) expect(times, material.name).toBe(material === glass || material === steelDark ? 0 : 1);
+  none.dispose();
 });

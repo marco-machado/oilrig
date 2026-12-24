@@ -1,7 +1,10 @@
 import { Fittings, mergeAll } from '../../packages/shared/geometry/index.ts';
-import { disposeGeometry, disposeTree } from '../../packages/shared/geometry/finishes.ts';
-import { BoxGeometry, type BufferGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, SphereGeometry, Box3 } from 'three/webgpu';
+import { createMaterials as createFinishes, createState, disposeGeometry, disposeTree } from '../../packages/shared/geometry/finishes.ts';
+import { DIMS, getLayout, type Element, type Layout } from '@oilrig/shared';
+import { BoxGeometry, type BufferGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, SphereGeometry, Box3, Vector3 } from 'three/webgpu';
 import { expect, test } from 'vitest';
+import { createMaterials } from '../../apps/client/src/world/materials.ts';
+import { buildStructure } from '../../apps/client/src/world/structure.ts';
 
 function countDisposals(...geometries: BufferGeometry[]) {
   const counts = geometries.map(() => 0);
@@ -77,4 +80,49 @@ test('a tree is released once, instances included, and leaves what it borrowed',
     expect(materials.map(times => times())).toEqual(spared === 2 ? [0, 0] : [0, 1]);
     expect(host.children).toHaveLength(0);
   }
+});
+test('a set of finishes lists the same ones whatever was read, and knows which it has made', () => {
+  const set = createFinishes(createState());
+  const keys = Object.keys(set);
+  expect(keys).toContain('teak');
+  expect(set.created().size).toBe(0);
+  const { teak } = set;
+  expect(set.teak).toBe(teak);
+  expect(teak.name).toBe('teak');
+  expect([...set.created()]).toEqual([teak]);
+  expect(Object.keys(set)).toEqual(keys);
+  let released = 0;
+  teak.addEventListener('dispose', () => released++);
+  const copy = { ...set };
+  expect(Object.keys(copy)).toEqual(keys);
+  expect(new Set(Object.values(copy))).toEqual(set.created());
+  set.dispose();
+  expect(released).toBe(1);
+  expect(set.created().size).toBe(0);
+});
+
+const base = { id: 'probe', kind: 'probe', collide: false, render: true } as const;
+const draw = (element: Element) => {
+  const materials = createMaterials();
+  const layout: Layout = { ...getLayout(), elements: [element] };
+  const meshes = buildStructure(layout, materials).children as Mesh[];
+  return new Map(meshes.map(m => [(m.material as { name: string }).name, m]));
+};
+
+test('the structure builder turns a box as the layout does', () => {
+  const half = Math.SQRT1_2;
+  const box = draw({
+    ...base, type: 'box', material: 'concrete', center: [5, 1, 2], size: [4, 1, 2], rotation: [0, half, 0, half],
+  }).get('concrete')!;
+  const size = new Box3().setFromObject(box).getSize(new Vector3());
+  // A quarter turn about the vertical swaps its length and width.
+  [2, 1, 4].forEach((length, i) => expect(size.getComponent(i)).toBeCloseTo(length, 5));
+  expect(new Box3().setFromObject(box).getCenter(new Vector3()).distanceTo(new Vector3(5, 1, 2))).toBeLessThan(1e-6);
+});
+
+test('stairs and rails are drawn in the material the layout gives them', () => {
+  const stair = draw({ ...base, type: 'stair', material: 'teak', bottom: [0, 0, 0], top: [3, 2, 0], width: 1, risers: 10 });
+  expect([...stair.keys()].sort()).toEqual(['steelYellow', 'teak']);
+  const rail = draw({ ...base, type: 'rail', material: 'steelDark', points: [[0, 0, 0], [3, 0, 0]], height: DIMS.RAIL_HEIGHT });
+  expect([...rail.keys()]).toEqual(['steelDark']);
 });

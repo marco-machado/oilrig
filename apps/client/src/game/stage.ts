@@ -1,7 +1,6 @@
 import { NeutralToneMapping, PerspectiveCamera, type PointLight, Scene, Vector3, WebGPURenderer } from 'three/webgpu';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
-import { createPlatform } from '@oilrig/platform';
 import { buildStaticWorld, getLayout } from '@oilrig/shared';
 import { debugParams } from '../debug.ts';
 import { Atmosphere } from '../env/atmosphere.ts';
@@ -21,12 +20,9 @@ import { AtlasSunLightNode } from '../render/sunAtlas.ts';
 import { loadSettings } from '../ui/ui.ts';
 import { Doors } from '../world/doors.ts';
 import { Drone, DroneSound } from '../world/drone.ts';
-import { buildFurniture } from '../world/furniture.ts';
 import { InteriorLight } from '../world/interiorLight.ts';
-import { buildLights } from '../world/lights.ts';
-import { createMaterials } from '../world/materials/index.ts';
-import { buildProps } from '../world/props.ts';
-import { buildStructure } from '../world/structure.ts';
+import { createMaterials } from '../world/materials.ts';
+import { buildRig } from '../world/rig.ts';
 import { Tender } from '../world/tender.ts';
 import { showFatal } from '../ui/fatal.ts';
 
@@ -103,17 +99,10 @@ export async function buildStage(app: HTMLElement) {
   await setLoading('Generating the world…', 0.45);
   // World.
   const materials = createMaterials();
-  const platform = createPlatform(materials);
-  const structure = buildStructure(layout, materials, platform.group);
-  scene.add(platform.group, structure);
-  const props = buildProps(layout, materials, off.has('grass') ? 0 : q.grassDensity);
-  scene.add(props.group);
-  const lights = buildLights(layout, materials);
-  scene.add(lights.group);
+  const rig = buildRig(layout, materials, off.has('grass') ? 0 : q.grassDensity);
+  const { platform, props, lights, furniture } = rig;
   const doors = new Doors(layout, materials, sw);
-  scene.add(doors.group);
-  const furniture = buildFurniture(layout, materials);
-  scene.add(furniture.group);
+  scene.add(...rig.groups, doors.group);
   const atmosphere = new Atmosphere(renderer, scene, { shadowMapSize: q.shadowMapSize, shadowDistance: q.shadowDistance });
   const ocean = buildOcean(renderer, layout, q);
   if (!off.has('ocean')) scene.add(ocean.mesh);
@@ -143,21 +132,20 @@ export async function buildStage(app: HTMLElement) {
   };
   // Hidden while probes bake: anything transmissive or refractive (it would need its own
   // framebuffer copies at probe resolution) plus dynamic clutter.
-  const transmissive = structure.children.filter((o) => /glass/i.test(o.name));
   const interior = new InteriorLight(renderer, scene, [
     ocean.mesh,
     rain.group,
     avatars.group,
     props.group,
+    rig.clutter,
     doors.group,
     platform.lift.group,
-    ...platform.glass,
+    ...rig.glass,
     drone.group,
     drone.spray.mesh,
     tender.group,
     tender.lines,
-    ...furniture.dynamic,
-    ...transmissive,
+    ...furniture.flames,
   ]);
   const sound = new SoundEngine();
   sound.setVolume(settings.volume);

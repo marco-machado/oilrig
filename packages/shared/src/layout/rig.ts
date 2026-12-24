@@ -64,14 +64,13 @@ function padFixtures(b: LayoutBuilder) {
   }
   // Windsock on the north-east corner, with an obstruction light on top.
   const ws: Vec3 = [ox1 - 0.2, ny, oz0 + 0.2];
-  b.tube('windsock-pole', ws, [ws[0], ws[1] + 4.5, ws[2]], 0.06, 'steelGrey');
+  b.tube('windsock-pole', ws, [ws[0], ws[1] + 4.5, ws[2]], 0.06, 'steelGray');
   b.prop('windsock', [ws[0], ws[1] + 4.4, ws[2]]);
   b.light('obstruction', [ws[0], ws[1] + 4.7, ws[2]], 0xff2010, 4, 6);
 }
 
 /** Keep fixtures in construction order so existing element and light IDs stay stable. */
 export function buildRig(b: LayoutBuilder) {
-  const start = b.elements.length;
   buildPlatform(b, {
     walkway: () => walkwayLights(b),
     towerLamp: position => b.light('bulkhead', position, 0xffedd0, 8, 6),
@@ -79,8 +78,4 @@ export function buildRig(b: LayoutBuilder) {
     liftLamp: position => b.light('bulkhead', position, 0xffedd0, 8, 6),
     helipad: () => padFixtures(b),
   });
-  // The host supplies the windsock and its pole. Maps and the viewer still draw all elements.
-  for (const el of b.elements.slice(start)) {
-    if (el.render && el.kind !== 'windsock-pole') el.platform = true;
-  }
 }

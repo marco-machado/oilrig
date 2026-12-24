@@ -15,7 +15,7 @@ export function buildFurniture(b: LayoutBuilder) {
   const fx = -9;
   const fz = 11.6;
   b.furniture.push({ id: 'firepit', kind: 'firepit', name: 'Firepit', position: [fx, DECK, fz], size: [1.3, 0.42, 1.3], rotationY: 0 });
-  b.tube('firepit', [fx, DECK, fz], [fx, DECK + 0.42, fz], 0.65, 'steelGrey', { collide: true, render: false, surface: 'stone', object: 'firepit' });
+  b.tube('firepit', [fx, DECK, fz], [fx, DECK + 0.42, fz], 0.65, 'steelGray', { collide: true, render: false, surface: 'stone', object: 'firepit' });
   const lounge: Array<[string, string, number, number, number, number]> = [
     // Each sofa's front is 1.15 from the fire's edge (fire radius 0.65, sofa depth 0.9).
     ['lounge-sofa-south', 'Lounge sofa (south)', fx, fz + 2.25, NORTH, 2.6],

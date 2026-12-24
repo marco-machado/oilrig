@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",
+    "@oilrig/bridge": "workspace:*",
     "@oilrig/manta": "workspace:*",
     "@oilrig/model-api": "workspace:*",
     "@oilrig/platform": "workspace:*",

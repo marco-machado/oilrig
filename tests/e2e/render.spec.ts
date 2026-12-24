@@ -237,7 +237,7 @@ test('a sliding door is heard to stop as it stops', async ({ page }) => {
     const played: Array<{ seconds: number; at: number; offset: number; rate: number; cut: number }> = (window as any).__played;
     await sound.ready();
     const door = layout.doors[0];
-    const panel = doors.group.children[0];
+    const panel = doors.group.getObjectByName('panel');
     const away = [...player.position];
     const near = [door.center[0] - door.outward[0] * 1.5, door.center[1] - door.size[1] / 2 + 0.05, door.center[2] - door.outward[1] * 1.5];
 

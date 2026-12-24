@@ -1,11 +1,16 @@
 import type { Definition, Parameter, Parameters } from '@oilrig/model-api';
+import { dimensions } from './shell.ts';
+
+export {
+  AUTO_DOOR, type BridgeBuilder, type BridgeFinish, type BridgePart, buildBridge, dimensions, type Door, type DoorId, inDoorSensor,
+} from './shell.ts';
 
 const range = (label: string, initial: number, min = 0, max = 1): Parameter =>
   ({ type: 'range', label, min, max, step: 0.01, initial });
-const height = range('Ceiling height (m)', 3.2, 2.4, 5);
+const height = range('Ceiling height (m)', dimensions.height, 2.4, 5);
 // Columns are inset 0.4 m from the edge. Leave clearance for the moving panels and handles.
-const overhang = range('Roof overhang (m)', 2, 0.8, 4);
-const doorWidth = range('Door width (m)', 2.4, 1, 3);
+const overhang = range('Roof overhang (m)', dimensions.overhang, 0.8, 4);
+const doorWidth = range('Door width (m)', dimensions.doorWidth, 1, 3);
 const night = range('Header lighting', 0);
 const wetness = range('Wetness', 0);
 const door = { height, doorWidth, night, wetness };
@@ -22,8 +27,8 @@ export const definition: Definition = {
 
 const parts = {
   floor: {
-    width: range('Width (m)', 32, 1, 60), depth: range('Depth (m)', 14, 1, 40),
-    thickness: range('Thickness (m)', 0.22, 0.05, 1),
+    width: range('Width (m)', dimensions.width, 1, 60), depth: range('Depth (m)', dimensions.depth, 1, 40),
+    thickness: range('Thickness (m)', dimensions.floorThickness, 0.05, 1),
   },
   roof: { height, overhang },
   facade: {

@@ -1,3 +1,4 @@
+import { subtractRects } from '@oilrig/model-api';
 import { RAIL_HEIGHT } from './dims.ts';
 import type {
   BoxElement,
@@ -26,51 +27,6 @@ interface Opts {
   render?: boolean;
   surface?: Surface;
   object?: string;
-}
-
-/** Subtracts axis-aligned holes from a rectangle, returning disjoint rectangles. */
-export function subtractRects(outer: Rect, holes: Rect[]): Rect[] {
-  const clipped = holes
-    .map((h) => ({
-      x0: Math.max(h.x0, outer.x0),
-      x1: Math.min(h.x1, outer.x1),
-      z0: Math.max(h.z0, outer.z0),
-      z1: Math.min(h.z1, outer.z1),
-    }))
-    .filter((h) => h.x1 > h.x0 && h.z1 > h.z0);
-  const xs = [...new Set([outer.x0, outer.x1, ...clipped.flatMap((h) => [h.x0, h.x1])])].sort(
-    (a, b) => a - b,
-  );
-  const out: Rect[] = [];
-  for (let i = 0; i < xs.length - 1; i++) {
-    const x0 = xs[i];
-    const x1 = xs[i + 1];
-    const mid = (x0 + x1) / 2;
-    const blocks = clipped
-      .filter((h) => h.x0 <= mid && h.x1 >= mid)
-      .map((h) => [h.z0, h.z1] as const)
-      .sort((a, b) => a[0] - b[0]);
-    let z = outer.z0;
-    for (const [b0, b1] of blocks) {
-      if (b0 > z) out.push({ x0, x1, z0: z, z1: b0 });
-      z = Math.max(z, b1);
-    }
-    if (z < outer.z1) out.push({ x0, x1, z0: z, z1: outer.z1 });
-  }
-  // Merge vertically adjacent strips with identical z spans to keep the count low.
-  const merged: Rect[] = [];
-  for (const r of out) {
-    const prev = merged.find(
-      (m) => Math.abs(m.x1 - r.x0) < 1e-9 && Math.abs(m.z0 - r.z0) < 1e-9 && Math.abs(m.z1 - r.z1) < 1e-9,
-    );
-    if (prev) prev.x1 = r.x1;
-    else merged.push({ ...r });
-  }
-  return merged;
-}
-
-export function rectsOverlap(a: Rect, b: Rect, pad = 0): boolean {
-  return a.x0 < b.x1 + pad && a.x1 > b.x0 - pad && a.z0 < b.z1 + pad && a.z1 > b.z0 - pad;
 }
 
 export class LayoutBuilder {
@@ -193,7 +149,7 @@ export class LayoutBuilder {
       type: 'hull',
       id: this.nextId(kind),
       kind,
-      material: 'steelGrey',
+      material: 'steelGray',
       collide: true,
       render: false,
       surface,
@@ -234,7 +190,7 @@ export class LayoutBuilder {
     const cz = (a[1] + b[1]) / 2;
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
-    this.box(kind, [cx, (y0 + y1) / 2, cz], [len, y1 - y0, thickness], 'steelGrey', {
+    this.box(kind, [cx, (y0 + y1) / 2, cz], [len, y1 - y0, thickness], 'steelGray', {
       render: false,
       collide: true,
       rotation: quatY(-angle),
@@ -259,7 +215,7 @@ export class LayoutBuilder {
       // Rotation about +y: local (x, z) -> (x cos + z sin, -x sin + z cos).
       const wx = px + lx * c + lz * s;
       const wz = pz - lx * s + lz * c;
-      this.box(def.kind, [wx, py + (y0 + y1) / 2, wz], [w, y1 - y0, d], 'steelGrey', {
+      this.box(def.kind, [wx, py + (y0 + y1) / 2, wz], [w, y1 - y0, d], 'steelGray', {
         render: false,
         collide: true,
         surface,

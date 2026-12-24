@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Box3, Group, InstancedMesh, Matrix4, Mesh, PointLight, Vector3 } from 'three/webgpu';
+import { Box3, Group, InstancedMesh, Material, Matrix4, Mesh, PointLight, Vector3 } from 'three/webgpu';
 import { preset, Registry } from '@oilrig/model-api';
 import * as lighting from '@oilrig/lighting';
 import * as bollard from '@oilrig/lighting/bollard-lamp';
@@ -21,6 +21,8 @@ import * as ladder from '@oilrig/deck-equipment/boarding-ladder';
 import * as fender from '@oilrig/deck-equipment/dock-fender';
 import * as line from '@oilrig/deck-equipment/mooring-line';
 import * as tender from '@oilrig/tender';
+import { Fittings } from '../../packages/shared/geometry/index.ts';
+import { createMaterials, createState } from '../../packages/shared/geometry/finishes.ts';
 
 const fixtures = [bollard, edge, flood, downlight, bulkhead, obstruction];
 const models = [lighting, ...fixtures, landscaping, planter, grass, furniture, sofa, firepit, fire,
@@ -28,6 +30,76 @@ const models = [lighting, ...fixtures, landscaping, planter, grass, furniture, s
 const lamp = (group: Group) => group.getObjectByProperty('isPointLight', true) as PointLight;
 
 describe('private world model factories', () => {
+  it('flashes an obstruction light at one rate, by itself or among a host\'s lights', () => {
+    const finishes = createMaterials(createState());
+    const sequence = (blinkRate?: number) => {
+      const inputs: { blinkRate?: number } = blinkRate === undefined ? {} : { blinkRate };
+      const alone = obstruction.createModel(blinkRate === undefined ? {} : { blinkRate });
+      const placed = lighting.createLighting({
+        ...inputs, finishes,
+        lamps: [{ fixture: 'obstruction-light', position: [0, 0, 0], color: 0xff0000, intensity: 1, distance: 5 }],
+      });
+      const seen = Array.from({ length: 40 }, (_, i) => {
+        alone.update(i ? 0.1 : 0, { night: 1 });
+        placed.update(i * 0.1, 1);
+        return [lamp(alone.group), lamp(placed.group)].map(l => l.intensity);
+      });
+      const [a, b] = [0, 1].map(i => {
+        const brightest = Math.max(...seen.map(s => s[i]));
+        return seen.map(s => s[i] > brightest / 2);
+      });
+      expect(a).toEqual(b);
+      return a;
+    };
+    const usual = sequence();
+    expect(new Set(usual).size).toBe(2);
+    expect(sequence(0.5)).toEqual(usual);
+    expect(sequence(2)).not.toEqual(usual);
+    expect(new Set(sequence(0))).toEqual(new Set([true]));
+  });
+
+  it('collects each fixture where its host sends it, and makes only the lenses it needs', () => {
+    const finishes = createMaterials(createState());
+    const { lamp: white, mullion, steelGray } = finishes;
+    const id = () => new Material().id;
+    const first = id();
+    const bollards = lighting.createLighting({ finishes, fixtures: [{ fixture: 'bollard-lamp', position: [0, 0, 0] }] });
+    expect(id() - first).toBe(1);
+    bollards.dispose();
+    const building = new Fittings(), clutter = new Fittings();
+    const lights = lighting.createLighting({
+      finishes,
+      fixtures: (['obstruction-light', 'downlight', 'helipad-edge-light', 'floodlight'] as const).map(fixture => ({ fixture, position: [0, 0, 0] })),
+      into: fixture => (fixture === 'obstruction-light' || fixture === 'downlight' ? building : clutter),
+    });
+    expect(lights.group.children).toHaveLength(0);
+    const [inBuilding, inClutter] = [building, clutter].map(parts => (parts.build('parts').children as Mesh[]).map(o => o.material as Material));
+    expect(inBuilding).toEqual([inBuilding[0], white]);
+    expect(inClutter).toEqual([inClutter[0], steelGray, white]);
+    const lenses = [inBuilding[0], inClutter[0]];
+    const released: Material[] = [];
+    for (const material of [...lenses, white, mullion, steelGray]) material.addEventListener('dispose', () => released.push(material));
+    lights.dispose();
+    expect(new Set(released)).toEqual(new Set(lenses));
+    expect(released).toHaveLength(2);
+  });
+
+  it('places equipment that stands still without any wind', () => {
+    const finishes = createMaterials(createState());
+    const masts = new Fittings(), rest = new Fittings();
+    const fixed = equipment.createDeckEquipment({
+      finishes, masts: [{ base: [0, 0, 0], top: [0, 5, 0], radius: 0.06 }], fenders: [[1, 0, 0]],
+      into: part => (part === 'masts' ? masts : rest),
+    });
+    fixed.update();
+    expect(fixed.group.children).toHaveLength(0);
+    expect([masts, rest].map(parts => (parts.build('parts').children as Mesh[]).map(o => o.material))).toEqual([[finishes.steelGray], [finishes.rubber]]);
+    // A sock cannot fly without wind.
+    // @ts-expect-error
+    void (() => equipment.createDeckEquipment({ finishes, windsocks: [[0, 5, 0]] }));
+    fixed.dispose();
+  });
+
   it('registers every root and individual asset with distinct preset IDs', () => {
     const registry = new Registry(models.map(m => m.definition));
     for (const { definition, createModel } of models) {
@@ -114,7 +186,8 @@ describe('private world model factories', () => {
   it('builds three sofas around the animated fire and releases changed geometry', () => {
     const lounge = furniture.createModel();
     expect(lounge.group.getObjectsByProperty('name', 'sofa')).toHaveLength(3);
-    expect(lounge.group.getObjectByName('flames')?.children).toHaveLength(3);
+    // Three crossed sheets, two triangles each, in one draw.
+    expect((lounge.group.getObjectByName('flames') as Mesh).geometry.index?.count).toBe(3 * 2 * 3);
     const light = lamp(lounge.group);
     const first = light.intensity;
     lounge.update(0.1);

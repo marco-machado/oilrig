@@ -10,11 +10,9 @@ import { levels, type Level } from './levels.ts';
 
 const { HELIPAD, TENDER } = DIMS;
 const palette: Record<MaterialId, number> = {
-  steelYellow: 0x68afb9, steelDark: 0x234860, steelGrey: 0x8cbbca, grating: 0x32596e,
+  steelYellow: 0x68afb9, steelDark: 0x234860, steelGray: 0x8cbbca, grating: 0x32596e,
   net: 0x578893, teak: 0x3b6e7e, concrete: 0x558e9b, plaster: 0xc1e1eb,
-  mullion: 0xabeaf2, glass: 0x88e9ff, glassThin: 0x5bd6e9, helideck: 0x23535d,
-  rubber: 0x27485a, corten: 0x72b3ab, soil: 0x223341, lamp: 0xffdc90, fabric: 0xdaecec,
-  oak: 0x46757c, stone: 0x264358,
+  mullion: 0xabeaf2, glass: 0x88e9ff, glassThin: 0x5bd6e9, helideck: 0x23535d, corten: 0x72b3ab,
 };
 
 // Use the same geometry as the world. Leave the roof off so the Bridge stays readable.

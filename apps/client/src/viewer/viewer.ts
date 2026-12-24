@@ -23,7 +23,7 @@ import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer
 import '../ui/components.css';
 import './viewer.css';
 import { U } from '../state.ts';
-import { createMaterials } from '../world/materials/index.ts';
+import { createMaterials } from '../world/materials.ts';
 import { type Built, CATALOG, CATEGORIES, type Control, type Entry } from './catalog.ts';
 
 // Standalone object viewer: every object the game builds, one at a time on a studio floor

@@ -1,4 +1,4 @@
-export interface Rect { x0: number; x1: number; z0: number; z1: number }
+import type { Rect } from '@oilrig/model-api';
 
 export const SEABED = -30;
 export const BRIDGE_FOOTPRINT = { x0: -24, x1: 8, z0: -12, z1: 2 } as const;

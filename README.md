@@ -87,6 +87,7 @@ See **[Configuration & Deployment](docs/deployment.md)** for environment variabl
 | [AI Agents](docs/agents.md) | API keys, MCP tools, REST/SSE endpoints, navmesh & perception |
 | [Configuration & Deployment](docs/deployment.md) | Environment variables, Docker, reverse proxy, Coolify, smoke checks |
 | [Development](docs/development.md) | Local workflows, grouped `pnpm` scripts, URL debug parameters, workspace layout |
+| [Model packages](docs/model-packages.md) | Aircraft, characters, world and environment models, their source directories and where each is used |
 | [Design Studio](docs/design-studio/README.md) | Neutral 3D stage, model catalog, GLB/JS/HTML exports, [model architecture](docs/design-studio/architecture.md) |
 | [Architecture](docs/codebase/ARCHITECTURE.md) | System boundaries, [platform integration](docs/design-studio/architecture.md#platform-in-the-game), [tech stack](docs/codebase/STACK.md), [structure](docs/codebase/STRUCTURE.md) |
 | [Performance](docs/webgpu-performance.md) | WebGPU optimization write-up and [benchmark suites](docs/performance.md) |

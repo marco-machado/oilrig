@@ -17,7 +17,6 @@ apps/design-studio ──► model-studio ──► model-api
 
 apps/client ─────────► Manta and Rescue visual factories, shared/geometry
         ├────────────► @oilrig/platform ──► shared/geometry
-        ├────────────► @oilrig/platform/elevator (object viewer)
         └────────────► @oilrig/platform/audio and @oilrig/audio
 
 apps/client ─┐
@@ -43,11 +42,11 @@ apps/server ─┘                      └──► @oilrig/platform/definition
 
 The [shared layout adapter](../../packages/shared/src/layout/rig.ts) and the [visual factory](../../packages/models/world/platform/src/factory.ts) both call `buildPlatform`. The adapter imports it through `@oilrig/platform/definition`, and adds the game’s fixtures. The Bridge follows the same way: [its adapter](../../packages/shared/src/layout/bridge.ts) calls `buildBridge` from `@oilrig/bridge/definition`. The layout retains the invisible ramps, guards and walls used for collision.
 
-[`buildRig`](../../apps/client/src/world/rig.ts) passes the game’s materials to `createPlatform` and the other world factories, with a `Fittings` collector for their still geometry (`into`). A collector always comes with the host’s own finishes, and `createLighting` and `createDeckEquipment` ask for one part by part. There are two collectors: `building`, which the light probes see, and `clutter`, which is hidden while they bake. Each draws one mesh per finish across all packages, and `buildRig` owns their geometry. Every factory’s `dispose()` releases what it made, once, and leaves what it borrowed, so the host may dispose its finishes before or after. Without a collector a factory returns its geometry in its own `group`. [The structure builder](../../apps/client/src/world/structure.ts) draws the layout’s elements on their own for the map and the object viewer. [The stage](../../apps/client/src/game/stage.ts) excludes the moving lift and platform glass from light probe bakes.
+[`buildRig`](../../apps/client/src/world/rig.ts) passes the game’s materials to `createPlatform` and the other world factories, with a `Fittings` collector for their still geometry (`into`). A collector always comes with the host’s own finishes, and `createLighting` and `createDeckEquipment` ask for one part by part. There are two collectors: `building`, which the light probes see, and `clutter`, which is hidden while they bake. Each draws one mesh per finish across all packages, and `buildRig` owns their geometry. Every factory’s `dispose()` releases what it made, once, and leaves what it borrowed, so the host may dispose its finishes before or after. Without a collector a factory returns its geometry in its own `group`. [The structure builder](../../apps/client/src/world/structure.ts) draws the layout’s elements on their own for the map. [The stage](../../apps/client/src/game/stage.ts) excludes the moving lift and platform glass from light probe bakes.
 
 The [shared elevator timeline](../../packages/shared/src/sim/elevator.ts) determines the car height, stop and door opening. `Game.updatePlatform` supplies the pose, destination and pending call before the first probe bake and on each frame. The [frame loop](../../apps/client/src/game/frame.ts) drives the motor sound and triggers door and chime cues through `@oilrig/platform/audio`.
 
-The standalone `createModel()` factory keeps sections individually selectable. The [Studio adapter](../../apps/design-studio/src/world.ts) uses this factory with the floor at sea level. Oilrig’s [object viewer](../../apps/client/src/viewer/catalog.ts) uses the layout for individual assemblies and `createMovingLift()` from `@oilrig/platform/elevator` for the car and landing doors.
+The standalone `createModel()` factory keeps sections individually selectable. The [Studio adapter](../../apps/design-studio/src/world.ts) uses this factory with the floor at sea level.
 
 ### World and environment packages in the game
 

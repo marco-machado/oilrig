@@ -21,9 +21,6 @@ const FIXTURES: Partial<Record<PropKind, Lamp['fixture']>> = {
   flood: 'floodlight',
 };
 
-/** Whether `buildLights` draws a prop. `buildProps` draws the others. */
-export const isFixture = (kind: PropKind) => kind in FIXTURES;
-
 const STANDING = new Set(Object.values(FIXTURES));
 
 /**

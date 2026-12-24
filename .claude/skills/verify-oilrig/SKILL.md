@@ -61,8 +61,8 @@ everything else as deployed, then waits until all of this is true:
 their server and start no other unasked. Then either
 
 - `$V up --attach http://localhost:5173` starts only the browser and drives their server.
-  It opens the game only with `?offline` (which touches nothing shared) and static pages
-  (`/map.html`, `/viewer.html`); `api` is refused. Do not sign in or sign up there. Enough for
+  It opens the game only with `?offline` (which touches nothing shared) and the static
+  map page (`/map.html`); `api` is refused. Do not sign in or sign up there. Enough for
   `features/fixed-scenes.md` and `features/platform-map.md`, and for the offline entry of other features.
 - `$V up --beside` starts this run's own server next to theirs. Pass it only after the person
   has said so in this conversation.

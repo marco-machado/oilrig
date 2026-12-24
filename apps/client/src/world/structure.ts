@@ -3,7 +3,7 @@ import { Structure, type StructureFinish } from '@oilrig/geometry/structure';
 import { DIMS, type Layout } from '@oilrig/shared';
 import type { Group, Material } from 'three/webgpu';
 
-/** Draws layout elements from their data, one mesh per finish. The map and the object viewer use it: in the game the model packages draw them. */
+/** Draws layout elements from their data, one mesh per finish. The map uses it: in the game the model packages draw them. */
 export function buildStructure(layout: Layout, materials: Readonly<Record<StructureFinish, Material>>): Group {
   const parts = new Fittings();
   const b = new Structure(materials, parts);

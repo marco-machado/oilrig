@@ -18,7 +18,7 @@ Platform paths and boundaries verified on 2026-12-24 at `6f68c5c`.
 | `packages/model-studio/` | Reusable inspector, player and file support | `packages/model-studio/src/index.ts` |
 | `apps/design-studio/` | Independent neutral viewer and editor | `apps/design-studio/src/main.ts` |
 | `apps/server/` | `@oilrig/server`: the one Node process (HTTP, `/ws`, `/auth`, `/api/v1`, `/mcp`, static files, SQLite) | `apps/server/src/server.ts` |
-| `apps/client/` | `@oilrig/client`: Vite app (game, sign-up, map, object viewer) | `apps/client/vite.config.ts` |
+| `apps/client/` | `@oilrig/client`: Vite app (game, sign-up, map) | `apps/client/vite.config.ts` |
 | `tests/unit/` | Vitest project `unit`: shared code and the world driven directly | `vitest.config.ts` |
 | `tests/server/` | Vitest project `server`: the real server over HTTP and WebSockets | `tests/server/helpers.ts` |
 | `tests/e2e/` | Playwright specs (render, auth, map, design-studio, perf, trace, screenshots) | `playwright.config.ts` |
@@ -35,7 +35,7 @@ Not source (gitignored): `node_modules`, `dist`, `bench-results/` (1.1 GB), `out
 ### 2) Entry Points
 
 - Main runtime entry: `apps/server/src/main.ts` (reads env, calls `startServer`, handles SIGINT/SIGTERM).
-- Client entries (Vite `rolldownOptions.input`): `index.html` -> `src/main.ts` (game), `signup.html` -> `src/signup.ts`, `map.html` -> `src/map/`, `viewer.html` -> `src/viewer/`.
+- Client entries (Vite `rolldownOptions.input`): `index.html` -> `src/main.ts` (game), `signup.html` -> `src/signup.ts`, `map.html` -> `src/map/`.
 - Studio entry at `apps/design-studio/index.html` loads `src/main.ts` and builds to `apps/design-studio/dist/design-studio.html`.
 - Secondary entry points: `scripts/dev.ts` (spawns the server under `node --watch-path` plus Vite), `scripts/check.ts`, `scripts/verify-auth.ts`, `scripts/bench.ts`, `scripts/smoke.ts`, `scripts/bot.ts`, `scripts/sfx.ts`, `scripts/trace-report.ts`.
 - How entry is selected: `package.json` scripts (`start`, `dev`, `build`, `studio`); the Docker `CMD` is `node apps/server/src/main.ts`.
@@ -62,7 +62,7 @@ Not source (gitignored): `node_modules`, `dist`, `bench-results/` (1.1 GB), `out
 
 - File naming pattern: camelCase `.ts` in the client (`stableClusteredLighting.ts`, `avatarBody.ts`, `chaseCamera.ts`); lower-case single words in server and shared; two kebab-case exceptions (`apps/server/src/db/world-store.ts`, `tests/unit/chat-command.test.ts`). Tests are `<topic>.test.ts` (Vitest) and `<topic>.spec.ts` (Playwright).
 - Directory organization pattern: by domain within each package (`world`, `agents`, `api`, `auth`, `db`; `layout`, `physics`, `sim`, `protocol`, `net`), not by technical layer.
-- Workspace imports use public entry points. The simulation imports `@oilrig/platform/definition`. The client uses `@oilrig/platform`, `@oilrig/platform/audio` and `@oilrig/platform/elevator`. The shared package exposes `src/*` through `@oilrig/shared/*`. Relative TypeScript imports carry the `.ts` extension. Tests import server code relatively (`../../apps/server/src/...`). One tsconfig `paths` entry maps `@dimforge/rapier3d-compat` to the browser package's types for the client.
+- Workspace imports use public entry points. The simulation imports `@oilrig/platform/definition`. The client uses `@oilrig/platform` and `@oilrig/platform/audio`. The shared package exposes `src/*` through `@oilrig/shared/*`. Relative TypeScript imports carry the `.ts` extension. Tests import server code relatively (`../../apps/server/src/...`). One tsconfig `paths` entry maps `@dimforge/rapier3d-compat` to the browser package's types for the client.
 
 ### 5) Evidence
 

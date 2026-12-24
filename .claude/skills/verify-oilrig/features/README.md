@@ -85,4 +85,4 @@ proof of them is exploratory and should say so: the elevator, the drone (boardin
 autopilot, its schedule), jumping, the chase view (V), Settings, the Performance sheet and F3
 overlay, the screenshot key (P), renaming and changing the password in the Account panel, a
 gamepad, the page shown to a browser without WebGPU (`pnpm test:refused` covers it), the Design
-Studio (`pnpm studio`), the object viewer (`/viewer.html`) and the interface page (`pnpm ui-page`).
+Studio (`pnpm studio`) and the interface page (`pnpm ui-page`).

@@ -112,7 +112,7 @@ apps/server               Single Node 24 process (runs .ts directly):
   src/api                 REST + OpenAPI 3.1, SSE event log, MCP endpoint, API keys & rate limiter.
 apps/client               Three.js WebGPU renderer, TSL FFT ocean & GPU readback, physical sky,
                           procedural materials, clustered lighting, post-processing, audio, UI,
-                          Platform Map (map.html) and Object Viewer (viewer.html).
+                          Platform Map (map.html).
 ```
 
 All workspaces are private to this repository. The game and Studio import the same model factories, while the server reads only approved aircraft definitions. The client predicts local movement with the shared `CharacterMotor`, and the server validates poses against the same Rapier colliders.

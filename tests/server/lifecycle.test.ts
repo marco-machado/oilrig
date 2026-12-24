@@ -237,7 +237,7 @@ describe('a connection that drops', () => {
 describe('the built client', () => {
   it('serves each page at its address, the game for unknown ones, and 404 for missing files and endpoints', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'oilrig-client-'));
-    for (const page of ['index', 'signup', 'viewer']) writeFileSync(path.join(dir, `${page}.html`), `<title>${page}</title>`);
+    for (const page of ['index', 'signup', 'map']) writeFileSync(path.join(dir, `${page}.html`), `<title>${page}</title>`);
     mkdirSync(path.join(dir, 'assets'));
     writeFileSync(path.join(dir, 'assets', 'main-abc123.js'), 'export {};');
     // As the build leaves them: a Brotli copy beside a script, and a sound under its plain name.
@@ -247,7 +247,7 @@ describe('the built client', () => {
     const site = await startTestServer({ STATIC_DIR: dir });
     try {
       const get = (p: string) => request(p, { server: site });
-      for (const [address, page] of [['/', 'index'], ['/signup', 'signup'], ['/signup.html', 'signup'], ['/viewer', 'viewer'], ['/some/room', 'index']]) {
+      for (const [address, page] of [['/', 'index'], ['/signup', 'signup'], ['/signup.html', 'signup'], ['/map', 'map'], ['/some/room', 'index']]) {
         const res = await get(address);
         expect(res.status, address).toBe(200);
         expect(res.headers.get('content-type'), address).toMatch(/text\/html/);

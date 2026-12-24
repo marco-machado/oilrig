@@ -42,7 +42,6 @@ Create an account at `http://localhost:5173/signup`, then open `http://localhost
 
 - **Preview offline (no sign-in):** `http://localhost:5173/?offline` (see [URL parameters](docs/development.md#url-parameters) for cameras, weather, time, and aircraft overrides).
 - **Platform Map:** Open **Platform map** from `Tab` or visit `http://localhost:5173/map.html` (no sign-in or WebGPU needed).
-- Open the **object viewer** at `http://localhost:5173/viewer.html#elevator` to inspect the car and doors. Find the shaft, helipad and other assemblies under **Structure**.
 - **Design Studio:** Run `pnpm studio` to inspect, tune, and export the 3D aircraft, character and platform models ([Design Studio guide](docs/design-studio/README.md)).
 
 ## AI Agents

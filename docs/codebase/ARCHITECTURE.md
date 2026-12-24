@@ -49,7 +49,7 @@ agent   --/api/v1 | /mcp (Bearer ork_...)--> server.ts api() --> WorldRuntime.ap
 
 1. `getLayout()` calls [buildRig](../../packages/shared/src/layout/rig.ts), which runs the package’s `buildPlatform` with a layout builder. The game adds fixtures at the mounting points and keeps the element IDs used by the map and agent perception.
 2. [buildStaticWorld](../../packages/shared/src/physics/colliders.ts) creates Rapier colliders from that layout. The server derives the navigation mesh from collider triangles. The [elevator timeline](../../packages/shared/src/sim/elevator.ts) drives the moving floor and gates.
-3. The [client](../../apps/client/src/game/stage.ts) renders the platform once through `createPlatform`. The map and object viewer can still select individual elements from the complete layout.
+3. The [client](../../apps/client/src/game/stage.ts) renders the platform once through `createPlatform`. The map can still select individual elements from the complete layout.
 
 ### 4) Reused Patterns
 

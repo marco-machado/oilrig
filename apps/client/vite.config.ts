@@ -63,7 +63,6 @@ export default defineConfig({
           input: {
             main: resolve(import.meta.dirname, 'index.html'),
             map: resolve(import.meta.dirname, 'map.html'),
-            viewer: resolve(import.meta.dirname, 'viewer.html'),
             signup: resolve(import.meta.dirname, 'signup.html'),
           },
         },

@@ -12,9 +12,7 @@ import '../signup.css';
 import './page.css';
 import gameHtml from '../../index.html?raw';
 import mapHtml from '../../map.html?raw';
-import viewerHtml from '../../viewer.html?raw';
 import mapCss from '../map/map.css?inline';
-import viewerCss from '../viewer/viewer.css?inline';
 import { studioHtml, studioCss, studioCatalog as models } from 'virtual:studio-gallery';
 import bridgePicture from '../../../../docs/screenshots/bridge.webp';
 import firepitPicture from '../../../../docs/screenshots/firepit-lounge.webp';
@@ -686,9 +684,7 @@ page.append(
 // ---------------------------------------------------------------- other pages
 
 {
-  const e = part('tools', 'Other pages', 'Map, objects and Design Studio', 'Three pages with styles of their own. Their markup and styles are the real ones; the 3D views are left out (the map shows its flat plan instead), and the lists hold examples.');
-  const placeholder = (text: string) =>
-    el('div', { style: 'position: absolute; inset: 0; display: grid; place-items: center; font: 500 11px/1.3 ui-monospace, monospace; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.45; pointer-events: none' }, text);
+  const e = part('tools', 'Other pages', 'Map and Design Studio', 'Two pages with styles of their own. Their markup and styles are the real ones; the 3D views are left out (the map shows its flat plan instead), and the lists hold examples.');
   const pick = (root: ParentNode) => <T extends Element = HTMLElement>(selector: string) => {
     const found = root.querySelector<T>(selector);
     if (!found) throw new Error(`No ${selector}`);
@@ -742,62 +738,6 @@ page.append(
       show(level);
       html.addEventListener('click', (ev) => (ev.target as Element).closest?.('a') && ev.preventDefault());
     });
-
-  board(e, 'Objects', 'At /viewer.html: every object in the world on its own, with the controls each one offers.', { css: `${pageCSS()}\n${viewerCss}`, bodyClass: 'viewer' }, (html, body) => {
-    body.innerHTML = bodyOf(viewerHtml);
-    const $ = pick(html);
-    const h = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...children: Array<Node | string>) => {
-      const node = document.createElement(tag);
-      Object.assign(node, props);
-      node.append(...children);
-      return node;
-    };
-    const lists: Array<[string, Array<[string, number | null]>]> = [
-      ['Vehicles', [['Manta', null], ['Tender', null]]],
-      ['People', [['Avatar', null]]],
-      ['Furniture', [['Outdoor sofa', 3], ['Firepit', 1]]],
-      ['Fittings', [['Sliding glass door', 4], ['Elevator car', null], ['Windsock', 1], ['Ladder', 2]]],
-      ['Light fixtures', [['Bollard lamp', 14], ['Helipad edge light', 16], ['Floodlight', 4], ['Downlight', 22]]],
-    ];
-    for (const [category, items] of lists) {
-      const list = h('ul');
-      for (const [name, count] of items) {
-        const b = h('button', { type: 'button' }, h('span', {}, name), ...(count === null ? [] : [h('span', { className: 'v-count', title: `${count} in the layout` }, String(count))]));
-        if (name === 'Bollard lamp') b.setAttribute('aria-current', 'true');
-        list.append(h('li', {}, b));
-      }
-      $('.v-items').append(h('section', {}, h('h2', {}, category), list));
-    }
-    $('.v-stage').append(placeholder('The object is drawn here'));
-    const brightness = h('input', { id: 'c0', type: 'range', min: '0', max: '2', step: '0.05', value: '1' });
-    const out = h('output', {}, '100%');
-    brightness.addEventListener('input', () => (out.textContent = `${Math.round(Number(brightness.value) * 100)}%`));
-    $('.v-info').replaceChildren(
-      h('p', { className: 'v-cat' }, 'Light fixtures'),
-      h('h2', {}, 'Bollard lamp'),
-      h('p', { className: 'v-about' }, 'Low lamp posts along the terrace paths. The band under the cap glows at night and lights the deck around it.'),
-      h('dl', { className: 'v-facts' },
-        h('dt', {}, 'Size'), h('dd', {}, '16 cm wide × 16 cm deep × 90 cm high'),
-        h('dt', {}, 'Geometry'), h('dd', {}, '412 triangles in 3 meshes'),
-        h('dt', {}, 'In the game'), h('dd', {}, h('details', {}, h('summary', {}, '14 in the layout'), h('p', { className: 'v-ids' }, h('code', {}, 'bollard-1'), h('code', {}, 'bollard-2'), h('code', {}, 'bollard-3')))),
-        h('dt', {}, 'Built by'), h('dd', {}, h('code', {}, 'apps/client', h('wbr'), '/src', h('wbr'), '/world', h('wbr'), '/fixtures.ts'))),
-      h('h3', {}, 'Try it'),
-      h('div', { className: 'v-controls' },
-        h('div', { className: 'v-row v-range' }, h('div', { className: 'v-row-head' }, h('label', { htmlFor: 'c0' }, 'Brightness'), out), brightness),
-        h('div', { className: 'v-row v-toggle' }, h('input', { id: 'c1', type: 'checkbox', checked: true }), h('label', { htmlFor: 'c1' }, 'Lit')),
-        h('div', { className: 'v-row' }, h('label', { htmlFor: 'c2' }, 'Finish'), h('select', { id: 'c2' }, h('option', {}, 'Powder-coated steel'), h('option', {}, 'Brushed steel'))),
-        h('div', { className: 'v-row v-inline' }, h('label', { htmlFor: 'c3' }, 'Glow'), h('input', { id: 'c3', type: 'color', value: '#ffd9a0' })),
-        h('div', { className: 'v-row' }, h('label', { htmlFor: 'c4' }, 'Says'), h('div', { className: 'v-text' }, h('input', { id: 'c4', type: 'text', value: 'Hello from the deck' }), h('button', { type: 'button', className: 'v-btn' }, 'Say')))),
-    );
-    for (const seg of html.querySelectorAll('.v-seg')) {
-      seg.addEventListener('click', (ev) => {
-        const b = (ev.target as Element).closest('button');
-        if (b) for (const o of seg.querySelectorAll('button')) o.setAttribute('aria-pressed', String(o === b));
-      });
-    }
-    const spin = $('[data-act="spin"]');
-    spin.addEventListener('click', () => spin.setAttribute('aria-pressed', String(spin.getAttribute('aria-pressed') !== 'true')));
-  });
 
   // The gallery build supplies plain catalog data from the Studio.
   const studio = (title: string, caption: string, night: boolean) =>

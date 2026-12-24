@@ -7,7 +7,7 @@ import { DIMS, type Vec3, type VesselDef } from '@oilrig/shared';
 import type { MaterialSet } from './materials.ts';
 
 /** The game's teak runs along the world's x, and so does the moored hull: its planks lie from bow to stern. */
-export const tenderFinishes = ({ teak, steelGray }: MaterialSet): TenderFinishes => ({ deck: teak, steel: steelGray });
+const tenderFinishes = ({ teak, steelGray }: MaterialSet): TenderFinishes => ({ deck: teak, steel: steelGray });
 
 // A rigid-inflatable tender moored at the boat landing. Its heave, pitch and roll follow
 // the ocean heights read back from the GPU at five points around the hull.
@@ -16,7 +16,7 @@ export const tenderFinishes = ({ teak, steelGray }: MaterialSet): TenderFinishes
 const ROPE_SHADE = 0.5625;
 
 /** The mooring lines from the hull's cleats to the landing edge, in world space. */
-export class MooringLines {
+class MooringLines {
   readonly mesh: InstancedMesh;
   private readonly hull: Object3D;
   private readonly ends: Array<{ cleat: Vec3; bollard: Vector3 }>;

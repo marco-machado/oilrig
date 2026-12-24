@@ -34,6 +34,7 @@ agent   --/api/v1 | /mcp (Bearer ork_...)--> server.ts api() --> WorldRuntime.ap
 
 | Layer or module | Owns | Must not own | Evidence |
 |-----------------|------|--------------|----------|
+| `buildRig` | The world packages' visuals built with the game's materials, still geometry collected into one mesh per finish | Movement, sensors, lights' levels | [Client rig](../../apps/client/src/world/rig.ts) |
 | `@oilrig/platform` | Platform dimensions and drawing, static meshes, moving lift and lift sounds | Rapier world, navigation or lift scheduling | [Definition](../../packages/models/world/platform/src/definition.ts), [factory](../../packages/models/world/platform/src/factory.ts), [audio](../../packages/models/world/platform/audio/index.ts) |
 | `packages/shared` | Layout data, colliders, motor, sims, protocol schemas, constants (`WORLD`, `PLAYER`, `NET`) | Anything side-specific | `packages/shared/src/index.ts`, `config.ts` |
 | `server.ts` | Listener, WS upgrade and heartbeat, static files with ETag/Brotli, world boot/idle/close | World rules | `apps/server/src/server.ts` |
@@ -48,7 +49,7 @@ agent   --/api/v1 | /mcp (Bearer ork_...)--> server.ts api() --> WorldRuntime.ap
 
 1. `getLayout()` calls [buildRig](../../packages/shared/src/layout/rig.ts), which runs the package’s `buildPlatform` with a layout builder. The game adds fixtures at the mounting points and keeps the element IDs used by the map and agent perception.
 2. [buildStaticWorld](../../packages/shared/src/physics/colliders.ts) creates Rapier colliders from that layout. The server derives the navigation mesh from collider triangles. The [elevator timeline](../../packages/shared/src/sim/elevator.ts) drives the moving floor and gates.
-3. The [client](../../apps/client/src/game/stage.ts) renders the platform once through `createPlatform(materials)`. The map and object viewer can still select individual elements from the complete layout.
+3. The [client](../../apps/client/src/game/stage.ts) renders the platform once through `createPlatform`. The map and object viewer can still select individual elements from the complete layout.
 
 ### 4) Reused Patterns
 
@@ -67,7 +68,7 @@ agent   --/api/v1 | /mcp (Bearer ork_...)--> server.ts api() --> WorldRuntime.ap
 ### 5) Known Architectural Risks
 
 - Single process and in-memory state: the world, rate-limit buckets, event log subscribers and sockets live in one process, so the server cannot be scaled horizontally and a restart drops everyone aboard (chat, clock, weather and keys survive in SQLite).
-- Two client pieces override or mirror private three.js internals and fail silently on an upgrade (`render/stableClusteredLighting.ts`, `InteriorLight.compileAsync()`), and a third depends on them (`env/ocean/simulation.ts` `deviceArray`) (AGENTS.md "Rendering rules", `docs/startup-shader-compile.md`).
+- Two client pieces override or mirror private three.js internals and fail silently on an upgrade (`render/stableClusteredLighting.ts`, `InteriorLight.compileAsync()`), and a third depends on them (`packages/models/environment/ocean/src/simulation.ts` `deviceArray`) (AGENTS.md "Rendering rules", `docs/startup-shader-compile.md`).
 - Several invariants are enforced only by review (AGENTS.md rule table rows marked "Nothing"): store-before-memory outside `/auth`, test independence, lights changing `intensity` only.
 - `verify-auth.ts` repeats the `keys` wiring from `server.ts` in its own `makeEnv` (stated in its header), so the two can drift.
 

@@ -8,7 +8,7 @@ import * as streaks from '@oilrig/particle-effects/rain-streaks';
 import * as spray from '@oilrig/particle-effects/rotor-spray';
 import { createModel as sky, OceanSky } from '@oilrig/sky';
 import { definition as skyDefinition } from '@oilrig/sky/definition';
-import { Group, type Material, Matrix4, type Mesh, Vector3 } from 'three/webgpu';
+import { Group, type Material, Matrix4, type Mesh, PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
 import { float, uniform, vec2, vec3 } from 'three/tsl';
 import { expect, test } from 'vitest';
 import { exclusionUniforms, rainUniforms, setExclusion, worldSite } from '../../packages/models/environment/particle-effects/src/particles.ts';
@@ -83,6 +83,68 @@ test('rain and spray retain independent controls when the host changes only one 
   model.dispose();
 });
 
+test('a sky turns the stars and wind independently while paused', () => {
+  const model = sky();
+  model.update(0, { starRotation: 90, windDirection: 225 });
+  expect(model.sky.starEx.value.distanceTo(new Vector3(0, 0, 1))).toBeLessThan(1e-10);
+  expect(model.sky.starPole.value.distanceTo(new Vector3(-1, 0, 0))).toBeLessThan(1e-10);
+  expect(model.sky.windDir.value.x).toBeCloseTo(-Math.SQRT1_2, 10);
+  expect(model.sky.windDir.value.y).toBeCloseTo(Math.SQRT1_2, 10);
+  model.dispose();
+});
+
+test('a sky centres itself on each camera under a transformed host', () => {
+  const { group, sky: dome, dispose } = sky();
+  group.position.set(4, -3, 2);
+  group.rotation.y = 0.6;
+  const scene = new Scene().add(group);
+  const rig = new Group();
+  rig.position.set(12, 10, 5);
+  scene.add(rig);
+  for (const x of [3, -7]) {
+    const camera = new PerspectiveCamera();
+    camera.position.set(x, 1, -2);
+    rig.add(camera);
+    dome.onBeforeRender(null!, scene, camera, dome.geometry, dome.material, group);
+    const centre = new Vector3().setFromMatrixPosition(dome.matrixWorld);
+    expect(centre.distanceTo(camera.getWorldPosition(new Vector3()))).toBeLessThan(1e-10);
+  }
+  dispose();
+});
+
+test.each([[90, 140, 0], [0, 0, -140]])('clouds drift downwind at a bearing of %i°', (windDirection, x, z) => {
+  const model = sky({ windSpeed: 7, windDirection });
+  model.update(10);
+  const { cloudDrift, cloudOffset } = model.sky;
+  expect(cloudDrift.x).toBeCloseTo(x, 9);
+  expect(cloudDrift.y).toBeCloseTo(z, 9);
+  expect(cloudOffset.value.x).toBeCloseTo(-x / 1500 * 0.0002 / 0.55, 12);
+  expect(cloudOffset.value.y).toBeCloseTo(-z / 1500 * 0.0002 / 0.55, 12);
+  model.dispose();
+});
+
+test('turning the wind after an hour leaves past drift alone, and calm air only changes the shapes', () => {
+  const model = sky({ windSpeed: 7, windDirection: 90 });
+  model.update(3600);
+  const { cloudDrift, cloudOffset, cloudTime } = model.sky;
+  const drift = cloudDrift.clone(), offset = cloudOffset.value.clone(), time = cloudTime.value;
+  model.update(0, { windDirection: 130 });
+  expect(cloudDrift).toEqual(drift);
+  expect(cloudOffset.value).toEqual(offset);
+  expect(cloudTime.value).toBe(time);
+  model.update(10, { windSpeed: 0 });
+  expect(cloudDrift).toEqual(drift);
+  expect(cloudOffset.value).toEqual(offset);
+  expect(cloudTime.value).toBeCloseTo(time + 0.5, 9);
+  model.dispose();
+});
+
+test('standalone lightning covers the game flash range in thousandths', () => {
+  expect(skyDefinition.parameters.lightning).toMatchObject({ min: 0, max: 0.02, step: 0.001 });
+  expect(preset(skyDefinition, { lightning: 0.019 }).parameters.lightning).toBe(0.019);
+  expect(() => preset(skyDefinition, { lightning: 0.021 })).toThrow('Invalid parameter lightning');
+});
+
 test('a sky applies edits while paused and advances only its own cloud and star clocks', () => {
   const a = sky({ sunElevation: 30, sunAzimuth: 120, moonElevation: 30, moonAzimuth: 120 });
   const b = sky();
@@ -92,15 +154,15 @@ test('a sky applies edits while paused and advances only its own cloud and star 
   a.update(2, { cloudCover: 1 });
   const cloudTime = a.sky.cloudTime.value;
   expect(cloudTime).toBeGreaterThan(0);
-  a.update(0, { lightning: 0.8, moonElevation: -30, moonAzimuth: 300 });
+  a.update(0, { lightning: 0.018, moonElevation: -30, moonAzimuth: 300 });
   expect(a.sky.moonIllumination.value).toBeCloseTo(1);
   expect(a.sky.cloudCoverage.value).toBe(1);
-  expect(a.sky.lightning.value).toBe(0.8);
+  expect(a.sky.lightning.value).toBe(0.018);
   expect(a.sky.cloudTime.value).toBe(cloudTime);
   expect(a.sky.hiddenBelow.value).toBe(-0.25);
   expect(b.sky.hiddenBelow.value).toBe(-2);
-  expect(a.sky.time.value).toBe(2);
-  expect(b.sky.time.value).toBe(0);
+  expect(a.sky.starTime.value).toBe(2);
+  expect(b.sky.starTime.value).toBe(0);
   expect(b.sky.lightning.value).toBe(0);
   a.dispose();
   expect(a.group.children).toHaveLength(0);

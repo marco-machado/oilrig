@@ -59,7 +59,7 @@ Each package has a factory for a host beside its standalone `createModel()`, and
 | `@oilrig/lighting` | `createLighting` | Clustered lights, aim, cones and night levels ([lights.ts](../../apps/client/src/world/lights.ts)) |
 | `@oilrig/furniture` | `createLounge` | The fire’s one light ([furniture.ts](../../apps/client/src/world/furniture.ts)) |
 | `@oilrig/tender` | `createTender` | Springs and windshield switching ([tender.ts](../../apps/client/src/world/tender.ts)) |
-| `@oilrig/sky` | `OceanSky`, `closedSky`, `skyRadiance` | Celestial and weather state, exposure, environment captures ([atmosphere.ts](../../apps/client/src/env/atmosphere.ts)) |
+| `@oilrig/sky` | `OceanSky` | Celestial and weather state, exposure, environment captures ([atmosphere.ts](../../apps/client/src/env/atmosphere.ts)) |
 | `@oilrig/ocean` | `Ocean`, `WaveSampler` | Pile positions from the layout, quality, where the waves are sampled ([ocean.ts](../../apps/client/src/env/ocean.ts), [tender.ts](../../apps/client/src/world/tender.ts)) |
 | `@oilrig/particle-effects` | `createRain`, `createRotorSpray` | Roofs and cabin that keep rain out, rotor state ([rain.ts](../../apps/client/src/env/rain.ts), [drone.ts](../../apps/client/src/world/drone.ts)) |
 

@@ -43,6 +43,10 @@ import {
  */
 const CLOSING = { from: 0.55, to: 0.95 };
 const LUMA = [0.2126, 0.7152, 0.0722] as const;
+const CLOUD_SUN = 0.22 * 0.04;
+const CLOUD_STORM = 0.4;
+const MEAN_SHADE = 0.7;
+const STAR_PERIOD = 60;
 
 /**
  * How closed the sky is: 0 open, 1 under a thick unbroken deck. `thickness` is the sky's own
@@ -76,13 +80,12 @@ export function skyGain(sunY: number, clear: number): number {
   return 1 + (open - 1) * up * clear;
 }
 
-const clock = () => uniform(0);
+const scalar = () => uniform(0);
 const heading = () => uniform(new Vector2());
 export interface SkyInputs {
-  time: ReturnType<typeof clock>;
   /** Unit vector the wind blows toward, in XZ. */
   windDir: ReturnType<typeof heading>;
-  lightning: ReturnType<typeof clock>;
+  lightning: ReturnType<typeof scalar>;
 }
 
 export interface SkyWeather {
@@ -96,7 +99,7 @@ export interface SkyWeather {
 }
 
 export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
-  readonly time: SkyInputs['time'];
+  readonly starTime = uniform(0);
   readonly windDir: SkyInputs['windDir'];
   readonly lightning: SkyInputs['lightning'];
   readonly turbidity = uniform(2.2);
@@ -121,6 +124,11 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
   /** Overall dimming under thick overcast and storms. */
   readonly dim = uniform(1);
   readonly cloudTime = uniform(0);
+  /** Distance carried downwind in world metres (x, z). */
+  readonly cloudDrift = new Vector2();
+  readonly cloudOffset = uniform(new Vector2());
+  readonly overcast = uniform(0);
+  readonly closed = uniform(0);
   /**
    * View directions whose y is below this are left black. A host's main pass sets it to where its
    * sea surely covers the sky: drawn later, the sea cannot keep the GPU from shading what it
@@ -130,10 +138,9 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
   readonly hiddenBelow = uniform(-2);
 
   /** `inputs`: a host's own uniforms, so it sets them once for its whole world. */
-  constructor(inputs: SkyInputs = { time: clock(), windDir: heading(), lightning: clock() }) {
+  constructor(inputs: SkyInputs = { windDir: heading(), lightning: scalar() }) {
     const material = new NodeMaterial();
     super(new BoxGeometry(1, 1, 1), material);
-    this.time = inputs.time;
     this.windDir = inputs.windDir;
     this.lightning = inputs.lightning;
     this.frustumCulled = false;
@@ -156,9 +163,7 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
       vSunDirection.assign(sunDirection);
       const zenithAngleCos = clamp(sunDirection.y, -1, 1);
       vSunE.assign(EE.mul(max(0.0, float(1.0).sub(pow(e, cutoffAngle.sub(acos(zenithAngleCos)).div(steepness).negate())))));
-      const sunfade = float(1.0).sub(clamp(float(1.0).sub(exp(this.sunPosition.y.div(450000.0))), 0, 1));
-      const rayleighCoefficient = this.rayleigh.sub(float(1.0).mul(float(1.0).sub(sunfade)));
-      vBetaR.assign(totalRayleigh.mul(rayleighCoefficient));
+      vBetaR.assign(totalRayleigh.mul(this.rayleigh));
       const c = float(0.2).mul(this.turbidity).mul(10e-18);
       const totalMie = float(0.434).mul(c).mul(MieConst);
       vBetaM.assign(totalMie.mul(this.mieCoefficient));
@@ -192,6 +197,7 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
         const sM = mieZenithLength.mul(inverse);
         const Fex = exp(mul(vBetaR, sR).add(mul(vBetaM, sM)).negate()).toVar();
         const cosTheta = dot(direction, vSunDirection);
+        // This remapping is closer to the CIE standard clear sky when the sun is 45° up or lower.
         const c = cosTheta.mul(0.5).add(0.5);
         const rPhase = THREE_OVER_SIXTEENPI.mul(float(1.0).add(pow(c, 2.0)));
         const betaRTheta = vBetaR.mul(rPhase);
@@ -230,7 +236,7 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
             const d = length(normalize(eq).sub(normalize(center))).mul(scale);
             const present = smoothstep(0.93, 0.97, h.x);
             const mag = pow(h.z, 6.0).mul(2.2).add(0.12);
-            const tw = sqrt(fract(h.y.mul(91.7).add(this.time.mul(h.y.add(0.5)).mul(150.0)))).mul(0.4).add(0.6);
+            const tw = sqrt(fract(h.y.mul(91.7).add(this.starTime.mul(floor(h.y.add(0.5).mul(5 * STAR_PERIOD))).div(STAR_PERIOD)))).mul(0.4).add(0.6);
             starAcc.addAssign(present.mul(mag).mul(tw).mul(smoothstep(0.22, 0.0, d)));
           }
         });
@@ -285,7 +291,7 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
           const elevation = mix(1.0, 0.1, this.cloudElevation);
           const cloudUV = direction.xz.div(direction.y.mul(elevation)).toVar();
           cloudUV.mulAssign(this.cloudScale);
-          cloudUV.addAssign(vec2(this.windDir.x, this.windDir.y).mul(this.cloudTime.mul(this.cloudSpeed)));
+          cloudUV.addAssign(this.cloudOffset);
           const evolve = this.cloudTime.mul(this.cloudSpeed).mul(300.0);
           const cloudNoise = fbm(cloudUV.mul(1000.0), evolve).mul(0.7).add(0.5).clamp(0.0, 1.0).toVar();
           const region = noise(cloudUV.mul(300.0)).mul(0.37).add(0.5).toVar();
@@ -295,7 +301,7 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
           const hf = smoothstep(0.0, add(0.03, mul(0.06, this.cloudElevation)), direction.y);
           cloudMask.mulAssign(hf);
           const dayFactor = smoothstep(-0.08, 0.3, vSunDirection.y);
-          const sunColor = vSunE.mul(Fex).mul(0.22).mul(0.04).toVar();
+          const sunColor = vSunE.mul(Fex).mul(CLOUD_SUN).toVar();
           const skyAmbient = Lin.mul(0.04).add(vec3(0.0, 0.0003, 0.00075));
           const depth = max(0.0, cloudNoise.sub(threshold)).toVar();
           const beer = exp(depth.mul(-4.0)).toVar();
@@ -309,15 +315,14 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
           // Moonlit cloud tops and storm darkening.
           cloudColor.addAssign(vec3(0.0016, 0.0018, 0.0024).mul(this.moonIllumination).mul(shade).mul(night).mul(moonVisible));
           // Thick overcast is gray rather than sky-blue; storm cores darker still.
-          const overcast = this.cloudCoverage.mul(this.cloudCoverage).mul(this.cloudDensity).clamp(0, 1);
-          const cl = dot(cloudColor, vec3(0.2126, 0.7152, 0.0722));
-          cloudColor.assign(mix(cloudColor, vec3(cl).mul(vec3(0.96, 1.0, 1.05)), overcast));
+          const cl = dot(cloudColor, vec3(...LUMA));
+          cloudColor.assign(mix(cloudColor, vec3(cl).mul(vec3(0.96, 1.0, 1.05)), this.overcast));
           // A closed deck has no gaps to give it shape, so its thickness shows as light and
           // dark instead: brighter where it is thin, darker under the cores.
-          const closed = smoothstep(CLOSING.from, CLOSING.to, this.cloudCoverage).mul(this.cloudDensity).clamp(0, 1).toVar();
+          const closed = this.closed;
           const billow = mix(1.22, 0.72, smoothstep(0.2, 0.85, cloudNoise)).mul(mix(1.1, 0.86, region));
           cloudColor.mulAssign(mix(1.0, billow, closed));
-          cloudColor.mulAssign(float(1).sub(this.storm.mul(0.4).mul(depth.mul(2.0).clamp(0.3, 1.0))));
+          cloudColor.mulAssign(float(1).sub(this.storm.mul(CLOUD_STORM).mul(depth.mul(2.0).clamp(0.3, 1.0))));
           const alpha = sub(1.0, exp(depth.mul(this.cloudDensity).mul(-12.0))).mul(hf).toVar();
           texColor.subAssign(L0.mul(0.04).add(sundiscColor).mul(alpha));
           texColor.assign(max(texColor, vec3(0)));
@@ -333,7 +338,7 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
         });
 
         // Haze/fog toward the horizon, then lightning.
-        const lum = dot(texColor, vec3(0.2126, 0.7152, 0.0722));
+        const lum = dot(texColor, vec3(...LUMA));
         const hazeCol = vec3(lum).mul(vec3(0.95, 1.0, 1.06)).max(vec3(0.0006, 0.0008, 0.001));
         const hazeAmt = this.haze.mul(float(1).sub(smoothstep(0.0, mix(0.15, 0.6, this.haze), abs(direction.y))));
         texColor.assign(mix(texColor, hazeCol, hazeAmt.clamp(0, 1)));
@@ -364,18 +369,26 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
     this.storm.value = storm;
     this.haze.value = haze;
     this.turbidity.value = 2.2 + 5 * haze;
-    const overcast = Math.min(1, cloudCover * cloudCover * thickness);
+    const overcast = this.overcast.value = Math.min(1, cloudCover * cloudCover * thickness);
     const dim = this.dim.value = (1 - 0.72 * overcast) * (1 - 0.5 * storm);
-    const closed = closedSky(cloudCover, thickness);
+    const closed = this.closed.value = closedSky(cloudCover, thickness);
     const gain = this.gain.value = skyGain(sun.y, (1 - closed) * (1 - MathUtils.smoothstep(haze, 0.05, 0.6)));
-    // Cloud drift at the speed of a real layer: wind aloft (about twice the surface wind) over a
-    // deck ~1.5 km up. The shader's cloud UV is (horizontal / height) * cloudScale / elevation, so
-    // a layer moving at V m/s advances V / 1500 * cloudScale / elevation UV per second; cloudTime
-    // counts that in units of cloudSpeed. A small floor keeps the shapes evolving on calm days.
+    // Each star completes a whole number of cycles per period, so the wrap is invisible.
+    this.starTime.value = (this.starTime.value + dt) % STAR_PERIOD;
+    // Wind aloft is twice the surface wind. To move the layer downwind, sample upwind
+    // by the distance it has travelled, projected onto a deck 1.5 km up.
     const elevation = 1 - 0.9 * this.cloudElevation.value;
-    const uvPerSecond = ((2 * windSpeed) / 1500) * this.cloudScale.value / elevation;
-    this.cloudTime.value += dt * (0.05 + uvPerSecond / this.cloudSpeed.value);
+    const uvPerMetre = this.cloudScale.value / (1500 * elevation);
+    this.cloudDrift.addScaledVector(this.windDir.value, 2 * windSpeed * dt);
+    this.cloudOffset.value.copy(this.cloudDrift).multiplyScalar(-uvPerMetre);
+    // The shapes keep evolving even in still air.
+    this.cloudTime.value += dt * (0.05 + 2 * windSpeed * uvPerMetre / this.cloudSpeed.value);
     return { closed, dim, gain };
+  }
+
+  /** Mean cloud luminance for exposure, from the open sky and direct sunlight reaching the layer. */
+  cloudLuminance(open: number, sunlit: number) {
+    return (open + sunlit * 1000 * CLOUD_SUN * MEAN_SHADE) * (1 - CLOUD_STORM * this.storm.value);
   }
 
   dispose() {
@@ -430,11 +443,8 @@ function sunE(sunY: number) {
 // These run several times a frame (fog color, exposure), one color channel at a time, so they
 // need no arrays to work in.
 
-/** How much of channel `i` the air itself scatters, by the height of the sun. */
-function rayleigh(p: SkyParams, sunY: number, i: number) {
-  const sunfade = 1 - Math.min(1, Math.max(0, 1 - Math.exp(sunY / 450000)));
-  return TOTAL_RAYLEIGH[i] * (p.rayleigh - (1 - sunfade));
-}
+/** How much of channel `i` the air itself scatters. */
+const rayleigh = (p: SkyParams, i: number) => TOTAL_RAYLEIGH[i] * p.rayleigh;
 
 /** How much of channel `i` the haze in it scatters. */
 const mie = (p: SkyParams, i: number) => 0.434 * (0.2 * p.turbidity * 10e-18) * MIE_CONST[i] * p.mieCoefficient;
@@ -456,12 +466,13 @@ export function skyRadiance(p: SkyParams, sun: Vector3, dir: Vector3, out: numbe
   const mass = airMass(dir.y);
   const E = sunE(sun.y);
   const cosT = dir.dot(sun);
+  // Match the shader's closer fit to the CIE standard clear sky up to 45°.
   const rPhase = 0.05968310365946075 * (1 + Math.pow(cosT * 0.5 + 0.5, 2));
   const g = p.mieDirectionalG;
   const mPhase = (0.07957747154594767 * (1 - g * g)) / Math.pow(1 - 2 * g * cosT + g * g, 1.5);
   const k = Math.min(1, Math.max(0, Math.pow(1 - sun.y, 5)));
   for (let i = 0; i < 3; i++) {
-    const r = rayleigh(p, sun.y, i);
+    const r = rayleigh(p, i);
     const m = mie(p, i);
     const left = extinction(r, m, mass);
     const ratio = (r * rPhase + m * mPhase) / (r + m);
@@ -478,6 +489,6 @@ export function skyRadiance(p: SkyParams, sun: Vector3, dir: Vector3, out: numbe
  */
 export function sunTransmittance(p: SkyParams, sun: Vector3, rgb: number[]): number {
   const mass = airMass(sun.y);
-  for (let i = 0; i < 3; i++) rgb[i] = extinction(rayleigh(p, sun.y, i), mie(p, i), mass);
+  for (let i = 0; i < 3; i++) rgb[i] = extinction(rayleigh(p, i), mie(p, i), mass);
   return sunE(sun.y) / 1000;
 }

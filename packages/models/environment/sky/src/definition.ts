@@ -21,6 +21,6 @@ export const definition = {
     windDirection: angle('Wind direction', 90),
     haze: fraction('Haze'),
     storm: fraction('Storm'),
-    lightning: fraction('Lightning'),
+    lightning: { type: 'range', label: 'Lightning', min: 0, max: 0.02, step: 0.001, initial: 0 },
   },
 } satisfies Definition;

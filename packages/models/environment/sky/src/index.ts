@@ -40,7 +40,6 @@ export function createModel(options: Values = {}) {
       cloudCover: Number(values.cloudCover), cloudDensity: Number(values.cloudDensity),
       storm: Number(values.storm), haze: Number(values.haze), windSpeed: Number(values.windSpeed),
     });
-    sky.time.value += dt;
     sky.lightning.value = Number(values.lightning);
   }
 

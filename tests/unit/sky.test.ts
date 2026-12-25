@@ -59,6 +59,35 @@ describe('the light supplied to the world', () => {
     close(sky.cloudTime.value, 2.19697);
     sky.dispose();
   });
+
+  it('estimates cloud luminance from the same storm that darkens the sky', () => {
+    const sky = new OceanSky();
+    const sun = sunAt(35);
+    sky.setWeather(0, sun, clear);
+    close(sky.cloudLuminance(1, 0.3), 2.848);
+    const deck = sky.setWeather(0, sun, { ...clear, cloudCover: 0.75, cloudDensity: 1, storm: 1 });
+    close(sky.cloudLuminance(1, 0.3), 1.7088);
+    close(sky.overcast.value, 0.75 ** 2);
+    close(sky.closed.value, 0.5);
+    expect(sky.closed.value).toBe(deck.closed);
+    sky.dispose();
+  });
+
+  it('wraps star time every minute for a full day and holds it while paused', () => {
+    const sky = new OceanSky();
+    const sun = sunAt(-3);
+    sky.setWeather(0.25, sun, clear);
+    let min = Infinity, max = -Infinity;
+    for (let second = 0; second < 86400; second++) {
+      sky.setWeather(1, sun, clear);
+      min = Math.min(min, sky.starTime.value);
+      max = Math.max(max, sky.starTime.value);
+    }
+    expect([min, max, sky.starTime.value]).toEqual([0.25, 59.25, 0.25]);
+    sky.setWeather(0, sun, clear);
+    expect(sky.starTime.value).toBe(0.25);
+    sky.dispose();
+  });
 });
 
 /** Light of the whole sky on level ground (scene units) with the sun this many degrees up. */

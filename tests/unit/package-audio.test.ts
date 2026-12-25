@@ -7,7 +7,8 @@ import { sourceMotion } from '@oilrig/audio/spatial';
 import { createSound as bridge, doorOffset } from '@oilrig/bridge/audio';
 import { createSound as platform } from '@oilrig/platform/audio';
 import { createSound as ocean, seaLevels } from '@oilrig/ocean/audio';
-import { createSound as sky, thunderLevels, windLevels } from '@oilrig/sky/audio';
+import { mulberry32 } from '@oilrig/shared';
+import { createSound as sky, thunderLevels, windLevels, windWander } from '@oilrig/sky/audio';
 import { createSound as rain, rainSettings } from '@oilrig/particle-effects/audio';
 import { createSound as manta } from '@oilrig/manta/audio';
 import { dimensions as mantaDimensions } from '@oilrig/manta/definition';
@@ -82,6 +83,22 @@ it('modulates sea wash, rooftop rain and the distant thunder roll', () => {
 it('adds the slipstream to the wind before applying exposure', () => {
   expect(windLevels({ windSpeed: 9, exposure: 1 })).toEqual({ gain: 0.15, frequency: 605 });
   expect(windLevels({ windSpeed: 9, exposure: 0.5, slipstream: 10 })).toEqual({ gain: expect.closeTo(0.2370370, 6), frequency: 720 });
+});
+
+it.each([30, 60, 144])('keeps the wind pitch spread near 17.4 Hz at %i fps', (fps) => {
+  const random = mulberry32(5);
+  const inputs = { windSpeed: 9, exposure: 1 };
+  const frames = 3600 * fps;
+  let wander = 0, sum = 0, squares = 0;
+  for (let i = 0; i < frames; i++) {
+    wander = windWander(wander, 1 / fps, random);
+    const hz = windLevels(inputs, wander).frequency;
+    sum += hz;
+    squares += hz * hz;
+  }
+  const spread = Math.sqrt(squares / frames - (sum / frames) ** 2);
+  expect(Math.abs(spread - 17.4)).toBeLessThan(1.74);
+  expect(windWander(wander, 0, random)).toBe(wander);
 });
 
 it('plays the attack and decay of thunder three seconds away', () => {

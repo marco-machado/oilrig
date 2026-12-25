@@ -24,6 +24,13 @@ export function windLevels({ windSpeed, exposure, slipstream = 0 }: WindInputs, 
   };
 }
 
+/** Keep the pitch spread and correlation time independent of the update rate. */
+export function windWander(previous: number, dt: number, random = Math.random) {
+  if (dt <= 0) return previous;
+  const keep = Math.exp(-dt / 3.3);
+  return previous * keep + (random() - 0.5) * Math.sqrt(12 * (1 - keep * keep)) * 0.144;
+}
+
 export function thunderLevels(seconds: number) {
   const delay = Math.max(0, seconds);
   return {
@@ -45,7 +52,7 @@ export function createSound(host: AudioHost) {
     update(dt, inputs) {
       channel.setIndoors(inputs.indoors ?? false, inputs.indoorLevel);
       if (!wind?.active) wind = white.play({ outdoors: true, loop: true, loopStart: Math.random() * 2, filter: 'bandpass', frequency: 500, q: 1.4, gain: 0 });
-      if (dt > 0) wander = (wander + (Math.random() - 0.5) * dt * 3) * 0.995;
+      wander = windWander(wander, dt);
       const { gain, frequency } = windLevels(inputs, wander);
       wind.update({ gain, smoothing: 0.4 });
       wind.update({ frequency, smoothing: 0.6 });

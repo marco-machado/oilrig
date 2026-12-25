@@ -109,16 +109,15 @@ export class Atmosphere {
     sky.starEx.value.fromArray(c.basis.ex);
     sky.starEy.value.fromArray(c.basis.ey);
     sky.starPole.value.fromArray(c.basis.pole);
+    // Wind for ocean, clouds, grass, windsock, rain.
+    bearing(U.windDir.value, w.windDirection);
+    U.windSpeed.value = w.windSpeed;
+    U.rain.value = w.rain;
     const haze = Math.min(1, w.fog * 0.95 + w.rain * 0.35);
     const { closed, dim, gain } = sky.setWeather(dt, this.sunVec, { cloudCover: w.cloudCover, cloudDensity: w.cloudDensity, storm: w.storminess, haze, windSpeed: w.windSpeed });
     // The gain is the sky's. The sea and the deck do not shine with it: raised by it too, they
     // lit the undersides of roofs in the color of the sunset.
     this.groundLevel.value = GROUND / gain;
-
-    // Wind for ocean, clouds, grass, windsock, rain.
-    bearing(U.windDir.value, w.windDirection);
-    U.windSpeed.value = w.windSpeed;
-    U.rain.value = w.rain;
 
     // Wetness rises fast in rain and dries slowly.
     const target = w.rain > 0.05 ? Math.min(1, 0.4 + w.rain) : 0;
@@ -187,9 +186,7 @@ export class Atmosphere {
       const r = sky.radiance(d, this.radiance);
       skyLum += (0.2126 * r[0] + 0.7152 * r[1] + 0.0722 * r[2]) / SAMPLE_DIRS.length;
     }
-    // Cloud radiance mirrors the sky shader: ambient + sun-lit shade, greyed when thick.
-    const sunCloud = sunUp * sunStrength * 1000 * maxc * 0.0088 * 0.7;
-    const cloudLum = (skyLum + sunCloud) * (1 - 0.4 * w.storminess);
+    const cloudLum = sky.cloudLuminance(skyLum, sunUp * sunStrength * maxc);
     const cover = Math.min(1, Math.pow(w.cloudCover, 0.8));
     skyLum = (skyLum * (1 - cover) + cloudLum * cover) * dim + nightFloor * 0.5;
     const sinElev = Math.max(0.3, Math.sin((Math.max(sunElev, 0) * Math.PI) / 180));

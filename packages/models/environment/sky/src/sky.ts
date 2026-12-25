@@ -1,6 +1,7 @@
 // Physical sky: Preetham scattering and procedural clouds adapted from three.js
 // SkyMesh (MIT), extended with a rotating star field, a phase-lit moon, haze/fog,
 // storm darkening and lightning.
+import { CLOUD_LAYER, type CloudState, cloudUVPerMetre, stepClouds } from '@oilrig/model-api';
 import { BackSide, BoxGeometry, MathUtils, Mesh, NodeMaterial, Vector2, Vector3 } from 'three/webgpu';
 import {
   Fn,
@@ -114,11 +115,11 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
   readonly starEx = uniform(new Vector3(1, 0, 0));
   readonly starEy = uniform(new Vector3(0, 1, 0));
   readonly starPole = uniform(new Vector3(0, 0, 1));
-  readonly cloudScale = uniform(0.0002);
-  readonly cloudSpeed = uniform(0.00002);
+  readonly cloudScale = uniform(CLOUD_LAYER.scale);
+  readonly cloudSpeed = uniform(CLOUD_LAYER.speed);
   readonly cloudCoverage = uniform(0.3);
   readonly cloudDensity = uniform(0.4);
-  readonly cloudElevation = uniform(0.5);
+  readonly cloudElevation = uniform(CLOUD_LAYER.elevation);
   readonly haze = uniform(0);
   readonly storm = uniform(0);
   /** Overall dimming under thick overcast and storms. */
@@ -357,11 +358,11 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
   }
 
   /**
-   * Sets the clouds and the air for this weather, with the sun in this direction, and drifts the
-   * clouds on by `dt`. Returns what a host lights its world by: how `closed` the deck is
+   * Sets the clouds and the air. A host can supply clouds already advanced to this frame.
+   * Returns what a host lights its world by: how `closed` the deck is
    * (closedSky), how much it dims the sky and the sky's `gain` (skyGain).
    */
-  setWeather(dt: number, sun: Vector3, { cloudCover, cloudDensity, storm, haze, windSpeed }: SkyWeather) {
+  setWeather(dt: number, sun: Vector3, { cloudCover, cloudDensity, storm, haze, windSpeed }: SkyWeather, clouds?: CloudState) {
     this.sunPosition.value.copy(sun);
     const thickness = 0.35 + 0.65 * cloudDensity;
     this.cloudCoverage.value = cloudCover;
@@ -375,14 +376,15 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
     const gain = this.gain.value = skyGain(sun.y, (1 - closed) * (1 - MathUtils.smoothstep(haze, 0.05, 0.6)));
     // Each star completes a whole number of cycles per period, so the wrap is invisible.
     this.starTime.value = (this.starTime.value + dt) % STAR_PERIOD;
-    // Wind aloft is twice the surface wind. To move the layer downwind, sample upwind
-    // by the distance it has travelled, projected onto a deck 1.5 km up.
-    const elevation = 1 - 0.9 * this.cloudElevation.value;
-    const uvPerMetre = this.cloudScale.value / (1500 * elevation);
-    this.cloudDrift.addScaledVector(this.windDir.value, 2 * windSpeed * dt);
+    const uvPerMetre = cloudUVPerMetre(this.cloudScale.value, this.cloudElevation.value);
+    const layer = clouds ?? stepClouds(
+      { x: this.cloudDrift.x, z: this.cloudDrift.y, time: this.cloudTime.value },
+      windSpeed, this.windDir.value, dt, uvPerMetre, this.cloudSpeed.value,
+    );
+    this.cloudDrift.set(layer.x, layer.z);
+    this.cloudTime.value = layer.time;
+    // To move the layer downwind, sample upwind by the distance it has travelled.
     this.cloudOffset.value.copy(this.cloudDrift).multiplyScalar(-uvPerMetre);
-    // The shapes keep evolving even in still air.
-    this.cloudTime.value += dt * (0.05 + 2 * windSpeed * uvPerMetre / this.cloudSpeed.value);
     return { closed, dim, gain };
   }
 

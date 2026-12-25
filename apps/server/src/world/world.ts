@@ -33,6 +33,7 @@ import {
   atPad,
   buildStaticWorld,
   clipName,
+  cloudsAfter,
   displayKey,
   droneClearPath,
   dronePose,
@@ -159,6 +160,8 @@ function samePose(a: PlayerPose, b: PlayerPose) {
     && a.p[0] === b.p[0] && a.p[1] === b.p[1] && a.p[2] === b.p[2];
 }
 
+const INITIAL_CLOUDS = { x: 0, z: 0, time: 0 };
+
 /** Authoritative shared world: players, the automatic doors, chat, clock and weather. */
 export class World extends Emitter<WorldEvents> {
   readonly layout: Layout;
@@ -177,6 +180,8 @@ export class World extends Emitter<WorldEvents> {
   /** The configured clock, which a saved clock only replaces if it was set from the same one. */
   private readonly clockBase: string;
   private lastWeather: WeatherState;
+  private clouds = INITIAL_CLOUDS;
+  private lastCloudTickMs = 0;
   readonly drone: DroneScheduler;
   readonly crew = new DroneCrew();
   /** The pilot's latest drone pose (server receive time), while someone flies it. */
@@ -229,11 +234,20 @@ export class World extends Emitter<WorldEvents> {
     return this.weather.mode;
   }
 
+  /** A join between broadcasts samples the layer without changing the next tick for anyone else. */
+  private cloudsAt(now: number, weather: WeatherState) {
+    // The first welcome can precede start() when an idle world wakes up.
+    if (!this.running) return INITIAL_CLOUDS;
+    return cloudsAfter(this.clouds, weather, Math.max(0, now - this.lastCloudTickMs) / 1000);
+  }
+
   /** Runs the clocks: snapshots, weather, the drone, the elevator and the doors. Safe to call twice. */
   start() {
     if (this.timers.length) return;
     // The drone and the elevator have been idle; their schedules pick up from now.
     const now = Date.now();
+    this.clouds = INITIAL_CLOUDS;
+    this.lastCloudTickMs = now;
     // Nor did anyone's place expire while the clocks were stopped.
     this.expirePlayers(now);
     this.drone.update(now);
@@ -247,10 +261,13 @@ export class World extends Emitter<WorldEvents> {
     );
     this.timers.push(
       setInterval(() => {
-        const w = this.currentWeather();
+        const t = Date.now();
+        const w = this.currentWeather(t);
+        this.clouds = this.cloudsAt(t, w);
+        this.lastCloudTickMs = t;
         if (w.kind !== this.lastWeather.kind) this.emit('weather', w);
         this.lastWeather = w;
-        this.broadcast({ type: 'env', t: Date.now(), weather: w }, undefined, true);
+        this.broadcast({ type: 'env', t, weather: w, clouds: this.clouds }, undefined, true);
       }, 1000 / NET.envHz),
     );
     this.timers.push(setInterval(() => this.expirePlayers(), 30_000));
@@ -451,13 +468,15 @@ export class World extends Emitter<WorldEvents> {
     // Existing observers need the pose again even if a reconnect happened between ticks.
     player.lastWirePose = undefined;
     if (sparsePoses) this.sparseClients.set(conn, { needsBaseline: true });
+    const weather = this.currentWeather(now);
     conn.send({
       type: 'welcome',
       you: player.info,
       pose: { p: player.pose.p, yaw: player.pose.yaw },
       serverTime: now,
       clock: this.clock,
-      weather: this.currentWeather(now),
+      weather,
+      clouds: this.cloudsAt(now, weather),
       players: this.online().map((p) => p.info),
       doors: Object.fromEntries(this.doors),
       chat: this.chatFor([player.info.id]),

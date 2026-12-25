@@ -1,6 +1,7 @@
 import { WORLD, adjustClock, celestialAt, gameTime } from '@oilrig/shared';
 import { AuthError, auth } from '../net/auth.ts';
 import { probeServer } from '../net/client.ts';
+import { CloudMotion } from '../net/clouds.ts';
 import { setGpuTimingWanted } from '../perf.ts';
 import { saveQualityName } from '../render/quality.ts';
 import type { UIHandlers } from '../ui/ui.ts';
@@ -76,6 +77,7 @@ export class Session {
       g.playerList.clear();
       if (!dbg.drone) g.seat.set(g.localDrone.state, [...g.localCrew.seats], false);
       g.serverWeather = null;
+      g.clouds = new CloudMotion();
       g.weatherMode = g.localWeather.mode;
       g.envBy = undefined;
       g.calling = null;

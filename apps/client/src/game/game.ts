@@ -21,6 +21,7 @@ import {
   padOccupied,
 } from '@oilrig/shared';
 import type { NetClient } from '../net/client.ts';
+import { CloudMotion } from '../net/clouds.ts';
 import type { Player } from '../player/player.ts';
 import type { TouchControls } from '../player/touch.ts';
 import type { UI } from '../ui/ui.ts';
@@ -56,6 +57,7 @@ export class Game {
   envBy: string | undefined = undefined;
   serverWeather: WeatherState | null = null;
   shownWeather: WeatherState | null = null;
+  clouds = new CloudMotion();
   online = false;
   joined = false;
   selfId = LOCAL_ID;

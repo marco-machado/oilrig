@@ -1,11 +1,17 @@
 const RAD = Math.PI / 180;
 
-// Bearings are in degrees, clockwise from north (−Z). Both write a unit vector to `out`.
+// Bearings are in degrees, clockwise from north (−Z).
+
+/** The components of a 2D unit vector in the XZ plane, with y pointing south. */
+export function bearingVector(degrees: number) {
+  const a = degrees * RAD;
+  return { x: Math.sin(a), y: -Math.cos(a) };
+}
 
 /** Toward a bearing, in plan: (x, z). */
 export function bearing(out: { set(x: number, z: number): unknown }, degrees: number) {
-  const a = degrees * RAD;
-  out.set(Math.sin(a), -Math.cos(a));
+  const v = bearingVector(degrees);
+  out.set(v.x, v.y);
 }
 
 /** Toward a bearing, so many degrees above the horizon. */

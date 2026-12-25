@@ -7,7 +7,7 @@ import { WEATHER_KINDS } from '../sim/weather.ts';
 const finite = z.number().finite();
 const vec3 = z.tuple([finite, finite, finite]).readonly();
 
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 
 // ---------- client -> server ----------
 
@@ -165,6 +165,8 @@ export const ChatEntry = z.object({
 });
 export type ChatEntry = z.infer<typeof ChatEntry>;
 
+const CloudStateSchema = z.object({ x: finite, z: finite, time: finite });
+
 export const WelcomeMsg = z.object({
   type: z.literal('welcome'),
   you: PlayerInfo,
@@ -172,6 +174,7 @@ export const WelcomeMsg = z.object({
   serverTime: finite,
   clock: ClockSchema,
   weather: WeatherStateSchema,
+  clouds: CloudStateSchema,
   players: z.array(PlayerInfo),
   doors: z.record(z.string(), z.boolean()),
   chat: z.array(ChatEntry),
@@ -192,7 +195,7 @@ export const JoinMsg = z.object({ type: z.literal('join'), player: PlayerInfo })
 export const LeaveMsg = z.object({ type: z.literal('leave'), id: z.string() });
 /** Someone's details changed (a new display name). */
 export const PlayerMsg = z.object({ type: z.literal('player'), player: PlayerInfo });
-export const EnvMsg = z.object({ type: z.literal('env'), t: finite, weather: WeatherStateSchema });
+export const EnvMsg = z.object({ type: z.literal('env'), t: finite, weather: WeatherStateSchema, clouds: CloudStateSchema });
 export const ChatOutMsg = z.object({ type: z.literal('chat'), entry: ChatEntry });
 export const DoorOutMsg = z.object({ type: z.literal('door'), id: z.string(), open: z.boolean(), by: z.string() });
 export const CorrectMsg = z.object({ type: z.literal('correct'), seq: z.number().int(), p: vec3, reason: z.string() });

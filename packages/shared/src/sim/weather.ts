@@ -2,6 +2,8 @@
 // forward from an epoch; any game time maps to a smoothly blended state, so the
 // server and tests can sample it at arbitrary times and it never jumps.
 
+import { bearingVector, type CloudState, stepClouds } from '@oilrig/model-api';
+
 export type WeatherKind = 'clear' | 'fair' | 'overcast' | 'rain' | 'storm' | 'fog';
 
 export const WEATHER_KINDS: WeatherKind[] = ['clear', 'fair', 'overcast', 'rain', 'storm', 'fog'];
@@ -20,6 +22,11 @@ export interface WeatherState {
   waveHeight: number;
   /** 0..1, drives lightning. */
   storminess: number;
+}
+
+/** Project a cloud snapshot using the wind at the surface. */
+export function cloudsAfter(state: CloudState, wind: Pick<WeatherState, 'windSpeed' | 'windDirection'>, dt: number) {
+  return stepClouds(state, wind.windSpeed, bearingVector(wind.windDirection), dt);
 }
 
 interface Params {

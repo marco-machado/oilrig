@@ -1,5 +1,6 @@
 import { type DroneState, type WeatherMode, type WeatherState, celestialAt, gameTime } from '@oilrig/shared';
 import { NetClient } from '../net/client.ts';
+import { CloudMotion } from '../net/clouds.ts';
 import type { Game } from './game.ts';
 
 function hhmm(hour: number) {
@@ -11,6 +12,8 @@ function hhmm(hour: number) {
 /** The connection to the server, and what each of its messages does to the game. */
 export function createNet(g: Game): NetClient {
   const { avatars, dbg } = g.stage;
+  // Fixed reference scenes keep their local cloud timeline even if a socket connects.
+  const sharedClouds = () => !dbg.offline && !dbg.camera && !dbg.weather && dbg.hour === undefined;
   const net: NetClient = new NetClient({
     onWelcome(w) {
       g.online = true;
@@ -21,6 +24,7 @@ export function createNet(g: Game): NetClient {
       avatars.clear();
       g.clock = w.clock;
       g.serverWeather = w.weather as WeatherState;
+      if (sharedClouds()) g.clouds = new CloudMotion(w.clouds);
       g.weatherMode = w.weatherMode as WeatherMode;
       g.playerList.clear();
       for (const p of w.players) {
@@ -69,6 +73,7 @@ export function createNet(g: Game): NetClient {
         }
         case 'env':
           g.serverWeather = m.weather as WeatherState;
+          if (sharedClouds()) g.clouds.receive(m);
           break;
         case 'envctl': {
           const now = net.serverNow();

@@ -48,7 +48,7 @@ Not source (gitignored): `node_modules`, `dist`, `bench-results/` (1.1 GB), `out
 | `packages/shared/src/layout` | `rig.ts` and `bridge.ts` adapt the packages' drawings and add fixtures. `dims.ts` combines model dimensions with game settings. `getLayout()` assembles elements, places and zones. | A second drawing of the platform or Bridge, rendering or server code |
 | `packages/shared/src/physics` | Colliders from the layout (`buildStaticWorld`), `CharacterMotor`, stairs, triangles | A second character controller |
 | `packages/shared/src/sim` | Deterministic models evaluated on both sides: astronomy, clock, weather, drone, elevator, doors | State that differs per side |
-| `packages/shared/src/protocol` | zod schemas for socket messages (`PROTOCOL_VERSION = 6`) and accounts | Transport code |
+| `packages/shared/src/protocol` | zod schemas for socket messages (`PROTOCOL_VERSION = 7`) and accounts | Transport code |
 | `apps/server/src/server.ts` | Everything platform-specific: HTTP listener, WS upgrade, static files, world lifecycle | World logic (AGENTS.md) |
 | `apps/server/src/world` | `World`, `WorldRuntime`, pose validation, budgets, the `WorldStore` interface | HTTP or socket knowledge |
 | `apps/server/src/agents` | Navmesh, agent bodies and tasks, perception, elevator rides | REST or MCP specifics |

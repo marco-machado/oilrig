@@ -265,7 +265,10 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
     });
     prof.end('audio');
 
-    prof.time('atmosphere', () => atmosphere.update(dt, camera.position, celestial, weather, lampsAround(camera.position)));
+    prof.time('atmosphere', () => {
+      const clouds = g.clouds.advance(dt, realNow, weather);
+      atmosphere.update(dt, camera.position, celestial, weather, lampsAround(camera.position), clouds);
+    });
     g.updatePlatform(liftNow);
     if (!off.has('probes')) {
       const baked = prof.time('interior', () => interior.update(sunDir.fromArray(celestial.sunDirection), weather.cloudCover, U.nightLights.value, atmosphere.sun.shadow.intensity));

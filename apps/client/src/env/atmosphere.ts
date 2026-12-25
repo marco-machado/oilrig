@@ -1,4 +1,4 @@
-import { bearing } from '@oilrig/model-api';
+import { bearing, type CloudState } from '@oilrig/model-api';
 import {
   CircleGeometry,
   Color,
@@ -99,7 +99,7 @@ export class Atmosphere {
   }
 
   /** `lamps`: lamplight falling around the camera (see lampLightAt), which the exposure adapts to as well. */
-  update(dt: number, cameraPos: Vector3, c: Celestial, w: WeatherState, lamps = 0) {
+  update(dt: number, cameraPos: Vector3, c: Celestial, w: WeatherState, lamps = 0, clouds?: CloudState) {
     const sky = this.sky;
     this.sunVec.fromArray(c.sunDirection);
     this.moonVec.fromArray(c.moonDirection);
@@ -114,7 +114,9 @@ export class Atmosphere {
     U.windSpeed.value = w.windSpeed;
     U.rain.value = w.rain;
     const haze = Math.min(1, w.fog * 0.95 + w.rain * 0.35);
-    const { closed, dim, gain } = sky.setWeather(dt, this.sunVec, { cloudCover: w.cloudCover, cloudDensity: w.cloudDensity, storm: w.storminess, haze, windSpeed: w.windSpeed });
+    const { closed, dim, gain } = sky.setWeather(dt, this.sunVec, {
+      cloudCover: w.cloudCover, cloudDensity: w.cloudDensity, storm: w.storminess, haze, windSpeed: w.windSpeed,
+    }, clouds);
     // The gain is the sky's. The sea and the deck do not shine with it: raised by it too, they
     // lit the undersides of roofs in the color of the sunset.
     this.groundLevel.value = GROUND / gain;

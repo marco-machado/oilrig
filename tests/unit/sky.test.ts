@@ -1,11 +1,65 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three/webgpu';
-import { type SkyParams, closedSky, skyGain, skyRadiance } from '@oilrig/sky';
+import { OceanSky, type SkyParams, closedSky, skyGain, skyRadiance } from '@oilrig/sky';
 
 // How bright the clear sky stands against its own sun, on the model the game lights the world
 // by. The shader has the same terms and is given the same gain.
 
 const sunAt = (degrees: number) => new Vector3(Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180), 0);
+const clear = { cloudCover: 0, cloudDensity: 0.3, storm: 0, haze: 0, windSpeed: 7 };
+
+// Even the weakest channel of the setting sun matters to the light's colour.
+function close(actual: number, expected: number) {
+  expect(Math.abs(actual - expected), `${actual} vs ${expected}`).toBeLessThanOrEqual(Math.abs(expected) * 1e-5);
+}
+
+describe('the light supplied to the world', () => {
+  it.each([
+    { degrees: 35, gain: 2.385353, up: [0.2472466, 0.8500317, 2.546254], side: [0.5636482, 1.865208, 4.942884],
+      colour: [0.8998239, 0.7838877, 0.5833644], strength: 0.3521491 },
+    { degrees: 7, gain: 8, up: [0.1484532, 0.5192739, 1.518643], side: [0.4206738, 1.346393, 3.215027],
+      colour: [0.6255487, 0.3388674, 0.09115086], strength: 0.1026416 },
+    { degrees: -3, gain: 1, up: [0.003764516, 0.003777569, 0.003684399], side: [0.003494461, 0.003228880, 0.002756577],
+      colour: [0.1090020, 0.006020364, 0.00001217258], strength: 0 },
+  ])('matches the open sky and direct sun at $degrees°', ({ degrees, gain, up, side, colour, strength }) => {
+    const sky = new OceanSky();
+    close(sky.setWeather(0, sunAt(degrees), clear).gain, gain);
+    const above = sky.radiance(new Vector3(0, 1, 0), []);
+    const across = sky.radiance(new Vector3(0, 0.5, 1).normalize(), []);
+    const rgb: number[] = [];
+    close(sky.sunlight(rgb), strength);
+    for (let i = 0; i < 3; i++) {
+      close(above[i], up[i]);
+      close(across[i], side[i]);
+      close(rgb[i], colour[i]);
+    }
+    sky.dispose();
+  });
+
+  it('closes the deck between 55% and 95% cover, weighted by thickness', () => {
+    close(closedSky(0.55, 1), 0);
+    close(closedSky(0.75, 1), 0.5);
+    close(closedSky(0.95, 1), 1);
+    close(closedSky(1, 0.8), 0.8);
+  });
+
+  it('dims the sky and thickens the air from fair weather to storm', () => {
+    const sky = new OceanSky();
+    const sun = sunAt(35);
+    close(sky.setWeather(0, sun, { ...clear, cloudCover: 0.38, cloudDensity: 0.45, haze: 0.019 }).dim, 0.9332006);
+    close(sky.turbidity.value, 2.295);
+    close(sky.setWeather(0, sun, { ...clear, cloudCover: 1, cloudDensity: 1, storm: 1, haze: 0.73 }).dim, 0.14);
+    close(sky.turbidity.value, 5.85);
+    sky.dispose();
+  });
+
+  it('evolves cloud shapes with the wind over ten seconds', () => {
+    const sky = new OceanSky();
+    sky.setWeather(10, sunAt(35), clear);
+    close(sky.cloudTime.value, 2.19697);
+    sky.dispose();
+  });
+});
 
 /** Light of the whole sky on level ground (scene units) with the sun this many degrees up. */
 function skylight(degrees: number, gain?: number) {

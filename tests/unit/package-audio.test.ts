@@ -7,7 +7,7 @@ import { sourceMotion } from '@oilrig/audio/spatial';
 import { createSound as bridge, doorOffset } from '@oilrig/bridge/audio';
 import { createSound as platform } from '@oilrig/platform/audio';
 import { createSound as ocean, seaLevels } from '@oilrig/ocean/audio';
-import { createSound as sky, thunderLevels } from '@oilrig/sky/audio';
+import { createSound as sky, thunderLevels, windLevels } from '@oilrig/sky/audio';
 import { createSound as rain, rainSettings } from '@oilrig/particle-effects/audio';
 import { createSound as manta } from '@oilrig/manta/audio';
 import { dimensions as mantaDimensions } from '@oilrig/manta/definition';
@@ -77,6 +77,20 @@ it('modulates sea wash, rooftop rain and the distant thunder roll', () => {
   expect(rainSettings({ rain: 0, indoors: false }).gain).toBe(0);
   expect(thunderLevels(5).peak).toBeLessThan(thunderLevels(0).peak);
   expect(thunderLevels(5).frequency).toBeLessThan(thunderLevels(0).frequency);
+});
+
+it('adds the slipstream to the wind before applying exposure', () => {
+  expect(windLevels({ windSpeed: 9, exposure: 1 })).toEqual({ gain: 0.15, frequency: 605 });
+  expect(windLevels({ windSpeed: 9, exposure: 0.5, slipstream: 10 })).toEqual({ gain: expect.closeTo(0.2370370, 6), frequency: 720 });
+});
+
+it('plays the attack and decay of thunder three seconds away', () => {
+  const { host, voices } = recorder();
+  sky(host).trigger({ type: 'thunder', delaySeconds: 3 });
+  expect(voices[0].options.delay).toBe(3);
+  expect(voices[0].options.gainEnvelope).toEqual([
+    [0, 0.0001], [expect.closeTo(0.23, 6), expect.closeTo(0.5853659, 6)], [1.2, expect.closeTo(0.2926829, 6)], [5, 0.0001],
+  ]);
 });
 
 /** A host that keeps time by hand and writes down what each voice is told. */

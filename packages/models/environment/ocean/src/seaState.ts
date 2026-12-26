@@ -1,6 +1,8 @@
 // The same two spectra drive the ocean simulation and the weather report.
 export const GRAVITY = 9.81;
 export const DEPTH = 500;
+/** Seconds for every wave to complete a whole number of cycles. */
+export const SEA_PERIOD = 1200;
 
 export interface SeaParams {
   windSpeed: number;

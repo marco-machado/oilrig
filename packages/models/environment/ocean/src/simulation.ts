@@ -21,7 +21,8 @@ import {
   vec4,
 } from 'three/tsl';
 import { FFT } from './fft.ts';
-import { LOCAL_DEFAULTS, type SeaParams } from './seaState.ts';
+import { gaussianNoise } from './gaussianNoise.ts';
+import { LOCAL_DEFAULTS, SEA_PERIOD, type SeaParams } from './seaState.ts';
 import {
   type SharedSpectrum,
   applySpectrum,
@@ -33,29 +34,6 @@ import {
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Buf = any;
-
-function mulberry32(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function gaussianNoise(N: number, seed = 0x5eed0cea) {
-  const rand = mulberry32(seed);
-  const data = new Float32Array(N * N * 2);
-  for (let i = 0; i < N * N; i++) {
-    const u1 = Math.max(rand(), 1e-7);
-    const u2 = rand();
-    const r = Math.sqrt(-2 * Math.log(u1));
-    data[i * 2] = r * Math.cos(2 * Math.PI * u2);
-    data[i * 2 + 1] = r * Math.sin(2 * Math.PI * u2);
-  }
-  return data;
-}
 
 function mapTexture(N: number, mips: boolean) {
   const tex = new StorageTexture(N, N);
@@ -244,7 +222,8 @@ export class OceanSimulation {
       applySpectrum(this.shared, this.local);
       this.renderer.compute(this.spectrumKernels);
     }
-    this.time.value = t;
+    // Wrap server seconds in double precision before they reach the 32-bit shader clock.
+    this.time.value = t % SEA_PERIOD;
     this.dt.value = Math.min(Math.max(dt, 0), 0.1);
     bearing(this.drift.value, this.local.windDirection);
     this.drift.value.multiplyScalar(0.03 * this.local.windSpeed);

@@ -1,5 +1,6 @@
 import { seaHeight } from '@oilrig/ocean/definition';
 import { expect, test } from 'vitest';
+import { gaussianNoise } from '../../packages/models/environment/ocean/src/gaussianNoise.ts';
 import { LOCAL_DEFAULTS, spectrumParams, SWELL, swellScale, waveVariance } from '../../packages/models/environment/ocean/src/seaState.ts';
 
 test.each([
@@ -24,4 +25,32 @@ test('the sea rises above the wind floor and interpolates between half-metre win
     expect(seaHeight(speed - 0.25)).toBeCloseTo((seaHeight(speed) + seaHeight(speed - 0.5)) / 2, 10);
   }
   expect(seaHeight(51)).toBe(seaHeight(50));
+});
+
+test('each resolution uses the same noise for every shared wave number', () => {
+  const full = gaussianNoise(512);
+  for (const n of [128, 256]) {
+    const grid = gaussianNoise(n);
+    expect(grid).toHaveLength(n * n * 2);
+    const offset = 256 - n / 2;
+    for (let y = 0; y < n; y++) {
+      const start = ((y + offset) * 512 + offset) * 2;
+      expect(grid.subarray(y * n * 2, (y + 1) * n * 2)).toEqual(full.subarray(start, start + n * 2));
+    }
+  }
+  expect(() => gaussianNoise(1024)).toThrow(RangeError);
+});
+
+test('the seeded ocean keeps its random pairs at known wave numbers', () => {
+  const grid = gaussianNoise(512);
+  for (const [x, z, first, second] of [
+    [0, 1, -0.91519, -1.22209],
+    [5, -3, 0.54099, -2.08741],
+    [-64, 63, -0.32489, 0.65415],
+    [-128, 127, -1.35773, 0.36979],
+  ]) {
+    const i = ((z + 256) * 512 + x + 256) * 2;
+    expect(Math.abs(grid[i] - first)).toBeLessThan(1e-4);
+    expect(Math.abs(grid[i + 1] - second)).toBeLessThan(1e-4);
+  }
 });

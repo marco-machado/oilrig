@@ -25,7 +25,7 @@ import {
   vec2,
   vec4,
 } from 'three/tsl';
-import { DEPTH, GRAVITY, type SeaParams, spectrumParams, SWELL, swellScale } from './seaState.ts';
+import { DEPTH, GRAVITY, SEA_PERIOD, type SeaParams, spectrumParams, SWELL, swellScale } from './seaState.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -196,7 +196,9 @@ export function buildInitialSpectrum(o: {
     // Divide energy by two for the two unit-variance noise components and again for the conjugate pair.
     const amplitude = sqrt(spectrum.mul(0.25).mul(abs(dOmega)).div(kSafe).mul(deltaK).mul(deltaK));
     h0k.element(id.add(uint(offset))).assign(noise.element(id).mul(amplitude).mul(inBand));
-    wavesData.element(id.add(uint(offset))).assign(vec4(k.x, float(1).div(kSafe), k.y, omega));
+    // Round only the frequency used for motion so that the phase repeats when the clock wraps.
+    wavesData.element(id.add(uint(offset))).assign(vec4(k.x, float(1).div(kSafe), k.y,
+      omega.div(2 * Math.PI / SEA_PERIOD).add(0.5).floor().mul(2 * Math.PI / SEA_PERIOD)));
   })().compute(N * N);
 }
 

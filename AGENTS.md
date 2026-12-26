@@ -18,7 +18,7 @@ pnpm typecheck                    # tsc for scripts, apps and tests
 pnpm test                         # all Vitest projects
 pnpm test:unit                    # shared code and the world, driven directly (tests/unit)
 pnpm test:server                  # the real server over HTTP and WebSockets (tests/server)
-pnpm test:render                  # Playwright: every quality preset renders with no console/WebGPU errors
+pnpm test:render                  # Playwright: every quality preset renders with no console/WebGPU errors, and the sky's pixels
 pnpm test:auth                    # Playwright: accounts end to end
 pnpm test:refused                 # Playwright: a browser without WebGPU is shown why and reported to the server
 pnpm test:touch                   # Playwright: the game played by touch at a phone's size, on foot and in the drone (takes no pointer lock)
@@ -46,7 +46,7 @@ Static checks run through `pnpm typecheck`, `scripts/check.ts` and `scripts/chec
 - Playwright uses the installed Chrome with WebGPU flags and starts its own dev servers on 5174 (sign-ups open) and 5175 (closed), with in-memory databases. `PW_BASE_URL` (and `PW_CLOSED_URL`) point it at other servers instead.
 - `scripts/*.ts` run directly under Node (`pnpm bot`, `pnpm smoke`, `pnpm sfx`, `pnpm trace:report`, `pnpm bench`).
 - `pnpm build` also writes a Brotli copy beside each text file (about 5 s); the server sends it (`precompressed`).
-- To compare two builds, freeze each with `cp -R apps/client/dist/client bench-results/builds/<name>` (gitignored), then `pnpm bench startup|count --build old=… --build new=…`, and `pnpm bench shots` + `pnpm bench diff <dirA> <dirB>` for the 27 reference pictures. The views that show the tender (`tender`, `lift`, `ref-morning`) differ by a few pixels from run to run (`docs/performance.md`).
+- To compare two builds, freeze each with `cp -R apps/client/dist/client bench-results/builds/<name>` (gitignored), then `pnpm bench startup|count --build old=… --build new=…`, and `pnpm bench shots` + `pnpm bench diff <dirA> <dirB>` for the 29 reference pictures. The views that show the tender (`tender`, `lift`, `ref-morning`) differ by a few pixels from run to run (`docs/performance.md`).
 
 ### Browser tests on macOS
 
@@ -68,7 +68,7 @@ await page.addInitScript(() => {
 });
 ```
 
-**Clicking "Come aboard" takes pointer lock and moves the real mouse**, even through a scripted click in headless Chrome. The last two tests in `pnpm test:render` and the boarding flow in `tests/e2e/auth.spec.ts` do this. Warn anyone using the machine before running tests that need pointer lock. To skip the two render tests when they are unrelated to the change, use `pnpm exec playwright test tests/e2e/render.spec.ts --workers=1 --grep-invert "Esc frees|Leave returns"`.
+**Clicking "Come aboard" takes pointer lock and moves the real mouse**, even through a scripted click in headless Chrome. The last two tests of `tests/e2e/render.spec.ts` (in `pnpm test:render`) and the boarding flow in `tests/e2e/auth.spec.ts` do this. Warn anyone using the machine before running tests that need pointer lock. To skip the two render tests when they are unrelated to the change, use `pnpm exec playwright test tests/e2e/render.spec.ts --workers=1 --grep-invert "Esc frees|Leave returns"`.
 
 ## Cloud sessions
 
@@ -171,6 +171,7 @@ From `docs/postmortem-stutter.md` and `docs/startup-shader-compile.md` (both par
 - Aimed downlights and floods are clustered **point** lights with `userData.aim` / `userData.cone`, not spot lights.
 - **A see-through surface that writes no depth must preserve the normal, material and velocity of the surface behind it.** Otherwise occlusion can shade its outline, reflections can disappear and motion vectors can be wrong. Set `transparent: true` and `depthWrite: false` before the first compile. In `render/pipeline.ts`, `inDepth` masks the normal and material outputs, `maskedVelocity` masks velocity and `keepBehind` blends each enabled target. Keep the alpha channel on the RGBA8 `metalrough` target for blending.
 - **The sky is not shaded where the sea will cover it.** `frame.ts` sets `OceanSky.hiddenBelow` only around the game's own render; anything else that renders the sky (the environment map, the probe bakes, a new pass) must see -2. The cut comes from `Ocean.coversBelow()`, which assumes the wave heights measured for the current spectrum: re-measure them (the comment there says how) if the spectrum's scale or swell changes.
+- **A capture that lights the world leaves out the sun's disc and lightning.** The environment map and the light probes hold the disc in a few texels or in none, by chance, and it is as bright as the rest of the sky together: shade then flickered with every capture. Draw such a capture inside `OceanSky.withoutFlashes()`; the sun's own light stands for the disc.
 - `precompile()` in `game/precompile.ts` must see the scene as the first frame will: a new object that starts hidden, or a new render path with its own light set, needs to be covered there or it compiles on the first frame. It also sizes the clustered lights' grid before anything is compiled: three makes the grid for the first target rendered to (the probes' small bake), and enlarging it later changes every lit shader's cache key, which made the first frame build 138 shaders and 157 pipelines again. A render path that draws the scene to a target larger than the drawing buffer would bring that back.
 
 ## Verifying client changes

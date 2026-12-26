@@ -84,8 +84,8 @@ const WEATHER: Record<string, Record<string, unknown>> = {
   fog: { kind: 'fog', cloudCover: 0.55, cloudDensity: 0.5, rain: 0, fog: 0.9, windSpeed: 2.5, storminess: 0 },
 };
 
-/** Screenshot views: [name, query, a camera to use instead of the query's (position, target)]. */
-const SHOTS: Array<[string, string, [number[], number[]]?]> = [
+/** Screenshot views: [name, query, a camera to use instead of the query's (position, target), the frame if not SHOT_FRAMES]. */
+const SHOTS: Array<[string, string, ([number[], number[]] | null)?, number?]> = [
   ['ref-morning', 'cam=ref&hour=8.4&weather=fair&q=high'],
   ['refn-noon', 'cam=refn&hour=12&weather=fair&q=high'],
   ['aerial-golden', 'cam=aerial&hour=18.3&weather=clear&q=high'],
@@ -105,6 +105,9 @@ const SHOTS: Array<[string, string, [number[], number[]]?]> = [
   ['underwater', 'cam=tender&hour=10&weather=fair&q=high', [[-13.6, 2.1, 28.6], [-15.5, 1.3, 25]]],
   // Straight at the moon (its direction at 21:00 on the fixed date), with the stars around it.
   ['moon', 'cam=helipad&hour=21&weather=clear&q=high', [[40, 24, 0], [61.25, 87.2, -74.5]]],
+  // The same way under a deck that hides both, and a flash of lightning, five seconds into a storm.
+  ['moon-overcast', 'cam=helipad&hour=21&weather=overcast&q=high', [[40, 24, 0], [61.25, 87.2, -74.5]]],
+  ['lightning', 'cam=refn&hour=21&weather=storm&q=high', null, 301],
   ['east-terrace', 'cam=deck&hour=13&weather=clear&q=high', [[9, 22.2, 9.5], [14, 19.6, 4]]],
   ['lift', 'cam=lift&hour=15&weather=fair&q=high'],
   ['pad-drone-landing', 'cam=pad&hour=16&weather=fair&q=high&drone=descend&droneT=14'],
@@ -1173,8 +1176,8 @@ async function shots(a: Args) {
     mkdirSync(dir, { recursive: true });
     const browser = await launch(false);
     try {
-      for (const [name, query, camera] of list) {
-        const { context, page, errors } = await openPage(browser, `${build.url}/?${BASE}&${query}`, { deterministic: true, freezeAt: SHOT_FRAMES, camera }, SHOT_VIEWPORT);
+      for (const [name, query, camera, frame = SHOT_FRAMES] of list) {
+        const { context, page, errors } = await openPage(browser, `${build.url}/?${BASE}&${query}`, { deterministic: true, freezeAt: frame, camera: camera ?? undefined }, SHOT_VIEWPORT);
         // Polled on a timer: once frozen, the page's animation frames (which the default polling uses) are held.
         await page.waitForFunction(() => (window as any).__bench.frozen, undefined, { timeout: 240_000, polling: 100 });
         await page.addStyleTag({ content: '.hud,#loader{display:none!important}' });

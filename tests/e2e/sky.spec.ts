@@ -1,6 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { build } from 'vite';
-import { fileURLToPath } from 'node:url';
+import { openPixels } from './pixels.ts';
 import type { SkyPage } from './sky-pixels.ts';
 
 // The sky's shader, checked in the pixels it draws: what no test on the CPU can see. The page
@@ -8,27 +7,7 @@ import type { SkyPage } from './sky-pixels.ts';
 
 declare const skyPage: SkyPage;
 
-let script = '';
-test.beforeAll(async () => {
-  const output = await build({
-    configFile: false,
-    logLevel: 'warn',
-    build: { write: false, target: 'es2024', lib: { entry: fileURLToPath(new URL('sky-pixels.ts', import.meta.url)), formats: ['es'], fileName: 'sky' } },
-  });
-  const [result] = [output].flat();
-  if (!('output' in result)) throw new Error('No bundle');
-  script = result.output[0].code;
-});
-
-test.beforeEach(async ({ page }) => {
-  // On the site's own address, because a page needs a secure one to have WebGPU.
-  await page.route('**/sky-pixels/*', route => route.request().url().endsWith('.js')
-    ? route.fulfill({ contentType: 'text/javascript', body: script })
-    : route.fulfill({ contentType: 'text/html', body: '<!doctype html><script type="module" src="sky.js"></script>' }));
-  page.on('pageerror', error => { throw error; });
-  await page.goto('/sky-pixels/');
-  await page.waitForFunction(() => 'skyPage' in window, undefined, { timeout: 60_000 });
-});
+test.beforeEach(({ page }) => openPixels(page, 'sky-pixels', 'skyPage'));
 
 /** The light of the whole sky on level ground, the sun's disc left out. */
 const daylight = (page: Page, kind: string, heights: number[]) => page.evaluate(async ({ kind, heights }) => {

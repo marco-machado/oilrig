@@ -40,7 +40,7 @@ These models have idle and movement animations. In-game agents use separate avat
 | --- | --- | --- |
 | [`@oilrig/ocean`](../packages/models/environment/ocean/) | GPU wave simulation, sea surface, foam and wave sampling | Game |
 | [`@oilrig/sky`](../packages/models/environment/sky/) | Sky, sun, moon, stars and cloud cover | Game |
-| [`@oilrig/particle-effects`](../packages/models/environment/particle-effects/) | Rain streaks, splashes and rotor spray | Game |
+| [`@oilrig/particle-effects`](../packages/models/environment/particle-effects/) | Rain streaks, splashes and rotor spray | Game, Studio |
 
 ## Package entry points
 

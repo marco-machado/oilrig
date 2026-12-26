@@ -61,7 +61,7 @@ Each package has a factory for a host beside its standalone `createModel()`, and
 | `@oilrig/tender` | `createTender` | Springs and windshield switching ([tender.ts](../../apps/client/src/world/tender.ts)) |
 | `@oilrig/sky` | `OceanSky` | Celestial and weather state, exposure, environment captures ([atmosphere.ts](../../apps/client/src/env/atmosphere.ts)) |
 | `@oilrig/ocean` | `Ocean`, `WaveSampler` | Pile positions from the layout, quality, where the waves are sampled ([ocean.ts](../../apps/client/src/env/ocean.ts), [tender.ts](../../apps/client/src/world/tender.ts)) |
-| `@oilrig/particle-effects` | `createRain`, `rainUniforms`, `createRotorSpray` | Roofs and cabin that keep rain out, rotor state and deck wetness ([rain.ts](../../apps/client/src/env/rain.ts), [drone.ts](../../apps/client/src/world/drone.ts)) |
+| `@oilrig/particle-effects` | `createRain`, `rainUniforms`, `createRotorSpray` | Roofs and cabin that keep rain out, adding the rain after the anti-aliasing, rotor state and deck wetness ([rain.ts](../../apps/client/src/env/rain.ts), [pipeline.ts](../../apps/client/src/render/pipeline.ts), [drone.ts](../../apps/client/src/world/drone.ts)) |
 
 [`SoundEngine`](../../apps/client/src/env/audio.ts) owns the audio context and plays the sea, wind, thunder, rain, door and elevator sounds from the packages’ `/audio` entries. One door sound serves all the doors, told apart by `id`. The sounds that play recordings load on their own, so one that fails leaves the others playing. The footsteps come from `@oilrig/audio/footsteps` and the rotors from the active aircraft’s `/audio` entry, on the same audio host. Both aircraft play their recording through `createRotorSound` in the model API. The wind around a flying cabin belongs to `@oilrig/sky/audio` alone.
 
@@ -86,6 +86,7 @@ The world and environment packages work independently of the Studio catalog and 
 | Medusa | [`@oilrig/medusa`](../../packages/models/characters/medusa/src/index.ts) | `createMedusa()` | Studio catalog |
 | Heron | [`@oilrig/heron`](../../packages/models/characters/heron/src/index.ts) | `createHeron()` | Studio catalog |
 | Platform | [`@oilrig/platform`](../../packages/models/world/platform/src/index.ts) | `createPlatform()` takes the lift pose on update, and wetness and night lighting when its finishes are its own | Rig structure and lift |
+| Rain and spray | [`@oilrig/particle-effects`](../../packages/models/environment/particle-effects/src/index.ts) | `createModel()` takes the rain, wind, light and spray strength on update | Rain on the platform, spray under the drone |
 
 Every workspace in the table exports `definition` and `createModel(options)`. Its `/definition` entry loads metadata without constructing a model or importing Three.js. The game maintains a separate allowlist. Registering a Studio model alone cannot make it playable.
 

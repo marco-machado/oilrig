@@ -3,8 +3,10 @@ import { definition as manta } from '@oilrig/manta/definition';
 import { definition as or04 } from '@oilrig/or-04/definition';
 import { definition as rescue } from '@oilrig/rescue-vtol/definition';
 import { definition as platform } from '@oilrig/platform/definition';
+import { definition as particles } from '@oilrig/particle-effects/definition';
 import { characters } from './characters.ts';
 import { createMantaModel, createOr04Model, createRescueModel } from './aircraft.ts';
+import { createParticleEffectsModel } from './environment.ts';
 import { createPlatformModel } from './world.ts';
 import type { StudioModel } from './model.ts';
 
@@ -29,4 +31,6 @@ export const catalog: Entry[] = [
   ...characters,
   { ...platform, label: 'Platform', title: 'Offshore platform', code: 'WORLD · STRUCTURE', shortTitle: 'Platform',
     views: ['platform', 'front', 'top', 'elevator', 'jacket'], create: createPlatformModel },
+  { ...particles, label: 'Rain and spray', title: 'Rain and rotor spray', code: 'ENVIRONMENT · PARTICLES', shortTitle: 'Rain and spray',
+    views: ['effects', 'rain', 'splashes', 'spray'], create: createParticleEffectsModel },
 ];

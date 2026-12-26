@@ -106,6 +106,7 @@ export function modelTools(onImport: (item: Entry) => void, onPreset: (input: { 
       $('#remove-glb').hidden = !model.glb;
       $('#parameters-open').hidden = !Object.keys(item.parameters).length;
       $('[data-export="json"]').hidden = !!model.glb;
+      $('[data-export="glb"]').hidden = !!model.shaderOnly;
       layout?.dispose();
       layout = parts.length ? layoutEditor($('#layout-editor'), model.group, parts, () => changed('layout')) : undefined;
       const controls = parameterForm($('#fields'), item.parameters, values, changed);

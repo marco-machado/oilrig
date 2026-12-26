@@ -373,7 +373,7 @@ async function boot() {
       shadowDirty = true;
     }
     const rpm = Number(values.rotorRpm ?? 0);
-    active.update(shadowDirty || rpm > 0 || inputs.rotorRpm > 0 || !!values.playing, inputs.night);
+    active.update(shadowDirty || rpm > 0 || inputs.rotorRpm > 0 || !!values.playing, inputs.night, model.floor);
     shadowDirty = false;
     inputs.rotorRpm = MathUtils.damp(inputs.rotorRpm, rpm, 2.6, dt);
     if (Math.abs(inputs.rotorRpm - rpm) < 0.3) inputs.rotorRpm = rpm;

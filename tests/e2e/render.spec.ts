@@ -342,7 +342,9 @@ test('a landing drone spins its rotors and kicks up spray on the deck', async ({
   expect(s.visible).toBe(true);
   expect(s.rotor).toBeGreaterThan(0.9);
   expect(s.alt).toBeLessThan(8);
-  expect(s.spray).toBeGreaterThan(0.2);
+  // On a dry deck it is a fifth of what it is on a wet one: a thin haze.
+  expect(s.spray).toBeGreaterThan(0.1);
+  expect(s.spray).toBeLessThanOrEqual(0.2);
   expect(s.drawn).toBe(true);
 
   // Parked with its rotors stopped, there is no spray, and its quads are not drawn at all.

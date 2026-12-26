@@ -21,6 +21,7 @@
     "@oilrig/medusa": "workspace:*",
     "@oilrig/model-api": "workspace:*",
     "@oilrig/or-04": "workspace:*",
+    "@oilrig/particle-effects": "workspace:*",
     "@oilrig/platform": "workspace:*",
     "@oilrig/rescue-vtol": "workspace:*",
     "@oilrig/skipper": "workspace:*",

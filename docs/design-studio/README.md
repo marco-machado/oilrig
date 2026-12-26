@@ -1,6 +1,6 @@
 # Design Studio
 
-Design Studio is an independent browser app in this repository. Preview three aircraft, five animated characters and the offshore platform under neutral lighting, edit their controls and physical layouts, and export selected models. The game and Studio use the same model source.
+Design Studio is an independent browser app in this repository. Preview three aircraft, five animated characters, the offshore platform, and rain and rotor spray under neutral lighting, edit their controls and physical layouts, and export selected models. The game and Studio use the same model source.
 
 Manta opens by default. The playable game can use either Manta or the Heavy Rescue VTOL. The OR-04 remains an archive with both cabins.
 
@@ -23,6 +23,7 @@ Choose **Parameters** and drag a slider, select an option or pick a paint color.
 | Rescue VTOL | Fuselage length (6–18 m, scaling the entire aircraft), hull paint, rotor speed and nacelle tilt (0–90°) |
 | Characters | Movement from idle to full travel and animation speed |
 | Platform | Wetness, night lighting, elevator doors, car height and call button, and a switch for each section |
+| Rain and spray | Amount of rain and number of drops, night lights, lightning, sky light, wind speed and direction, a roof, the splash surface, and the strength, place and light of the spray |
 | Animated GLB | Play or pause, clip selection and speed |
 
 ## Presets, physical layout and live models
@@ -123,6 +124,19 @@ Choose **Platform** in the header. The floor stands for the sea, at the model's 
 
 Turn sections off in **Parameters** to see behind them. **Dim** also lights the elevator. In **Bright**, use **Night lighting**.
 
+## Inspect the rain and spray
+
+Choose **Rain and spray** in the header. The rain falls around the camera, wherever it is. The floor is darker than for the other models in **Bright**, because the effects are pale. Press **1–4** for the views.
+
+| View | What to inspect |
+| --- | --- |
+| Effects | See the rain and the ring of spray together, from standing height. |
+| Rain | Look at the streaks, their slant and their spread of brightness. Change **Wind speed** in **Parameters**. |
+| Splashes | Look down at the rings that drops leave on the floor. |
+| Spray | Orbit the ring that the rotors kick up. |
+
+These effects exist only in their shaders, so there is no **GLB** export. Choose JavaScript or HTML.
+
 ## Share a view
 
 Copy the address after selecting the view. It records the built-in model, view preset, exposure, lighting and parameter values, including target RPM. Manual camera adjustments and the current animation frame are temporary. For offline reviews, send the full Studio HTML file along with the part of the address starting at `#`.
@@ -134,6 +148,7 @@ Copy the address after selecting the view. It records the built-in model, view p
 | Rescue VTOL from above | `/?model=rescue-vtol&view=top` |
 | 10 m Rescue VTOL with fans tilted 45° | `/?model=rescue-vtol&p.length=10&p.tilt=45` |
 | Platform with the elevator car at the main deck | `/?model=platform&view=elevator&p.carHeight=20` |
+| Drizzle without spray | `/?model=particle-effects&view=rain&p.rain=0.2&p.sprayStrength=0` |
 | Offline Manta passenger view | `design-studio.html#model=manta&view=passenger` |
 
 ## Manta

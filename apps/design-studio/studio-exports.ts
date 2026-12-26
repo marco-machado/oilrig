@@ -9,7 +9,7 @@ const factories: Record<string, string> = {
   'rescue-vtol': "import { createModel as make } from '@oilrig/rescue-vtol'; export { createRescueVTOL } from '@oilrig/rescue-vtol';",
   imported: "import { loadGLB as make } from './portable/glb.ts';",
 };
-for (const id of ['skipper', 'courier', 'medusa', 'fiddler', 'heron', 'platform']) {
+for (const id of ['skipper', 'courier', 'medusa', 'fiddler', 'heron', 'platform', 'particle-effects']) {
   factories[id] = "import { createModel as make } from '@oilrig/" + id + "';";
 }
 

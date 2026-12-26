@@ -43,11 +43,11 @@ export function studioStage(renderer: WebGPURenderer) {
   return {
     scene,
     fit,
-    update(refreshShadows: boolean, night: boolean) {
+    update(refreshShadows: boolean, night: boolean, bright = 0xa7aaa6) {
       backdrop.set(night ? 0x0b1421 : 0xc7cdce);
       fog.color.copy(backdrop);
       scene.environmentIntensity = night ? 0.21 : 0.96;
-      floor.material.color.set(night ? 0x455365 : 0xa7aaa6);
+      floor.material.color.set(night ? 0x455365 : bright);
       floor.material.roughness = night ? 0.42 : 0.66;
       key.color.set(night ? 0xaccbff : 0xffecd5);
       key.intensity = night ? 0.68 : 2.8;

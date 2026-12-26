@@ -32,7 +32,7 @@
 | `pnpm check` | Check repo rules, workspace boundaries, types, unit/server tests, auth races, and isolated builds |
 | `pnpm typecheck` | Type-check scripts, apps, and tests |
 | `pnpm test` | Run Vitest behaviour suites (`test:unit` and `test:server`, no mocks) |
-| `pnpm test:render` | Playwright WebGPU render & interaction suite (requires GPU) |
+| `pnpm test:render` | Playwright WebGPU render & interaction suite, with pixel tests of the sky, rain and spray (requires GPU) |
 | `pnpm test:auth` | End-to-end Playwright account and session flow |
 | `pnpm test:refused` | Playwright verification of non-WebGPU fallback reporting |
 | `pnpm test:touch` | Playwright mobile/touch gameplay and HUD layout suite |

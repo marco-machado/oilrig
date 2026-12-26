@@ -1,4 +1,7 @@
-import { BlendMode, type Camera, NormalBlending, RenderPipeline, type Scene, UnsignedByteType, type WebGPURenderer } from 'three/webgpu';
+import {
+  BlendMode, type Camera, CustomBlending, type Material, type Node, NormalBlending, OneFactor, OneMinusSrcAlphaFactor, RenderPipeline, type Scene,
+  UnsignedByteType, type WebGPURenderer,
+} from 'three/webgpu';
 import {
   Fn,
   add,
@@ -40,21 +43,30 @@ const inDepth: any = Fn((builder: any) => {
   return float(m && m.transparent === true && m.depthWrite === false ? 0 : 1);
 })();
 
-const maskedVelocity: any = Fn((builder: any) => {
-  const m = builder.material;
-  return m && m.transparent === true && m.depthWrite === false ? vec4(0) : vec4(velocity as any, 0, 1);
-})();
-
 /**
  * Scene pass with MRT (colour, normals, velocity) → GTAO → exposure → TRAA → bloom +
- * lens flare. Tone mapping and colour space conversion happen at the pipeline output.
+ * lens flare → rain. Tone mapping and colour space conversion happen at the pipeline output.
+ *
+ * The rain is added last because a drop is in a pixel for a single frame. TRAA mixes only a small
+ * part of each frame into its history, which took away half of the rain's light at 60 frames a
+ * second and more at 30. All rain has one color, `rain.light`, so all it needs is a channel for
+ * how much of it a pixel shows: the blue of the velocity target, which nothing else uses.
  */
-export function createPipeline(renderer: WebGPURenderer, scene: Scene, camera: Camera, q: Quality) {
+export function createPipeline(
+  renderer: WebGPURenderer, scene: Scene, camera: Camera, q: Quality, rain: { light: Node<'vec3'>; materials: readonly Material[] },
+) {
+  const isRain = (builder: any) => rain.materials.includes(builder.material);
+  const withoutRain: any = Fn((builder: any) => (isRain(builder) ? vec4(0) : output))();
+  const maskedVelocity: any = Fn((builder: any) => {
+    if (isRain(builder)) return vec4(0, 0, (output as any).a, 0);
+    const m = builder.material;
+    return m && m.transparent === true && m.depthWrite === false ? vec4(0) : vec4(velocity as any, 0, 1);
+  })();
   const pipeline = new RenderPipeline(renderer);
   const scenePass = pass(scene, camera);
   const needsNormals = q.ao || q.ssr;
   const targets = mrt({
-    output,
+    output: q.traa ? withoutRain : output,
     ...(needsNormals ? { normal: vec4(packNormalToRGB(normalView).mul(inDepth), inDepth) } : {}),
     ...(q.traa ? { velocity: maskedVelocity } : {}),
     ...(q.ssr ? { metalrough: vec4((metalness as any).mul(inDepth), (roughness as any).mul(inDepth), 0, inDepth) } : {}),
@@ -63,7 +75,13 @@ export function createPipeline(renderer: WebGPURenderer, scene: Scene, camera: C
   // normal and material targets hold or leaves it. (Three writes them unblended by default.)
   const keepBehind = new BlendMode(NormalBlending);
   if (needsNormals) targets.setBlendMode('normal', keepBehind);
-  if (q.traa) targets.setBlendMode('velocity', keepBehind);
+  if (q.traa) {
+    // The same for the two values that are 0 or 1 in alpha, and it adds up the rain, whose alpha is 0.
+    const addRain = new BlendMode(CustomBlending);
+    addRain.blendSrc = OneFactor;
+    addRain.blendDst = OneMinusSrcAlphaFactor;
+    targets.setBlendMode('velocity', addRain);
+  }
   if (q.ssr) targets.setBlendMode('metalrough', keepBehind);
   scenePass.setMRT(targets);
   const color = scenePass.getTextureNode('output');
@@ -113,6 +131,7 @@ export function createPipeline(renderer: WebGPURenderer, scene: Scene, camera: C
     const flare: any = lensflare((b as any).getTextureNode(), { threshold: float(6), ghostAttenuationFactor: float(40), ghostSpacing: float(0.22) });
     out = add(out, b).add(flare.mul(0.08));
   }
+  if (q.traa) out = vec4(out.rgb.add(rain.light.mul(scenePass.getTextureNode('velocity').b).mul(U.exposure)), 1);
   pipeline.outputNode = out;
   // The scene pass too, so its pipelines can be compiled before the first frame.
   return Object.assign(pipeline, { scenePass });

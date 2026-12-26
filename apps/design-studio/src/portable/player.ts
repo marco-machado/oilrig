@@ -40,6 +40,8 @@ export async function mount(model: Model<Values>, schema: Parameters, values: Va
     root.quaternion.copy(camera.quaternion).invert();
     const bounds = new Box3().setFromObject(root, true);
     root.quaternion.identity();
+    // What its shaders alone draw has no size to measure: stand a few steps back from its origin.
+    if (bounds.min.equals(bounds.max)) bounds.set(new Vector3(-3, 0, -3), new Vector3(3, 2, 3));
     const size = bounds.getSize(new Vector3());
     const span = Math.max(size.y / 0.73, size.x / (0.86 * camera.aspect));
     const distance = Math.max(0.01, size.z / 2 + span / (2 * Math.tan(camera.fov * Math.PI / 360)));

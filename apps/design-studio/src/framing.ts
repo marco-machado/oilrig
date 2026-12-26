@@ -1,4 +1,4 @@
-import { MathUtils, Matrix4, Vector3, type PerspectiveCamera } from 'three/webgpu';
+import { type Box3, MathUtils, Matrix4, Vector3, type PerspectiveCamera } from 'three/webgpu';
 
 const vertical = new Vector3(0, 1, 0);
 const north = new Vector3(0, 0, -1);
@@ -49,4 +49,14 @@ export function fitDistance(
     distance = Math.max(distance, p.dot(direction) + Math.max(Math.abs(p.dot(right)) / tanX, Math.abs(p.dot(up)) / tanY) * margin);
   }
   return distance;
+}
+
+/** Fits a box seen along `direction`, with this half angle of lens on the short edge. Returns its middle. */
+export function fitBox(box: Box3, direction: Vector3, camera: PerspectiveCamera, halfAngle: number) {
+  shortEdgeLens(camera, halfAngle);
+  const target = box.getCenter(new Vector3());
+  const corners = [box.min.x, box.max.x].flatMap(x =>
+    [box.min.y, box.max.y].flatMap(y => [box.min.z, box.max.z].map(z => new Vector3(x, y, z))));
+  place(camera, target, direction, fitDistance(corners, target, direction, camera, 1.1));
+  return target;
 }

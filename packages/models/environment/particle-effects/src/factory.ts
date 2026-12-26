@@ -2,7 +2,7 @@ import { bearing, defaults, type Definition, once, type Values } from '@oilrig/m
 import { Group, MathUtils, type Node } from 'three/webgpu';
 import { cameraPosition, uniform } from 'three/tsl';
 import {
-  type Exclusion, exclusionUniforms, type RainExclusion, type RainInputs, type RainSite, rainSplashes, rainStreaks, rainTravel, rainUniforms,
+  type Exclusion, exclusionUniforms, type RainExclusion, rainLight, type RainInputs, type RainSite, rainSplashes, rainStreaks, rainTravel, rainUniforms,
   rotorSpray, setExclusion, simpleSite, siteUniforms, sprayUniforms, worldSite,
 } from './particles.ts';
 
@@ -33,6 +33,12 @@ export function createRain(drops: number, site: RainSite, inputs: RainInputs) {
   group.add(...meshes);
   return {
     group,
+    /**
+     * The color of all of it: a pixel gains this times the alpha the materials write there. With
+     * the two apart, a host can add the rain to its picture after temporal anti-aliasing.
+     */
+    light: rainLight(inputs),
+    materials: meshes.map(mesh => mesh.material),
     update() {
       motion.update();
       group.visible = inputs.rain.value > DRIZZLE;
@@ -111,12 +117,12 @@ function rainfall(time: Clock, drawn: { streaks: boolean; splashes: boolean }, e
         u.windSpeed.value = Number(p.windSpeed);
         motion.update();
         streaks.visible = u.rain.value > DRIZZLE;
-        streaks.geometry.setDrawRange(0, count * 6);
+        streaks.geometry.instanceCount = count;
       }
       if (splashes) {
         ground.surfaceHalf.value.set(Number(p.surfaceWidth) / 2, Number(p.surfaceDepth) / 2);
         splashes.visible = u.rain.value > DRIZZLE;
-        splashes.geometry.setDrawRange(0, Math.round(count * SPLASHES) * 6);
+        splashes.geometry.instanceCount = Math.round(count * SPLASHES);
       }
     },
   };

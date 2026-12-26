@@ -15,6 +15,10 @@ export interface StudioModel extends Model<StudioInputs> {
   layoutScale?(values: Values): number;
   /** Size of the stage relative to one for an aircraft: its floor, fog, shadows and near plane. 1 by default. */
   readonly stageScale?: number;
+  /** The floor's color in bright light, for a model too pale to show on the usual one. */
+  readonly floor?: number;
+  /** Drawn by its shaders alone: there is no mesh to save as a GLB. */
+  readonly shaderOnly?: boolean;
   /** Original self-contained file for lossless re-export of imported assets. */
   readonly glb?: ArrayBuffer;
   /** Position the camera and return an orbit target, or null for a fixed eye. From straight above, turn it as well. */

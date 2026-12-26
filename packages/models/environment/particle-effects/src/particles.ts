@@ -1,5 +1,9 @@
 import type { Rect } from '@oilrig/model-api';
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, MathUtils, Matrix4, Mesh, MeshBasicNodeMaterial, type Node, Sphere, Vector2, Vector3 } from 'three/webgpu';
+import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
+import {
+  AdditiveBlending, BufferAttribute, Color, Data3DTexture, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, MathUtils, Matrix4, Mesh,
+  MeshBasicNodeMaterial, type Node, RedFormat, Sphere, Vector2, Vector3,
+} from 'three/webgpu';
 import {
   Fn,
   attribute,
@@ -11,7 +15,6 @@ import {
   mix,
   modelWorldMatrix,
   modelWorldMatrixInverse,
-  mx_noise_float,
   positionLocal,
   float,
   floor,
@@ -24,6 +27,7 @@ import {
   select,
   sin,
   smoothstep,
+  texture3D,
   uniform,
   varyingProperty,
   vec2,
@@ -184,25 +188,15 @@ export function rainTravel(U: RainInputs) {
   };
 }
 
-/** Four corners per quad: `seed` is the same for all four, `corner` tells them apart. */
+/** One quad, drawn once for each seed. `corner` tells its four corners apart. */
 function quads(count: number, corners: number[][]) {
-  const seed = new Float32Array(count * 4 * 4);
-  const corner = new Float32Array(count * 4 * 2);
-  const idx = new Uint32Array(count * 6);
-  for (let i = 0; i < count; i++) {
-    const s = [Math.random(), Math.random(), Math.random(), Math.random()];
-    for (let k = 0; k < 4; k++) {
-      seed.set(s, (i * 4 + k) * 4);
-      corner.set(corners[k], (i * 4 + k) * 2);
-    }
-    const b = i * 4;
-    idx.set([b, b + 1, b + 2, b, b + 2, b + 3], i * 6);
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(count * 4 * 3), 3));
-  g.setAttribute('aSeed', new BufferAttribute(seed, 4));
-  g.setAttribute('aCorner', new BufferAttribute(corner, 2));
-  g.setIndex(new BufferAttribute(idx, 1));
+  const g = new InstancedBufferGeometry();
+  g.instanceCount = count;
+  // Unread, but three takes the number of corners from it.
+  g.setAttribute('position', new BufferAttribute(new Float32Array(4 * 3), 3));
+  g.setAttribute('aSeed', new InstancedBufferAttribute(Float32Array.from({ length: count * 4 }, Math.random), 4));
+  g.setAttribute('aCorner', new BufferAttribute(new Float32Array(corners.flat()), 2));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
   g.boundingSphere = new Sphere(new Vector3(), 1e6);
   return g;
 }
@@ -213,11 +207,13 @@ function additive() {
   m.depthWrite = false;
   m.blending = AdditiveBlending;
   m.fog = false;
+  // Three compiles the scene's lights into an unlit material too, unless told not to.
+  m.lights = false;
   return m;
 }
 
 /** What the rain shows of the light around it: the sky's (the fog's color), lightning, and at night a little of the lamps'. */
-const rainLight = (U: RainInputs) => U.fogColor.mul(0.95).add(vec3(1, 0.84, 0.62).mul(U.nightLights.mul(0.03))).add(vec3(0.6, 0.65, 0.75).mul(U.lightning.mul(40)));
+export const rainLight = (U: RainInputs): Node<'vec3'> => U.fogColor.mul(0.95).add(vec3(1, 0.84, 0.62).mul(U.nightLights.mul(0.03))).add(vec3(0.6, 0.65, 0.75).mul(U.lightning.mul(40)));
 
 /** The size of one pixel at `dist` meters (m). */
 const pixelAt = (dist: any) => dist.mul(2).div((cameraProjectionMatrix as any).element(1).element(1).abs().mul(screenSize.y));
@@ -349,6 +345,24 @@ export function rainSplashes(U: RainInputs, count: number, { eye, surface }: Sit
 }
 
 /**
+ * How a puff of spray billows over its life, the same for every puff. Worked out once (32 KB),
+ * because noise worked out at each pixel of 700 overlapping puffs was most of what they cost.
+ */
+function billows() {
+  const size = 32, noise = new ImprovedNoise(), data = new Uint8Array(size ** 3);
+  const at = (i: number, span: number) => ((i + 0.5) / size) * span;
+  for (let z = 0, i = 0; z < size; z++) for (let y = 0; y < size; y++) for (let x = 0; x < size; x++, i++) {
+    // The noise is always zero at whole numbers: this patch has none in its middle.
+    data[i] = MathUtils.clamp(noise.noise(at(x, 3.4) + 5.6, at(y, 3.4) + 1.4, at(z, 3)) * 0.5 + 0.5, 0, 1) * 255;
+  }
+  const texture = new Data3DTexture(data, size, size, size);
+  texture.format = RedFormat;
+  texture.minFilter = texture.magFilter = LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/**
  * Spray kicked up from a deck: camera-facing quads flowing outward along the surface. `eye` is the
  * camera in the effect's own frame.
  */
@@ -356,6 +370,9 @@ export function rotorSpray({ time, center, strength, light }: ReturnType<typeof 
   const g = quads(700, [[-1, -1], [1, -1], [1, 1], [-1, 1]]);
   const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   m.fog = true;
+  m.lights = false;
+  const noise = billows();
+  m.addEventListener('dispose', () => noise.dispose());
   const life: any = Fn(() => {
     const sd = attribute('aSeed', 'vec4') as any;
     return fract(time.mul(sd.w.mul(0.6).add(0.55)).add(sd.x));
@@ -376,12 +393,14 @@ export function rotorSpray({ time, center, strength, light }: ReturnType<typeof 
   })();
   const c = attribute('aCorner', 'vec2') as any;
   const soft = smoothstep(1, 0.2, c.length());
-  const n = mx_noise_float(vec3(c.mul(1.7), life.mul(3))).mul(0.5).add(0.5);
+  const n = texture3D(noise, vec3(c.mul(0.5).add(0.5), life)).r;
   // Fine mist: it scatters back only part of the light falling on it.
   m.colorNode = mix(color(0xb9c2c6), color(0xeef2f3), n).mul(light).mul(0.45);
   // Puffs fade out close to the camera, so none sweep through the cockpit as a hard-edged veil.
   const near = smoothstep(2.0, 4.5, positionLocal.sub(eye).length());
-  m.opacityNode = soft.mul(n.mul(0.6).add(0.4)).mul(life.oneMinus()).mul(smoothstep(0, 0.1, life)).mul(strength).mul(near).mul(0.2);
+  // They thin out towards the deck, so none ends on it in a hard line.
+  const lift = smoothstep(0, 0.6, positionLocal.y.sub(center.y));
+  m.opacityNode = soft.mul(lift).mul(n.mul(0.6).add(0.4)).mul(life.oneMinus()).mul(smoothstep(0, 0.1, life)).mul(strength).mul(near).mul(0.2);
   const mesh = new Mesh(g, m);
   mesh.frustumCulled = false;
   mesh.renderOrder = 15;

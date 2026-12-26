@@ -8,10 +8,13 @@ import * as streaks from '@oilrig/particle-effects/rain-streaks';
 import * as spray from '@oilrig/particle-effects/rotor-spray';
 import { createModel as sky, OceanSky } from '@oilrig/sky';
 import { definition as skyDefinition } from '@oilrig/sky/definition';
-import { Box3, Group, type Material, Matrix4, type Mesh, PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
+import { Box3, Group, type InstancedBufferGeometry, type Material, Matrix4, type Mesh, PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
 import { float, uniform, vec2, vec3 } from 'three/tsl';
 import { expect, test } from 'vitest';
 import { exclusionUniforms, rainTravel, setExclusion, worldSite } from '../../packages/models/environment/particle-effects/src/particles.ts';
+
+/** How many quads of one effect are drawn. */
+const drawn = (group: Group, name: string) => ((group.getObjectByName(name) as Mesh).geometry as InstancedBufferGeometry).instanceCount;
 
 test('environment presets carry controls and never the host renderer', () => {
   const models = new Registry<Definition>([sea, particles, skyDefinition, streaks.definition, splashes.definition, spray.definition]);
@@ -46,10 +49,7 @@ test('a host draws 1000 streaks and 300 splashes only above 0.02 rain', () => {
   inputs.rain.value = 0.021;
   rain.update();
   expect(rain.group.visible).toBe(true);
-  const drops = rain.group.getObjectByName('rain-streaks') as Mesh;
-  const rings = rain.group.getObjectByName('rain-splashes') as Mesh;
-  expect(drops.geometry.index!.count).toBe(1000 * 6);
-  expect(rings.geometry.index!.count).toBe(300 * 6);
+  expect(['rain-streaks', 'rain-splashes'].map(name => drawn(rain.group, name))).toEqual([1000, 300]);
   rain.dispose();
 });
 
@@ -160,8 +160,7 @@ test('rain and spray retain independent controls when the host changes only one 
   model.update(0, { rain: 0.9 });
   model.update(0.1, { sprayStrength: 0 });
   expect([drops.visible, rings.visible, mist.visible]).toEqual([true, true, false]);
-  expect(drops.geometry.drawRange.count).toBe(6000);
-  expect(rings.geometry.drawRange.count).toBe(1800);
+  expect([drawn(model.group, 'rain-streaks'), drawn(model.group, 'rain-splashes')]).toEqual([1000, 300]);
   model.dispose();
 });
 

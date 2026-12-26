@@ -117,7 +117,7 @@ async function boot() {
     labels.setSize(window.innerWidth, window.innerHeight);
   });
 
-  const pipeline = createPipeline(renderer, scene, camera, stage.q);
+  const pipeline = createPipeline(renderer, scene, camera, stage.q, stage.rain);
 
   await setLoading('Compiling shaders…', 0.65);
   if (Number.parseInt(REVISION, 10) >= 187) await precompile(g, pipeline);

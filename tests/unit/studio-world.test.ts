@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { Mesh, PerspectiveCamera, Vector3, type Object3D } from 'three/webgpu';
 import { axes, fitDistance, place } from '../../apps/design-studio/src/framing.ts';
+import { createParticleEffectsModel } from '../../apps/design-studio/src/environment.ts';
 import { createPlatformModel } from '../../apps/design-studio/src/world.ts';
 
 function points(root: Object3D) {
@@ -75,4 +76,28 @@ it('fits a view for the way its camera is turned', () => {
   camera.updateMatrixWorld();
   const edges = corners.map(p => p.clone().project(camera)).flatMap(({ x, y }) => [Math.abs(x), Math.abs(y)]);
   expect(Math.max(...edges)).toBeCloseTo(1);
+});
+
+it('stands the viewer in the rain, clear of the spray except to look at it, and frames the whole ring', () => {
+  const model = createParticleEffectsModel();
+  // The puffs reach 12.6 m out, where the last of them fade.
+  const ring = Array.from({ length: 24 }, (_, i) => new Vector3(Math.cos(i * Math.PI / 12), 0, Math.sin(i * Math.PI / 12)).multiplyScalar(12.6));
+  for (const aspect of [16 / 9, 390 / 600]) {
+    for (const view of ['effects', 'rain', 'splashes', 'spray']) {
+      const camera = new PerspectiveCamera(37, aspect, 0.06 * model.stageScale!, 4000);
+      const target = model.frame(view, camera)!;
+      camera.lookAt(target);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      expect(camera.position.y, view).toBeGreaterThan(1);
+      expect(camera.position.length(), view).toBeGreaterThan(15);
+      // Splashes reach 20 m from the camera and streaks 17: what a view is about is closer.
+      if (view === 'rain' || view === 'splashes') expect(camera.position.distanceTo(target), view).toBeLessThan(10);
+      if (view === 'spray') for (const p of ring) {
+        const { x, y } = p.clone().project(camera);
+        expect(Math.max(Math.abs(x), Math.abs(y))).toBeLessThan(1);
+      }
+    }
+  }
+  model.dispose!();
 });

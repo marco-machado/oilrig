@@ -13,6 +13,7 @@ import {
 import { LightProbeGrid } from 'three/addons/lighting/LightProbeGrid.js';
 import { replaceSunLights, restoreSunLights } from 'three/addons/lighting/LightProbeGridUtils.js';
 import { DIMS } from '@oilrig/shared';
+import type { OceanSky } from '@oilrig/sky';
 
 // Each probe renders the scene six times (a cube map), and every bake() call also re-renders
 // the bake light's shadow map and repacks the grid, whatever the number of probes. Measured on
@@ -42,6 +43,7 @@ export class InteriorLight {
   private readonly grid: LightProbeGrid;
   private readonly renderer: WebGPURenderer;
   private readonly scene: Scene;
+  private readonly sky: OceanSky;
   private readonly hidden: Object3D[];
   private cursor = -1;
   private readonly total: number;
@@ -51,9 +53,10 @@ export class InteriorLight {
   private lastDirect = -1;
   private lastBake = -Infinity;
 
-  constructor(renderer: WebGPURenderer, scene: Scene, hiddenDuringBake: Object3D[]) {
+  constructor(renderer: WebGPURenderer, scene: Scene, sky: OceanSky, hiddenDuringBake: Object3D[]) {
     this.renderer = renderer;
     this.scene = scene;
+    this.sky = sky;
     this.hidden = hiddenDuringBake;
     const P = DIMS.BRIDGE;
     // The whole room: since three r187 the grid lights only what is inside its box (there is
@@ -144,7 +147,7 @@ export class InteriorLight {
     for (const o of this.hidden) o.visible = false;
     const t0 = performance.now();
     try {
-      this.grid.bake(this.renderer, this.scene, { start, count, ...BAKE });
+      this.sky.withoutFlashes(() => this.grid.bake(this.renderer, this.scene, { start, count, ...BAKE }));
     } finally {
       this.hidden.forEach((o, i) => (o.visible = visibility[i]));
     }

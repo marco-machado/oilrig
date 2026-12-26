@@ -10,6 +10,7 @@ import {
   abs,
   acos,
   add,
+  atan,
   cameraPosition,
   clamp,
   cos,
@@ -28,6 +29,8 @@ import {
   normalize,
   positionWorld,
   pow,
+  select,
+  sign,
   smoothstep,
   sqrt,
   sub,
@@ -47,7 +50,17 @@ const LUMA = [0.2126, 0.7152, 0.0722] as const;
 const CLOUD_SUN = 0.22 * 0.04;
 const CLOUD_STORM = 0.4;
 const MEAN_SHADE = 0.7;
+/** The heights of the sun (its y) between which daylight reaches the clouds. */
+const DAY = { from: -0.08, to: 0.3 };
 const STAR_PERIOD = 60;
+/** Two sizes of star, by how many cells they have along a face of the cube they are placed on. */
+const STAR_LAYERS = [{ cells: 220, seed: 0 }, { cells: 408, seed: 17 }] as const;
+/**
+ * `radius` and `room` (how far apart its places are) in cells. A cell is at least 0.7 of its size
+ * at the middle of a face, so a star needs 0.22 / 0.7 on each side. `rare`: the share of cells
+ * without one.
+ */
+const STAR = { radius: 0.22, room: 0.36, rare: 0.94 } as const;
 
 /**
  * How closed the sky is: 0 open, 1 under a thick unbroken deck. `thickness` is the sky's own
@@ -81,6 +94,28 @@ export function skyGain(sunY: number, clear: number): number {
   return 1 + (open - 1) * up * clear;
 }
 
+/** Where the sky's mean luminance is taken: overhead and on four sides. */
+const SAMPLES = [[0, 1, 0], [1, 0.5, 0], [-1, 0.5, 0], [0, 0.5, 1], [0, 0.5, -1]].map(d => new Vector3(...d).normalize());
+
+/**
+ * The light left in the sky once the sun is under the horizon, which the Preetham terms leave
+ * out. `full`: the height of the sun (its y) at which it is all there. It starts at sunset, whose
+ * own colors it would wash out. `fade`: the degrees the sun sinks while it falls to a tenth,
+ * between civil and nautical twilight. `high` and `low` are its color overhead and at the horizon
+ * on the sun's side, by eye.
+ */
+const TWILIGHT = { full: -0.05, fade: 2.6, high: [0.035, 0.06, 0.12], low: [0.5, 0.26, 0.14] } as const;
+
+/**
+ * How much of the twilight shows for this height of the sun: it comes in after sunset, then
+ * fades. The shader (OceanSky.twilight) and skyRadiance (SkyParams.twilight) must be given the
+ * same value.
+ */
+export function twilightLevel(sunY: number): number {
+  const depth = Math.max(0, -sunY) * MathUtils.RAD2DEG;
+  return Math.pow(10, -depth / TWILIGHT.fade) * (1 - MathUtils.smoothstep(sunY, TWILIGHT.full, 0));
+}
+
 const scalar = () => uniform(0);
 const heading = () => uniform(new Vector2());
 export interface SkyInputs {
@@ -99,6 +134,11 @@ export interface SkyWeather {
   windSpeed: number;
 }
 
+export interface SkyDetail {
+  /** Layers of noise in the clouds, each twice as fine as the one before. The sky's largest cost. */
+  cloudLayers?: number;
+}
+
 export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
   readonly starTime = uniform(0);
   readonly windDir: SkyInputs['windDir'];
@@ -109,6 +149,8 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
   readonly mieDirectionalG = uniform(0.8);
   /** See skyGain(). */
   readonly gain = uniform(1);
+  /** See twilightLevel(). */
+  readonly twilight = uniform(0);
   readonly sunPosition = uniform(new Vector3(0, 1, 0));
   readonly moonPosition = uniform(new Vector3(0, -1, 0));
   readonly moonIllumination = uniform(1);
@@ -137,9 +179,11 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
    * maps and light probes need.
    */
   readonly hiddenBelow = uniform(-2);
+  /** 1 draws the sun's disc and the lightning, 0 leaves them out. See withoutFlashes(). */
+  private readonly flashes = uniform(1);
 
   /** `inputs`: a host's own uniforms, so it sets them once for its whole world. */
-  constructor(inputs: SkyInputs = { windDir: heading(), lightning: scalar() }) {
+  constructor(inputs: SkyInputs = { windDir: heading(), lightning: scalar() }, { cloudLayers = 5 }: SkyDetail = {}) {
     const material = new NodeMaterial();
     super(new BoxGeometry(1, 1, 1), material);
     this.windDir = inputs.windDir;
@@ -217,31 +261,51 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
         Lin.mulAssign(this.gain);
         const L0 = vec3(0.1).mul(Fex);
         const sundisc = smoothstep(sunAngularDiameterCos, sunAngularDiameterCos.add(0.00002), cosTheta);
-        const sundiscColor = min(vSunE.mul(Fex), 80.0).mul(760.0).mul(sundisc);
+        const sundiscColor = min(vSunE.mul(Fex), 80.0).mul(760.0).mul(sundisc).mul(this.flashes);
         const texColor = add(Lin, L0).mul(0.04).add(sundiscColor).add(vec3(0.0, 0.0003, 0.00075)).toVar();
+        // What stands beyond the clouds, which hide it.
+        const beyond = L0.mul(0.04).add(sundiscColor).toVar();
 
         // Night: deep blue airglow, stars fixed to the rotating celestial sphere, moon.
         const night = smoothstep(0.05, -0.18, vSunDirection.y).toVar();
         const horizonFade = smoothstep(-0.02, 0.12, direction.y);
         const horizonGlow = float(1).sub(max(direction.y, 0.0)).pow(3.0).mul(2.0).add(1.0);
-        texColor.addAssign(vec3(0.0022, 0.0034, 0.0075).mul(night).mul(horizonGlow));
+        If(vSunDirection.y.lessThan(0.0), () => {
+          // The night's glow is there as soon as the daylight goes, or the sky would darken and
+          // then brighten again. Over it the twilight, warm along the horizon where the sun set.
+          texColor.addAssign(vec3(0.0022, 0.0034, 0.0075).mul(smoothstep(0, TWILIGHT.full, vSunDirection.y)).mul(horizonGlow));
+          const across = dot(direction.xz, vSunDirection.xz).div(max(length(direction.xz).mul(length(vSunDirection.xz)), 1e-5));
+          const sunward = pow(float(1).sub(max(direction.y, 0.0)), 4.0).mul(pow(across.mul(0.5).add(0.5), 2.0));
+          texColor.addAssign(mix(vec3(...TWILIGHT.high), vec3(...TWILIGHT.low), sunward).mul(this.twilight));
+        });
         const eq = vec3(dot(direction, this.starEx), dot(direction, this.starEy), dot(direction, this.starPole));
         // Stars and the moon cost a few hashes and a noise per pixel: only where they can show.
-        const starAcc = float(0).toVar();
-        const scales = [140, 260];
+        // They sit in the cells of a cube's faces, warped so that cells are nearly of one size, and
+        // never so near a cell's edge that it would cut them.
+        const stars = vec3(0).toVar();
         If(night.greaterThan(0.0), () => {
-          for (const scale of scales) {
-            const cell = floor(eq.mul(scale));
-            const h: any = hash3(cell);
-            const center = cell.add(0.5).add(h.sub(0.5).mul(0.7)).div(scale);
-            const d = length(normalize(eq).sub(normalize(center))).mul(scale);
-            const present = smoothstep(0.93, 0.97, h.x);
+          const starAcc = float(0).toVar();
+          const size: any = abs(eq).toVar();
+          const p: any = select(size.x.greaterThan(max(size.y, size.z)), vec4(eq.yz, eq.x, 1), select(size.y.greaterThan(size.z), vec4(eq.zx, eq.y, 2), vec4(eq.xy, eq.z, 3))).toVar();
+          const onFace = p.xy.div(abs(p.z)).toVar();
+          const angles = atan(onFace).toVar();
+          // How long a step along each angle is on the sphere here, so that stars are round.
+          const slope = onFace.mul(onFace).add(1).toVar();
+          const stretch = vec3(slope.x, slope.y, onFace.x.mul(onFace.y).mul(-2)).mul(slope.x.mul(slope.y)).div(pow(slope.x.add(slope.y).sub(1), 2)).toVar();
+          const face = p.w.mul(sign(p.z));
+          for (const { cells, seed } of STAR_LAYERS) {
+            const place = angles.mul((cells * 2) / Math.PI);
+            const cell = floor(place).toVar();
+            const h: any = hash3(vec3(cell, face.mul(71).add(seed)));
+            const off: any = place.sub(cell).sub(0.5).sub(h.yz.sub(0.5).mul(STAR.room)).toVar();
+            const d = sqrt(dot(stretch, vec3(off.mul(off), off.x.mul(off.y))));
+            const present = smoothstep(STAR.rare, STAR.rare + 0.04, h.x);
             const mag = pow(h.z, 6.0).mul(2.2).add(0.12);
             const tw = sqrt(fract(h.y.mul(91.7).add(this.starTime.mul(floor(h.y.add(0.5).mul(5 * STAR_PERIOD))).div(STAR_PERIOD)))).mul(0.4).add(0.6);
-            starAcc.addAssign(present.mul(mag).mul(tw).mul(smoothstep(0.22, 0.0, d)));
+            starAcc.addAssign(present.mul(mag).mul(tw).mul(smoothstep(STAR.radius, 0.0, d)));
           }
+          stars.assign(vec3(0.8, 0.86, 1.0).mul(starAcc).mul(0.06).mul(night).mul(horizonFade).mul(float(1).sub(this.haze)));
         });
-        texColor.addAssign(vec3(0.8, 0.86, 1.0).mul(starAcc).mul(0.06).mul(night).mul(horizonFade).mul(float(1).sub(this.haze)));
 
         const moonDir = normalize(this.moonPosition);
         const moonVisible = smoothstep(-0.05, 0.03, moonDir.y).toVar();
@@ -258,9 +322,14 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
             const maria = mx_noise_float(md.div(moonR).mul(2.3)).mul(0.5).add(0.5).mul(0.3).add(0.72);
             surface.assign(moonDisc.mul(lit).mul(maria).mul(0.18));
           });
+          stars.mulAssign(moonDisc.mul(moonVisible).oneMinus());
           const moonGlow = pow(max(dot(direction, moonDir), 0.0), 900.0).mul(0.004).add(pow(max(dot(direction, moonDir), 0.0), 40.0).mul(0.0006));
-          texColor.addAssign(vec3(1.0, 0.97, 0.9).mul(surface.add(moonGlow.mul(this.moonIllumination))).mul(moonVisible));
+          const moon = vec3(1.0, 0.97, 0.9).mul(surface.add(moonGlow.mul(this.moonIllumination))).mul(moonVisible).toVar();
+          texColor.addAssign(moon);
+          beyond.addAssign(moon);
         });
+        texColor.addAssign(stars);
+        beyond.addAssign(stars);
 
         If(direction.y.greaterThan(0.0).and(this.cloudCoverage.greaterThan(0.0)), () => {
           const gradient: any = Fn(([i]: any[]) => {
@@ -282,7 +351,7 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
             const p: any = vec2(position).toVar();
             const result = float(0.0).toVar();
             const amplitude = float(1.0).toVar();
-            Loop(5, () => {
+            Loop(cloudLayers, () => {
               result.addAssign(amplitude.mul(noise(p)));
               amplitude.mulAssign(0.5);
               p.mulAssign(2.0).addAssign(drift);
@@ -301,7 +370,7 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
           const cloudMask = smoothstep(threshold, threshold.add(0.3), cloudNoise).toVar();
           const hf = smoothstep(0.0, add(0.03, mul(0.06, this.cloudElevation)), direction.y);
           cloudMask.mulAssign(hf);
-          const dayFactor = smoothstep(-0.08, 0.3, vSunDirection.y);
+          const dayFactor = smoothstep(DAY.from, DAY.to, vSunDirection.y);
           const sunColor = vSunE.mul(Fex).mul(CLOUD_SUN).toVar();
           const skyAmbient = Lin.mul(0.04).add(vec3(0.0, 0.0003, 0.00075));
           const depth = max(0.0, cloudNoise.sub(threshold)).toVar();
@@ -325,7 +394,7 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
           cloudColor.mulAssign(mix(1.0, billow, closed));
           cloudColor.mulAssign(float(1).sub(this.storm.mul(CLOUD_STORM).mul(depth.mul(2.0).clamp(0.3, 1.0))));
           const alpha = sub(1.0, exp(depth.mul(this.cloudDensity).mul(-12.0))).mul(hf).toVar();
-          texColor.subAssign(L0.mul(0.04).add(sundiscColor).mul(alpha));
+          texColor.subAssign(beyond.mul(alpha));
           texColor.assign(max(texColor, vec3(0)));
           // The air between the eye and the cloud. Under broken cloud the sun lights it and it
           // scatters the blue of the open sky, more of it the further the cloud is. Under a closed
@@ -344,7 +413,7 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
         const hazeAmt = this.haze.mul(float(1).sub(smoothstep(0.0, mix(0.15, 0.6, this.haze), abs(direction.y))));
         texColor.assign(mix(texColor, hazeCol, hazeAmt.clamp(0, 1)));
         texColor.mulAssign(this.dim);
-        texColor.addAssign(vec3(0.75, 0.8, 1.0).mul(this.lightning).mul(0.6));
+        texColor.addAssign(vec3(0.75, 0.8, 1.0).mul(this.lightning).mul(0.6).mul(this.flashes));
         sky.assign(texColor);
       });
       return vec4(sky, 1.0);
@@ -374,6 +443,7 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
     const dim = this.dim.value = (1 - 0.72 * overcast) * (1 - 0.5 * storm);
     const closed = this.closed.value = closedSky(cloudCover, thickness);
     const gain = this.gain.value = skyGain(sun.y, (1 - closed) * (1 - MathUtils.smoothstep(haze, 0.05, 0.6)));
+    this.twilight.value = twilightLevel(sun.y);
     // Each star completes a whole number of cycles per period, so the wrap is invisible.
     this.starTime.value = (this.starTime.value + dt) % STAR_PERIOD;
     const uvPerMetre = cloudUVPerMetre(this.cloudScale.value, this.cloudElevation.value);
@@ -388,9 +458,39 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
     return { closed, dim, gain };
   }
 
-  /** Mean cloud luminance for exposure, from the open sky and direct sunlight reaching the layer. */
-  cloudLuminance(open: number, sunlit: number) {
-    return (open + sunlit * 1000 * CLOUD_SUN * MEAN_SHADE) * (1 - CLOUD_STORM * this.storm.value);
+  /**
+   * Runs `draw` with the sun's disc and the lightning left out of the sky: for a capture that
+   * lights the world. The disc is a few texels there or none, by chance, and as bright as all the
+   * rest, and it would light the shade in every direction. A host's own light stands for the sun.
+   */
+  withoutFlashes<T>(draw: () => T): T {
+    this.flashes.value = 0;
+    try {
+      return draw();
+    } finally {
+      this.flashes.value = 1;
+    }
+  }
+
+  /**
+   * Mean luminance of the sky as it stands, clouds included, for the exposure: an estimate of the
+   * shader's pixels from the same terms, with the clouds at their mean shade and spread evenly.
+   */
+  meanLuminance() {
+    const sun = this.sunPosition.value;
+    const day = Math.max(0.03, MathUtils.smoothstep(sun.y, DAY.from, DAY.to));
+    const covered = Math.pow(this.cloudCoverage.value, 0.8);
+    const shade = CLOUD_SUN * MEAN_SHADE * sunE(sun.y);
+    let sum = 0;
+    for (const dir of SAMPLES) {
+      const c = this.radiance(dir, this.color);
+      const open = c[0] * LUMA[0] + c[1] * LUMA[1] + c[2] * LUMA[2];
+      transmittance(this.air, dir.y, c);
+      const reach = c[0] * LUMA[0] + c[1] * LUMA[1] + c[2] * LUMA[2];
+      const cloud = (open + shade * reach) * day * (1 - CLOUD_STORM * this.storm.value);
+      sum += (open + (cloud - open) * reach * covered) / SAMPLES.length;
+    }
+    return sum * this.dim.value;
   }
 
   dispose() {
@@ -410,7 +510,8 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
   }
 
   /** The shader's inputs for the same terms on the CPU. */
-  private readonly params: SkyParams = { turbidity: 0, rayleigh: 0, mieCoefficient: 0, mieDirectionalG: 0, gain: 0 };
+  private readonly params: SkyParams = { turbidity: 0, rayleigh: 0, mieCoefficient: 0, mieDirectionalG: 0, gain: 0, twilight: 0 };
+  private readonly color = [0, 0, 0];
   private get air() {
     const p = this.params;
     p.turbidity = this.turbidity.value;
@@ -418,6 +519,7 @@ export class OceanSky extends Mesh<BoxGeometry, NodeMaterial> {
     p.mieCoefficient = this.mieCoefficient.value;
     p.mieDirectionalG = this.mieDirectionalG.value;
     p.gain = this.gain.value;
+    p.twilight = this.twilight.value;
     return p;
   }
 }
@@ -431,6 +533,8 @@ export interface SkyParams {
   mieDirectionalG: number;
   /** See skyGain(). */
   gain: number;
+  /** See twilightLevel(). */
+  twilight: number;
 }
 
 const TOTAL_RAYLEIGH = [5.804542996261093e-6, 1.3562911419845635e-5, 3.0265902468824876e-5];
@@ -461,8 +565,9 @@ function airMass(dirY: number) {
 const extinction = (r: number, m: number, mass: number) => Math.exp(-(r * 8400 * mass + m * 1250 * mass));
 
 /**
- * Sky radiance (scene units, same as the shader) for a direction. Clouds ignored. Written to
- * `out`, which is returned: pass one to keep the caller free of garbage.
+ * Sky radiance (scene units, same as the shader) for a direction. Clouds and the night's own
+ * lights (airglow, stars, moon) ignored. Written to `out`, which is returned: pass one to keep
+ * the caller free of garbage.
  */
 export function skyRadiance(p: SkyParams, sun: Vector3, dir: Vector3, out: number[] = [0, 0, 0]): number[] {
   const mass = airMass(dir.y);
@@ -473,6 +578,8 @@ export function skyRadiance(p: SkyParams, sun: Vector3, dir: Vector3, out: numbe
   const g = p.mieDirectionalG;
   const mPhase = (0.07957747154594767 * (1 - g * g)) / Math.pow(1 - 2 * g * cosT + g * g, 1.5);
   const k = Math.min(1, Math.max(0, Math.pow(1 - sun.y, 5)));
+  const across = (dir.x * sun.x + dir.z * sun.z) / Math.max(Math.hypot(dir.x, dir.z) * Math.hypot(sun.x, sun.z), 1e-5);
+  const sunward = Math.pow(1 - Math.max(dir.y, 0), 4) * Math.pow(across * 0.5 + 0.5, 2);
   for (let i = 0; i < 3; i++) {
     const r = rayleigh(p, i);
     const m = mie(p, i);
@@ -480,7 +587,8 @@ export function skyRadiance(p: SkyParams, sun: Vector3, dir: Vector3, out: numbe
     const ratio = (r * rPhase + m * mPhase) / (r + m);
     let lin = Math.pow(E * ratio * (1 - left), 1.5);
     lin *= 1 + (Math.sqrt(E * ratio * left) - 1) * k;
-    out[i] = (lin * p.gain + 0.1 * left) * 0.04 + FLOOR[i];
+    const dusk = (TWILIGHT.high[i] + (TWILIGHT.low[i] - TWILIGHT.high[i]) * sunward) * p.twilight;
+    out[i] = (lin * p.gain + 0.1 * left) * 0.04 + FLOOR[i] + dusk;
   }
   return out;
 }
@@ -490,7 +598,12 @@ export function skyRadiance(p: SkyParams, sun: Vector3, dir: Vector3, out: numbe
  * atmospheric extinction.
  */
 export function sunTransmittance(p: SkyParams, sun: Vector3, rgb: number[]): number {
-  const mass = airMass(sun.y);
-  for (let i = 0; i < 3; i++) rgb[i] = extinction(rayleigh(p, i), mie(p, i), mass);
+  transmittance(p, sun.y, rgb);
   return sunE(sun.y) / 1000;
+}
+
+/** The share of each color that comes through the air from a direction of this height. */
+function transmittance(p: SkyParams, dirY: number, rgb: number[]) {
+  const mass = airMass(dirY);
+  for (let i = 0; i < 3; i++) rgb[i] = extinction(rayleigh(p, i), mie(p, i), mass);
 }

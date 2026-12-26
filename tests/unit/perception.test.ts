@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { DIMS, type Vec3 } from '@oilrig/shared';
-import { type PerceptionContext, Sight, perceivables, perceive } from '../../apps/server/src/agents/perception.ts';
+import { adjustClock, DIMS, type Vec3 } from '@oilrig/shared';
+import { type PerceptionContext, Sight, perceivables, perceive, timeReport } from '../../apps/server/src/agents/perception.ts';
 import type { World } from '../../apps/server/src/world/world.ts';
 import { makeWorld } from './helpers.ts';
 
@@ -60,6 +60,30 @@ describe('perception', () => {
       expect(turned.visible).toBe(true);
     } finally {
       world.removeAgent(east);
+    }
+  });
+
+  it('gives the hour and the clock time of the same moment, up to midnight and past it', () => {
+    const clock = world.clock;
+    const now = Date.now();
+    const at = (hour: number) => {
+      world.clock = adjustClock(clock, now, { hour, rate: 0 });
+      const { hour: reported, local } = timeReport(world, now);
+      return [reported, local];
+    };
+    try {
+      // The last 18 seconds of a day are nearer to 24 than to 23.99.
+      expect(at(23.996)).toEqual([23.99, '23:59']);
+      expect(at(0)).toEqual([0, '00:00']);
+      expect(at(12)).toEqual([12, '12:00']);
+      // Every hundredth of an hour, which a clock set to it can miss by a fraction of a millisecond.
+      for (let i = 0; i < 2400; i++) {
+        const minute = Math.floor((i * 60) / 100);
+        const local = `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+        expect(at(i / 100)).toEqual([i / 100, local]);
+      }
+    } finally {
+      world.clock = clock;
     }
   });
 

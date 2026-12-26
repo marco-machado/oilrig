@@ -259,11 +259,13 @@ function inView(viewer: Viewer, p: Vec3, range: number) {
 
 export function timeReport(world: World, now = Date.now()): Perception['time'] {
   const cel = celestialAt(gameTime(world.clock, now));
-  const hh = Math.floor(cel.localHour);
-  const mm = Math.floor((cel.localHour - hh) * 60);
+  // Whole milliseconds first: an exact hour can come out a fraction of one early. Then both are cut
+  // off, not rounded, so that they name the same moment and the day's last seconds are not hour 24.
+  const ms = Math.round(cel.localHour * 3_600_000) % 86_400_000;
+  const minute = Math.floor(ms / 60_000);
   return {
-    local: `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`,
-    hour: round(cel.localHour, 2),
+    local: `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`,
+    hour: Math.floor(ms / 36_000) / 100,
     daylight: cel.sunElevation > 6 ? 'day' : cel.sunElevation > -6 ? 'twilight' : 'night',
     sunElevation: round(cel.sunElevation),
   };

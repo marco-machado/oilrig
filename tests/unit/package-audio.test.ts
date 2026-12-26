@@ -1,7 +1,7 @@
 import { globSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { createAudioHost } from '@oilrig/audio';
-import type { AudioHost, AudioVoice, VoiceOptions } from '@oilrig/model-api';
+import type { AudioHost, AudioVoice, VoiceOptions, VoiceUpdate } from '@oilrig/model-api';
 import { createSound as footsteps, pickStep, prepareSteps } from '@oilrig/audio/footsteps';
 import { sourceMotion } from '@oilrig/audio/spatial';
 import { createSound as bridge, doorOffset } from '@oilrig/bridge/audio';
@@ -74,8 +74,9 @@ it('modulates sea wash, rooftop rain and the distant thunder roll', () => {
   expect(near.surf).toBeGreaterThan(far.surf);
   expect(near.wash).toBeGreaterThan(0);
   expect(far.wash).toBe(0);
-  expect(rainSettings({ rain: 1, indoors: true })).toEqual({ gain: 0.1, frequency: 700, filter: 'lowpass' });
-  expect(rainSettings({ rain: 0, indoors: false }).gain).toBe(0);
+  expect(rainSettings({ rain: 1, indoors: true })).toEqual({ openAir: 0, roof: 0.1 });
+  expect(rainSettings({ rain: 1, indoors: false })).toEqual({ openAir: 0.22, roof: 0 });
+  expect(rainSettings({ rain: 0, indoors: false })).toEqual({ openAir: 0, roof: 0 });
   expect(thunderLevels(5).peak).toBeLessThan(thunderLevels(0).peak);
   expect(thunderLevels(5).frequency).toBeLessThan(thunderLevels(0).frequency);
 });
@@ -112,7 +113,7 @@ it('plays the attack and decay of thunder three seconds away', () => {
 
 /** A host that keeps time by hand and writes down what each voice is told. */
 function recorder() {
-  const voices: Array<{ options: VoiceOptions; stopped?: number; position?: readonly number[]; now: VoiceOptions }> = [];
+  const voices: Array<{ options: VoiceOptions; stopped?: number; position?: readonly number[]; now: VoiceOptions; updates: VoiceUpdate[] }> = [];
   let channels = 0;
   const host = {
     now: 0,
@@ -123,11 +124,13 @@ function recorder() {
       const clip = {
         duration: 2, sampleRate: 48000, getChannelData: () => new Float32Array(),
         play(options: VoiceOptions = {}): AudioVoice {
-          const voice: (typeof voices)[number] = { options, position: options.position, now: { ...options } };
+          const voice: (typeof voices)[number] = { options, position: options.position, now: { ...options }, updates: [] };
           voices.push(voice);
           return {
             active: true,
-            update: ({ smoothing, position = voice.position, ...values }) => {
+            update(change) {
+              voice.updates.push(change);
+              const { smoothing, position = voice.position, ...values } = change;
               voice.position = position;
               Object.assign(voice.now, values);
             },
@@ -144,13 +147,23 @@ function recorder() {
   return { host, voices, channels: () => channels };
 }
 
-it('plays rain at the outdoor and rooftop levels through the host', () => {
+it('crossfades rain going indoors and out again with only gain changes on the same two loops', () => {
   const { host, voices } = recorder();
   const sound = rain(host);
   sound.update(0, { rain: 0.5, indoors: false });
-  expect(voices[0].now.gain).toBe(0.11);
   sound.update(0.1, { rain: 0.5, indoors: true });
-  expect(voices[0].now.gain).toBe(0.05);
+  sound.update(0.1, { rain: 1, indoors: false });
+  expect(voices).toHaveLength(2);
+  const [openAir, roof] = voices;
+  for (const { options } of voices) {
+    expect(options.loopStart).toBeGreaterThanOrEqual(0);
+    expect(options.loopStart).toBeLessThan(2);
+  }
+  expect(openAir.options).toMatchObject({ loop: true, gain: 0, filter: 'highpass', frequency: 2200 });
+  expect(roof.options).toMatchObject({ loop: true, gain: 0, filter: 'lowpass', frequency: 700 });
+  const fade = (gain: number) => ({ gain, smoothing: 0.15 });
+  expect(openAir.updates).toEqual([fade(0.11), fade(0), fade(0.22)]);
+  expect(roof.updates).toEqual([fade(0), fade(0.05), fade(0)]);
 });
 
 it('sounds every door of a host through one channel, each by its own ID', async () => {

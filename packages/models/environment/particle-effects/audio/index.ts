@@ -9,23 +9,24 @@ export interface RainInputs {
 export function createSound(host: AudioHost) {
   const channel = host.createChannel();
   const noise = channel.noise('white');
-  let rain: AudioVoice | undefined;
+  let openAir: AudioVoice | undefined;
+  let roof: AudioVoice | undefined;
   return {
     ...channel.controls,
     update(_dt, inputs) {
-      const { gain, filter, frequency } = rainSettings(inputs);
-      if (!rain?.active) rain = noise.play({ loop: true, loopStart: Math.random() * 2, gain: 0, filter, frequency });
-      rain.update({ gain, smoothing: 0.5 });
-      rain.update({ filter, frequency, smoothing: 0.3 });
+      const levels = rainSettings(inputs);
+      if (!openAir?.active) openAir = noise.play({ loop: true, loopStart: Math.random() * 2, gain: 0, filter: 'highpass', frequency: 2200 });
+      if (!roof?.active) roof = noise.play({ loop: true, loopStart: Math.random() * 2, gain: 0, filter: 'lowpass', frequency: 700 });
+      openAir.update({ gain: levels.openAir, smoothing: 0.15 });
+      roof.update({ gain: levels.roof, smoothing: 0.15 });
     },
   } satisfies Sound<RainInputs>;
 }
 
-/** Rain on a roof has its own low-pass response, separate from the outdoor mix. */
+/** Crossfade the two loops at doors so neither filter has to switch mid-sound. */
 export function rainSettings({ rain, indoors }: RainInputs) {
   return {
-    gain: rain * (indoors ? 0.1 : 0.22),
-    filter: indoors ? 'lowpass' as const : 'highpass' as const,
-    frequency: indoors ? 700 : 2200,
+    openAir: indoors ? 0 : 0.22 * rain,
+    roof: indoors ? 0.1 * rain : 0,
   };
 }

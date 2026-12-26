@@ -66,7 +66,8 @@ function swellConcentration(omega: N, p: Set) {
 
 function directionSpectrum(theta: N, omega: N, p: Set) {
   const s = spreadPower(omega, p.peakOmega).add(swellConcentration(omega, p).mul(16).mul(p.swell).mul(p.swell));
-  const base = cos(theta).mul(cos(theta)).mul(2.0 / Math.PI);
+  // Centre both lobes on the wind axis. Over a full turn cos² integrates to π.
+  const base = cos(theta.sub(p.angle)).mul(cos(theta.sub(p.angle))).mul(1.0 / Math.PI);
   return mix(base, cosine2s(theta.sub(p.angle), s), p.spreadBlend);
 }
 
@@ -190,8 +191,10 @@ export function buildInitialSpectrum(o: {
           .mul(directionSpectrum(angle, omega, shared.swell))
           .mul(shortWavesFade(kSafe, shared.swell)),
       );
-    const inBand = step(cutoffLow, kLen).mul(step(kLen, cutoffHigh));
-    const amplitude = sqrt(spectrum.mul(2).mul(abs(dOmega)).div(kSafe).mul(deltaK).mul(deltaK));
+    // The row and column at -N/2 have no mirror at +N/2.
+    const inBand = step(cutoffLow, kLen).mul(step(kLen, cutoffHigh)).mul(step(float(0.5), float(x))).mul(step(float(0.5), float(y)));
+    // Divide energy by two for the two unit-variance noise components and again for the conjugate pair.
+    const amplitude = sqrt(spectrum.mul(0.25).mul(abs(dOmega)).div(kSafe).mul(deltaK).mul(deltaK));
     h0k.element(id.add(uint(offset))).assign(noise.element(id).mul(amplitude).mul(inBand));
     wavesData.element(id.add(uint(offset))).assign(vec4(k.x, float(1).div(kSafe), k.y, omega));
   })().compute(N * N);
@@ -220,7 +223,8 @@ export function buildTimeDependent(o: { count: number; h0: N; wavesData: N; a: N
   return Fn(() => {
     const id = instanceIndex;
     const wave = wavesData.element(id);
-    const phase = wave.w.mul(time);
+    // The inverse transform adds k·x, so subtract ωt for crests to travel along +k.
+    const phase = wave.w.mul(time).negate();
     const ex = vec2(cos(phase), sin(phase));
     const h0v = h0.element(id);
     const h = cmul(h0v.xy, ex).add(cmul(h0v.zw, vec2(ex.x, ex.y.negate())));

@@ -244,7 +244,7 @@ export class Ocean {
     mat.normalNode = transformNormalToView(Nw);
 
     // Foam: whitecaps from the accumulator plus wash around the legs.
-    const foamBase = saturate(foamF.sub(0.58).mul(2.4));
+    const foamBase = saturate(foamF.sub(0.25).mul(6));
     // The pile stays fixed as the waves displace the surface horizontally.
     const pw = positionLocal.xz;
     // Wash rings around the legs and piles: only near the platform's footprint.

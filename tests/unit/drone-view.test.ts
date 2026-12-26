@@ -1,13 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import type { DronePose, Vec3 } from '@oilrig/shared';
 import { CameraLag } from '../../apps/client/src/game/chaseCamera.ts';
-import { blendPose, swayPose } from '../../apps/client/src/world/drone.ts';
+import { blendPose, sprayStrength, swayPose } from '../../apps/client/src/world/drone.ts';
 
 // What a browser adds to the drone's pose before it draws it: the hover's unrest, the frames
 // between two steps of the flight model, and the camera that follows it from behind.
 
 describe('the drone as a browser shows it', () => {
   const hovering = { visible: true, position: [80, 60, 0] as Vec3, velocity: [0, 0, 0] as Vec3, yaw: 0, pitch: 0, roll: 0, rotor: 1, altitude: 60 };
+
+  it.each([
+    [0.85, 0, 0, 0.2],
+    [0.85, 0, 0.5, 0.6],
+    [0.85, 0, 1, 1],
+    [0.85, 6, 1, 0.5],
+    [0.65, 0, 1, 0.25],
+    [0.45, 0, 1, 0],
+    [0.85, 12, 1, 0],
+  ])('raises spray at rotor %f, height %i m and deck wetness %f', (rotor, height, wetness, strength) => {
+    expect(sprayStrength(rotor, height, wetness)).toBeCloseTo(strength, 10);
+  });
 
   it('hovers a little unsteadily in still air, is knocked about in a storm, and stands still on its skids', () => {
     /** The farthest the shown drone gets from its place (m) and the most it tilts (rad), over two minutes. */

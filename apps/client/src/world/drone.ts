@@ -115,6 +115,12 @@ export function blendPose<T extends DronePose>(a: DronePose, b: T, u: number): T
 
 // ---------------------------------------------------------------- the drone
 
+/** Idling raises no spray. At lift-off even a dry deck gives off a thin haze. */
+export function sprayStrength(rotor: number, height: number, wetness: number) {
+  const thrust = clamp01((rotor - 0.45) / 0.4);
+  return thrust * thrust * clamp01(1 - height / 12) * (0.2 + 0.8 * wetness);
+}
+
 /** Which way the headlamps throw their light, in the body frame: ahead and down, onto what it lands on. */
 const HEAD_AIM = new Vector3(0, -0.45, -0.89).normalize();
 
@@ -214,9 +220,7 @@ export class Drone {
     this.tailLight.intensity = (0.08 + 0.79 * night) / Math.min(4, Math.max(0.07, U.exposure.value)) + blink * (0.6 + 5 * night);
 
     // Rotor wash: spray on a deck below, flattening on the sea.
-    // Idling on the pad moves no air worth seeing; the spray builds towards lift-off.
-    const thrust = clamp01((rpm - 0.45) / 0.4);
-    const deck = ground !== null && ground > 0.5 ? thrust * thrust * clamp01(1 - height / 12) : 0;
+    const deck = ground !== null && ground > 0.5 ? sprayStrength(rpm, height, U.wetness.value) : 0;
     this.spray.center.value.set(x, ground ?? 0, z);
     this.spray.strength.value = deck;
     // At no strength it is 700 blended quads shaded to nothing, most of the time: the drone is parked.

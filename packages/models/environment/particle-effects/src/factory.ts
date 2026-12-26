@@ -2,7 +2,7 @@ import { bearing, defaults, type Definition, once, type Values } from '@oilrig/m
 import { Group, MathUtils } from 'three/webgpu';
 import { cameraPosition, uniform } from 'three/tsl';
 import {
-  type Exclusion, exclusionUniforms, type RainExclusion, type RainInputs, type RainSite, rainSplashes, rainStreaks, rainUniforms,
+  type Exclusion, exclusionUniforms, type RainExclusion, type RainInputs, type RainSite, rainSplashes, rainStreaks, rainTravel, rainUniforms,
   rotorSpray, setExclusion, simpleSite, siteUniforms, sprayUniforms, worldSite,
 } from './particles.ts';
 
@@ -24,13 +24,17 @@ const DRIZZLE = 0.02;
 export function createRain(drops: number, site: RainSite, inputs: RainInputs) {
   const exclusion = exclusionUniforms();
   const at = worldSite(site, exclusion);
+  const motion = rainTravel(inputs);
   const group = new Group();
   group.name = 'rain';
-  const meshes = [rainStreaks(inputs, drops, at), rainSplashes(inputs, Math.max(1, Math.round(drops * 0.3)), at)];
+  const meshes = [rainStreaks(inputs, drops, at, motion.travel), rainSplashes(inputs, Math.max(1, Math.round(drops * 0.3)), at)];
   group.add(...meshes);
   return {
     group,
-    update() { group.visible = inputs.rain.value > DRIZZLE; },
+    update() {
+      motion.update();
+      group.visible = inputs.rain.value > DRIZZLE;
+    },
     /** Keeps a volume dry, such as a cabin. Null when there is none. */
     setExclusion: (volume: RainExclusion | null) => setExclusion(exclusion, volume),
     dispose: once(() => {
@@ -78,7 +82,8 @@ function rainfall(time: Clock, drawn: { streaks: boolean; splashes: boolean }, e
   const u = rainUniforms(time);
   const ground = siteUniforms();
   const site = simpleSite(ground, exclusion);
-  const streaks = drawn.streaks ? rainStreaks(u, DROPS, site) : null;
+  const motion = drawn.streaks ? rainTravel(u) : null;
+  const streaks = motion ? rainStreaks(u, DROPS, site, motion.travel) : null;
   const splashes = drawn.splashes ? rainSplashes(u, DROPS * SPLASHES, site) : null;
   return {
     meshes: [streaks, splashes].filter(mesh => mesh !== null),
@@ -91,9 +96,10 @@ function rainfall(time: Clock, drawn: { streaks: boolean; splashes: boolean }, e
       ground.roof.value.set(Number(p.coverX), Number(p.coverY), Number(p.coverZ));
       ground.roofHalf.value.set(Number(p.coverWidth) / 2, Number(p.coverDepth) / 2);
       const count = MathUtils.clamp(Math.round(Number(p.drops)), 0, DROPS);
-      if (streaks) {
+      if (streaks && motion) {
         bearing(u.windDir.value, Number(p.windDirection));
         u.windSpeed.value = Number(p.windSpeed);
+        motion.update();
         streaks.visible = u.rain.value > DRIZZLE;
         streaks.geometry.setDrawRange(0, count * 6);
       }

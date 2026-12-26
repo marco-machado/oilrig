@@ -8,10 +8,10 @@ import * as streaks from '@oilrig/particle-effects/rain-streaks';
 import * as spray from '@oilrig/particle-effects/rotor-spray';
 import { createModel as sky, OceanSky } from '@oilrig/sky';
 import { definition as skyDefinition } from '@oilrig/sky/definition';
-import { Group, type Material, Matrix4, type Mesh, PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
+import { Box3, Group, type Material, Matrix4, type Mesh, PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
 import { float, uniform, vec2, vec3 } from 'three/tsl';
 import { expect, test } from 'vitest';
-import { exclusionUniforms, rainUniforms, setExclusion, worldSite } from '../../packages/models/environment/particle-effects/src/particles.ts';
+import { exclusionUniforms, rainTravel, rainUniforms, setExclusion, worldSite } from '../../packages/models/environment/particle-effects/src/particles.ts';
 
 test('environment presets carry controls and never the host renderer', () => {
   const models = new Registry<Definition>([sea, particles, skyDefinition, streaks.definition, splashes.definition, spray.definition]);
@@ -51,6 +51,72 @@ test('a host draws 1000 streaks and 300 splashes only above 0.02 rain', () => {
   expect(drops.geometry.index!.count).toBe(1000 * 6);
   expect(rings.geometry.index!.count).toBe(300 * 6);
   rain.dispose();
+});
+
+test.each([
+  [90, 1, 0, 80, 0],
+  [0, 0, -1, 0, 3320],
+])('rain falls 80 m and travels downwind at a bearing of %i° in ten seconds', (_, dx, dz, x, z) => {
+  const inputs = rainUniforms();
+  const { travel, update } = rainTravel(inputs);
+  inputs.windSpeed.value = 10;
+  inputs.windDir.value.set(dx, dz);
+  inputs.time.value = 10;
+  update();
+  expect(travel.value.toArray()).toEqual([x, 2120, z]);
+});
+
+test('a gust after an hour moves rain only for the time the new wind blows', () => {
+  const inputs = rainUniforms();
+  const { travel, update } = rainTravel(inputs);
+  inputs.windSpeed.value = 10;
+  inputs.windDir.value.set(1, 0);
+  inputs.time.value = 3600;
+  update();
+  const before = travel.value.clone();
+  inputs.windSpeed.value = 5;
+  inputs.windDir.value.set(0, -1);
+  update();
+  expect(travel.value).toEqual(before);
+  inputs.time.value += 10;
+  update();
+  expect(travel.value.toArray()).toEqual([1600, 1920, 3360]);
+});
+
+test('rain travel stays inside 100 boxes over eight hours at 60 fps', () => {
+  const inputs = rainUniforms();
+  const { travel, update } = rainTravel(inputs);
+  inputs.windSpeed.value = 12.5;
+  inputs.windDir.value.set(0.6, -0.8);
+  const bounds = new Box3();
+  for (let frame = 1; frame <= 8 * 3600 * 60; frame++) {
+    inputs.time.value = frame / 60;
+    update();
+    bounds.expandByPoint(travel.value);
+  }
+  expect(Math.min(...bounds.min.toArray())).toBeGreaterThanOrEqual(0);
+  expect(bounds.max.x).toBeLessThan(3400);
+  expect(bounds.max.y).toBeLessThan(2200);
+  expect(bounds.max.z).toBeLessThan(3400);
+  expect(travel.value.distanceTo(new Vector3(2800, 600, 800))).toBeLessThan(1e-5);
+});
+
+test('a rain wrap skips whole boxes at all 31 streak speeds', () => {
+  const inputs = rainUniforms();
+  const { travel, update } = rainTravel(inputs);
+  inputs.windSpeed.value = 10;
+  inputs.windDir.value.set(1, 0);
+  inputs.time.value = 424; // One second before the 3400 m wrap.
+  update();
+  const before = travel.value.x;
+  inputs.time.value++;
+  update();
+  const boxes = (before + 8 - travel.value.x) / 34;
+  expect(boxes).toBe(100);
+  for (let i = 0; i < 31; i++) {
+    const speed = 0.85 + i / 100;
+    expect(speed * boxes).toBeCloseTo(Math.round(speed * boxes), 6);
+  }
 });
 
 test('a host can set and clear a cabin on the rain model without rebuilding the streaks', () => {

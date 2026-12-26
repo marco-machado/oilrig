@@ -61,7 +61,7 @@ Each package has a factory for a host beside its standalone `createModel()`, and
 | `@oilrig/tender` | `createTender` | Springs and windshield switching ([tender.ts](../../apps/client/src/world/tender.ts)) |
 | `@oilrig/sky` | `OceanSky` | Celestial and weather state, exposure, environment captures ([atmosphere.ts](../../apps/client/src/env/atmosphere.ts)) |
 | `@oilrig/ocean` | `Ocean`, `WaveSampler` | Pile positions from the layout, quality, where the waves are sampled ([ocean.ts](../../apps/client/src/env/ocean.ts), [tender.ts](../../apps/client/src/world/tender.ts)) |
-| `@oilrig/particle-effects` | `createRain`, `createRotorSpray` | Roofs and cabin that keep rain out, rotor state ([rain.ts](../../apps/client/src/env/rain.ts), [drone.ts](../../apps/client/src/world/drone.ts)) |
+| `@oilrig/particle-effects` | `createRain`, `rainUniforms`, `createRotorSpray` | Roofs and cabin that keep rain out, rotor state and deck wetness ([rain.ts](../../apps/client/src/env/rain.ts), [drone.ts](../../apps/client/src/world/drone.ts)) |
 
 [`SoundEngine`](../../apps/client/src/env/audio.ts) owns the audio context and plays the sea, wind, thunder, rain, door and elevator sounds from the packages’ `/audio` entries. One door sound serves all the doors, told apart by `id`. The sounds that play recordings load on their own, so one that fails leaves the others playing. The footsteps come from `@oilrig/audio/footsteps` and the rotors from the active aircraft’s `/audio` entry, on the same audio host. Both aircraft play their recording through `createRotorSound` in the model API. The wind around a flying cabin belongs to `@oilrig/sky/audio` alone.
 

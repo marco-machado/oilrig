@@ -1,5 +1,5 @@
 import type { Rect } from '@oilrig/model-api';
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Matrix4, Mesh, MeshBasicNodeMaterial, type Node, Sphere, Vector2, Vector3 } from 'three/webgpu';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, MathUtils, Matrix4, Mesh, MeshBasicNodeMaterial, type Node, Sphere, Vector2, Vector3 } from 'three/webgpu';
 import {
   Fn,
   attribute,
@@ -158,8 +158,31 @@ export function worldSite({ covers, decks, dry }: RainSite, exclusion: Exclusion
 }
 
 const BOX = new Vector3(34, 22, 34);
+const WRAP = BOX.clone().multiplyScalar(100);
+const FALL_SPEED = 8;
+const WIND_SHARE = 0.8;
 const STREAK = 0.004;
 const SPLASH_AREA = 40;
+
+/** Integrate the wind over time so a gust only affects the next step. */
+export function rainTravel(U: RainInputs) {
+  const travel = uniform(new Vector3());
+  let last = U.time.value;
+  return {
+    travel,
+    update() {
+      const dt = U.time.value - last;
+      last = U.time.value;
+      if (dt === 0) return;
+      const drift = U.windSpeed.value * WIND_SHARE * dt;
+      const wind = U.windDir.value;
+      const p = travel.value;
+      p.x = MathUtils.euclideanModulo(p.x + wind.x * drift, WRAP.x);
+      p.y = MathUtils.euclideanModulo(p.y - FALL_SPEED * dt, WRAP.y);
+      p.z = MathUtils.euclideanModulo(p.z + wind.y * drift, WRAP.z);
+    },
+  };
+}
 
 /** Four corners per quad: `seed` is the same for all four, `corner` tells them apart. */
 function quads(count: number, corners: number[][]) {
@@ -200,18 +223,19 @@ const rainLight = (U: RainInputs) => U.fogColor.mul(0.95).add(vec3(1, 0.84, 0.62
 const pixelAt = (dist: any) => dist.mul(2).div((cameraProjectionMatrix as any).element(1).element(1).abs().mul(screenSize.y));
 
 /** Streaks wrap around the camera and end where they meet a roof or the ground. */
-export function rainStreaks(U: RainInputs, count: number, { eye, room: roomAt, dry }: Site) {
+export function rainStreaks(U: RainInputs, count: number, { eye, room: roomAt, dry }: Site, travel: Node<'vec3'>) {
   const box = vec3(BOX.x, BOX.y, BOX.z);
-  const fall = float(9.5);
+  const fall = float(FALL_SPEED);
   const m = additive();
   const vFade = varyingProperty('float', 'vRainFade');
   m.positionNode = Fn(() => {
     const sd = attribute('aSeed', 'vec4') as any;
     const c = attribute('aCorner', 'vec2') as any;
-    const wind = vec3(U.windDir.x, 0, U.windDir.y).mul(U.windSpeed.mul(0.55));
+    const wind = vec3(U.windDir.x, 0, U.windDir.y).mul(U.windSpeed.mul(WIND_SHARE));
     const vel = vec3(wind.x, fall.negate(), wind.z);
-    const travel = vel.mul(U.time.mul(sd.w.mul(0.3).add(0.85)));
-    const local = fract(sd.xyz.add(travel.div(box))).sub(0.5).mul(box);
+    // 31 speeds in whole hundredths, so the travel can wrap at 100 boxes without a drop moving.
+    const speed = floor(sd.w.mul(31)).div(100).add(0.85);
+    const local = fract(sd.xyz.add(travel.mul(speed).div(box))).sub(0.5).mul(box);
     const base = eye.sub(fract(eye.div(box)).mul(box)).add(box.mul(0.5));
     let p: any = base.add(local);
     // Re-center on the camera along each axis.

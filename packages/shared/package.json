@@ -11,6 +11,7 @@
     "@oilrig/bridge": "workspace:*",
     "@oilrig/manta": "workspace:*",
     "@oilrig/model-api": "workspace:*",
+    "@oilrig/ocean": "workspace:*",
     "@oilrig/platform": "workspace:*",
     "@oilrig/rescue-vtol": "workspace:*",
     "zod": "4.6.7"

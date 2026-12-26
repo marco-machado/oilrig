@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { WEATHER_KINDS, WeatherModel, type WeatherState } from '@oilrig/shared';
+import { seaHeight } from '@oilrig/ocean/definition';
+import { WEATHER_KINDS, WeatherModel, weatherOf, type WeatherState } from '@oilrig/shared';
 
 const EPOCH = Date.UTC(2026, 0, 1);
 const MIN = 60_000;
@@ -9,6 +10,11 @@ describe('weather model', () => {
   const model = new WeatherModel(42, EPOCH);
   const samples: WeatherState[] = [];
   for (let t = EPOCH; t < EPOCH + 200 * DAY; t += 10 * MIN) samples.push(model.sample(t));
+
+  it.each(WEATHER_KINDS)('reports the wind sea and swell in %s weather', (kind) => {
+    const weather = weatherOf(kind, 0);
+    expect(weather.waveHeight).toBe(seaHeight(weather.windSpeed));
+  });
 
   it('keeps every quantity within physical bounds over 200 game days', () => {
     for (const w of samples) {

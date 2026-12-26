@@ -727,6 +727,9 @@ importers:
       '@oilrig/model-api':
         specifier: workspace:*
         version: link:../model-api
+      '@oilrig/ocean':
+        specifier: workspace:*
+        version: link:../models/environment/ocean
       '@oilrig/platform':
         specifier: workspace:*
         version: link:../models/world/platform

@@ -274,7 +274,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
       const baked = prof.time('interior', () => interior.update(sunDir.fromArray(celestial.sunDirection), weather.cloudCover, U.nightLights.value, atmosphere.sun.shadow.intensity));
       if (baked) prof.note(baked);
     }
-    if (!off.has('ocean')) prof.time('ocean', () => ocean.update(simTime, dt, weather.windDirection));
+    if (!off.has('ocean')) prof.time('ocean', () => ocean.update(g.online ? realNow / 1000 : simTime, dt, weather.windDirection));
     prof.time('tender', () => tender.update(dt, camera.position));
     prof.begin('world');
     furniture.update(simTime);

@@ -1,5 +1,7 @@
 import type { Definition } from '@oilrig/model-api';
 
+export { seaHeight } from './seaState.ts';
+
 export const quality = {
   low: { N: 128, rings: 220, sectors: 320 },
   medium: { N: 256, rings: 320, sectors: 480 },

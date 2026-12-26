@@ -3,6 +3,7 @@
 // server and tests can sample it at arbitrary times and it never jumps.
 
 import { bearingVector, type CloudState, stepClouds } from '@oilrig/model-api';
+import { seaHeight } from '@oilrig/ocean/definition';
 
 export type WeatherKind = 'clear' | 'fair' | 'overcast' | 'rain' | 'storm' | 'fog';
 
@@ -93,8 +94,6 @@ const DURATION: Record<WeatherKind, [number, number]> = {
 
 const HOUR = 3600_000;
 const MAX_BLEND = 0.75 * HOUR;
-const FETCH = 60_000;
-const G = 9.81;
 
 export function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -104,11 +103,6 @@ export function mulberry32(seed: number) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-/** Fetch-limited JONSWAP estimate, capped by the fully developed Pierson-Moskowitz sea. */
-export function significantWaveHeight(windSpeed: number): number {
-  return Math.min(0.0016 * windSpeed * Math.sqrt(FETCH / G), (0.21 * windSpeed * windSpeed) / G);
 }
 
 interface Segment {
@@ -212,7 +206,7 @@ export class WeatherModel {
       fog: lerp(q.fog, p.fog),
       windSpeed,
       windDirection: (prev.windDirection + dirDelta * u + 360) % 360,
-      waveHeight: significantWaveHeight(windMean),
+      waveHeight: seaHeight(windMean),
       storminess: lerp(q.storminess, p.storminess),
     };
   }
@@ -223,7 +217,7 @@ export type WeatherMode = 'auto' | WeatherKind;
 /** The settled state of one kind of weather, blowing toward `windDirection`. */
 export function weatherOf(kind: WeatherKind, windDirection: number): WeatherState {
   const p = TARGETS[kind];
-  return { kind, ...p, windDirection, waveHeight: significantWaveHeight(p.windSpeed) };
+  return { kind, ...p, windDirection, waveHeight: seaHeight(p.windSpeed) };
 }
 
 function blendWeather(a: WeatherState, b: WeatherState, u: number): WeatherState {

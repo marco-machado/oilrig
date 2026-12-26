@@ -74,6 +74,8 @@ COPY packages/models/world/platform/package.json packages/models/world/platform/
 COPY packages/models/world/platform/src/definition.ts packages/models/world/platform/src/dimensions.ts packages/models/world/platform/src/rig.ts packages/models/world/platform/src/
 COPY packages/models/world/bridge/package.json packages/models/world/bridge/
 COPY packages/models/world/bridge/src/definition.ts packages/models/world/bridge/src/shell.ts packages/models/world/bridge/src/
+COPY packages/models/environment/ocean/package.json packages/models/environment/ocean/
+COPY packages/models/environment/ocean/src/definition.ts packages/models/environment/ocean/src/seaState.ts packages/models/environment/ocean/src/
 COPY apps/server/package.json apps/server/
 COPY apps/server/src apps/server/src
 COPY --from=build /app/apps/client/dist/client apps/client/dist/client

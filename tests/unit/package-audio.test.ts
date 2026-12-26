@@ -68,6 +68,11 @@ it('varies pitch with radial source motion and distance, independent of scene ob
   expect(sourceMotion(listener, source, [12, 0, 0])).toEqual({ distance: 15, doppler: 1 });
 });
 
+it.each([[1.744, 0.557], [3.039, 0.994]])('keeps the surf level with swell included at %s m', (waveHeight, expected) => {
+  const { frequency } = seaLevels(0, { waveHeight, heightAboveSea: 24 });
+  expect(Math.abs((frequency - 280) / 300 - expected)).toBeLessThan(0.03);
+});
+
 it('modulates sea wash, rooftop rain and the distant thunder roll', () => {
   const near = seaLevels(0.2, { waveHeight: 2, heightAboveSea: 2 });
   const far = seaLevels(0.2, { waveHeight: 2, heightAboveSea: 24 });

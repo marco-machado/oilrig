@@ -52,6 +52,7 @@ import {
   viewportDepthTexture,
   viewportSharedTexture,
 } from 'three/tsl';
+import { coversBelow } from './seaState.ts';
 import { OceanSimulation } from './simulation.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -244,7 +245,7 @@ export class Ocean {
     mat.normalNode = transformNormalToView(Nw);
 
     // Foam: whitecaps from the accumulator plus wash around the legs.
-    const foamBase = saturate(foamF.sub(0.58).mul(2.4));
+    const foamBase = saturate(foamF.sub(0.25).mul(6));
     // The pile stays fixed as the waves displace the surface horizontally.
     const pw = positionLocal.xz;
     // Wash rings around the legs and piles: only near the platform's footprint.
@@ -350,7 +351,7 @@ export class Ocean {
     return mat;
   }
 
-  /** Advances the waves to `time` (s) in a wind of `uniforms.windSpeed` (m/s) from `windDirection` (compass degrees). */
+  /** Advances the waves to `time` (s) in a wind of `uniforms.windSpeed` (m/s) blowing toward `windDirection` (compass degrees). */
   update(time: number, dt: number, windDirection: number) {
     this.sim.setWind(this.uniforms.windSpeed.value, windDirection);
     this.sim.update(time, dt);
@@ -363,16 +364,7 @@ export class Ocean {
    * -2, which no direction is below, when a crest might reach the camera.
    */
   coversBelow(height: number) {
-    // The surface height's standard deviation, measured with this spectrum (five points for 25 s
-    // per weather, the game's `tender.state.heights`): 1.26 m at 5 m/s, 1.46 at 7, 1.93 at 11, 2.45 at 17
-    // and no more above that. Measure again if the spectrum's scale or swell changes.
-    const sigma = Math.min(2.5, 0.77 + 0.1 * this.uniforms.windSpeed.value);
-    // Five deviations: a crest that high passes a given point about once in months.
-    if (height <= 5 * sigma) return -2;
-    // The rim is long, so somewhere on it a trough runs deeper than that; it also moves
-    // sideways with the waves, and the grid's center snaps to the camera.
-    const drop = height + 6.5 * sigma;
-    return -drop / Math.hypot(drop, this.radius * 0.95);
+    return coversBelow(height, this.uniforms.windSpeed.value, this.radius);
   }
 
   dispose() {

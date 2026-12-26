@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { ServerMessage } from '@oilrig/shared';
+import { type ServerMessage, WEATHER_CHANGE_MS } from '@oilrig/shared';
 import { type Member, Player, createKey, member, readEvents, request, server } from './helpers.ts';
 
 // The REST + SSE API with users' keys, while a browser-like player watches the same world.
@@ -39,6 +39,21 @@ describe('REST API', () => {
       expect(Object.keys(doc.paths), p).toContain(p);
     }
     expect(doc.components.securitySchemes.ApiKey.scheme).toBe('bearer');
+  });
+
+  it('reports the same seas to agents and players, rounded to tenths of a metre', async () => {
+    await api('/world'); // Start the world before setting its weather.
+    const world = server.runtime!.world;
+    const previous = world.weatherMode;
+    world.setEnvironment({ weather: 'storm' }, Date.now() - WEATHER_CHANGE_MS);
+    try {
+      const [player, { weather }] = await Player.join(owner);
+      player.close();
+      const report = await (await api('/world')).json() as { weather: { waveHeightM: number } };
+      expect(report.weather.waveHeightM).toBe(Math.round(weather.waveHeight * 10) / 10);
+    } finally {
+      world.setEnvironment({ weather: previous }, Date.now() - WEATHER_CHANGE_MS);
+    }
   });
 
   it('never stores a key in plain text', async () => {

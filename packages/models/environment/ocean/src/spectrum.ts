@@ -25,23 +25,10 @@ import {
   vec2,
   vec4,
 } from 'three/tsl';
+import { DEPTH, GRAVITY, SEA_PERIOD, type SeaParams, spectrumParams, SWELL, swellScale } from './seaState.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
-
-export interface SeaParams {
-  windSpeed: number;
-  /** Direction the wind blows toward, degrees clockwise from north. */
-  windDirection: number;
-  fetch: number;
-  scale: number;
-  spreadBlend: number;
-  swell: number;
-  peakEnhancement: number;
-  shortWavesFade: number;
-  tailFalloff: number;
-  tailFloor: number;
-}
 
 function frequency(k: N, g: N, depth: N) {
   return sqrt(g.mul(k).mul(tanh(min(k.mul(depth), float(20)))));
@@ -79,7 +66,8 @@ function swellConcentration(omega: N, p: Set) {
 
 function directionSpectrum(theta: N, omega: N, p: Set) {
   const s = spreadPower(omega, p.peakOmega).add(swellConcentration(omega, p).mul(16).mul(p.swell).mul(p.swell));
-  const base = cos(theta).mul(cos(theta)).mul(2.0 / Math.PI);
+  // Centre both lobes on the wind axis. Over a full turn cos² integrates to π.
+  const base = cos(theta.sub(p.angle)).mul(cos(theta.sub(p.angle))).mul(1.0 / Math.PI);
   return mix(base, cosine2s(theta.sub(p.angle), s), p.spreadBlend);
 }
 
@@ -153,36 +141,20 @@ function uniformSet() {
 type Set = ReturnType<typeof uniformSet>;
 
 export function createSharedSpectrumUniforms() {
-  return { chop: createChop(), g: uniform(9.81), depth: uniform(500), local: uniformSet(), swell: uniformSet() };
+  return { chop: createChop(), g: uniform(GRAVITY), depth: uniform(DEPTH), local: uniformSet(), swell: uniformSet() };
 }
 export type SharedSpectrum = ReturnType<typeof createSharedSpectrumUniforms>;
 
-/** World convention: our +x east, -z north. Spectrum angle is atan2(kz, kx). */
-export function windAngle(directionDeg: number) {
-  const d = (directionDeg * Math.PI) / 180;
-  return Math.atan2(-Math.cos(d), Math.sin(d));
+function fillSet(u: Set, p: ReturnType<typeof spectrumParams>) {
+  for (const key of Object.keys(p) as (keyof Set)[]) u[key].value = p[key];
 }
 
-function fillSet(u: Set, d: SeaParams, g: number, scaleMul = 1) {
-  const ws = Math.max(d.windSpeed, 1.5);
-  u.scale.value = d.scale * scaleMul;
-  u.angle.value = windAngle(d.windDirection);
-  u.spreadBlend.value = d.spreadBlend;
-  u.swell.value = Math.min(Math.max(d.swell, 0.01), 1);
-  u.alpha.value = 0.076 * Math.pow((g * d.fetch) / (ws * ws), -0.22);
-  u.peakOmega.value = 22 * Math.pow((ws * d.fetch) / (g * g), -0.33);
-  u.gamma.value = d.peakEnhancement;
-  u.shortWavesFade.value = d.shortWavesFade;
-  u.tailFalloff.value = d.tailFalloff;
-  u.tailFloor.value = d.tailFloor;
-}
-
-export function applySpectrum(u: SharedSpectrum, local: SeaParams, swell: SeaParams, swellScale: number) {
-  const a = windAngle(local.windDirection);
-  u.chop.windX.value = Math.cos(a);
-  u.chop.windZ.value = Math.sin(a);
-  fillSet(u.local, local, u.g.value);
-  fillSet(u.swell, swell, u.g.value, swellScale);
+export function applySpectrum(u: SharedSpectrum, local: SeaParams) {
+  const p = spectrumParams(local);
+  u.chop.windX.value = Math.cos(p.angle);
+  u.chop.windZ.value = Math.sin(p.angle);
+  fillSet(u.local, p);
+  fillSet(u.swell, spectrumParams(SWELL, swellScale(local.windSpeed)));
 }
 
 /**
@@ -219,10 +191,14 @@ export function buildInitialSpectrum(o: {
           .mul(directionSpectrum(angle, omega, shared.swell))
           .mul(shortWavesFade(kSafe, shared.swell)),
       );
-    const inBand = step(cutoffLow, kLen).mul(step(kLen, cutoffHigh));
-    const amplitude = sqrt(spectrum.mul(2).mul(abs(dOmega)).div(kSafe).mul(deltaK).mul(deltaK));
+    // The row and column at -N/2 have no mirror at +N/2.
+    const inBand = step(cutoffLow, kLen).mul(step(kLen, cutoffHigh)).mul(step(float(0.5), float(x))).mul(step(float(0.5), float(y)));
+    // Divide energy by two for the two unit-variance noise components and again for the conjugate pair.
+    const amplitude = sqrt(spectrum.mul(0.25).mul(abs(dOmega)).div(kSafe).mul(deltaK).mul(deltaK));
     h0k.element(id.add(uint(offset))).assign(noise.element(id).mul(amplitude).mul(inBand));
-    wavesData.element(id.add(uint(offset))).assign(vec4(k.x, float(1).div(kSafe), k.y, omega));
+    // Round only the frequency used for motion so that the phase repeats when the clock wraps.
+    wavesData.element(id.add(uint(offset))).assign(vec4(k.x, float(1).div(kSafe), k.y,
+      omega.div(2 * Math.PI / SEA_PERIOD).add(0.5).floor().mul(2 * Math.PI / SEA_PERIOD)));
   })().compute(N * N);
 }
 
@@ -249,7 +225,8 @@ export function buildTimeDependent(o: { count: number; h0: N; wavesData: N; a: N
   return Fn(() => {
     const id = instanceIndex;
     const wave = wavesData.element(id);
-    const phase = wave.w.mul(time);
+    // The inverse transform adds k·x, so subtract ωt for crests to travel along +k.
+    const phase = wave.w.mul(time).negate();
     const ex = vec2(cos(phase), sin(phase));
     const h0v = h0.element(id);
     const h = cmul(h0v.xy, ex).add(cmul(h0v.zw, vec2(ex.x, ex.y.negate())));

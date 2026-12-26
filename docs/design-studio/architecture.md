@@ -21,7 +21,8 @@ apps/client ─────────► Manta and Rescue visual factories, sh
 
 apps/client ─┐
              ├───────► shared/src ──┬──► Manta and Rescue /definition, model-api
-apps/server ─┘                      └──► @oilrig/platform/definition
+apps/server ─┘                      ├──► @oilrig/platform/definition, @oilrig/bridge/definition
+                                    └──► @oilrig/ocean/definition
 ```
 
 | Location | Responsibility | Boundary |

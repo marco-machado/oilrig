@@ -151,6 +151,7 @@ When the operator corrects a mistake, fix it and add its rule here. A rule alrea
 | Reuse the running dev server. Start another server or run browser suites only when asked | Check port 5173 before starting a server or browser suite |
 | Find the root cause before fixing, and check current sources online, not only memory; never hide the symptom | Nothing: judgment (corrected five times) |
 | Do only what was asked: answer a question without changing files, gather before editing when told to, one thing at a time (asked for questions and then a plan, wait for the answers before writing the plan), and say before an action whose side effects they may not expect | Nothing: judgment (corrected five times) |
+| Squash when merging a pull request: one commit on main, its subject ending in `(#N)`. Older merge commits in the history are no example | Nothing: review (#26 went in as a merge commit) |
 | No AI attribution in commits, PRs, issues, comments or code | Cloud `commit-msg` hook for commits. Review everything else manually |
 
 ## Conventions

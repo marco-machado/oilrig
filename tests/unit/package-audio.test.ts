@@ -144,6 +144,15 @@ function recorder() {
   return { host, voices, channels: () => channels };
 }
 
+it('plays rain at the outdoor and rooftop levels through the host', () => {
+  const { host, voices } = recorder();
+  const sound = rain(host);
+  sound.update(0, { rain: 0.5, indoors: false });
+  expect(voices[0].now.gain).toBe(0.11);
+  sound.update(0.1, { rain: 0.5, indoors: true });
+  expect(voices[0].now.gain).toBe(0.05);
+});
+
 it('sounds every door of a host through one channel, each by its own ID', async () => {
   const { host, voices, channels } = recorder();
   const doors = await bridge(host);

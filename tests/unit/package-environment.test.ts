@@ -37,6 +37,22 @@ test('particle effects can be placed individually without instantiating sibling 
   }
 });
 
+test('a host draws 1000 streaks and 300 splashes only above 0.02 rain', () => {
+  const inputs = rainUniforms();
+  const rain = createRain(1000, { covers: [], decks: [], dry: [] }, inputs);
+  inputs.rain.value = 0.02;
+  rain.update();
+  expect(rain.group.visible).toBe(false);
+  inputs.rain.value = 0.021;
+  rain.update();
+  expect(rain.group.visible).toBe(true);
+  const drops = rain.group.getObjectByName('rain-streaks') as Mesh;
+  const rings = rain.group.getObjectByName('rain-splashes') as Mesh;
+  expect(drops.geometry.index!.count).toBe(1000 * 6);
+  expect(rings.geometry.index!.count).toBe(300 * 6);
+  rain.dispose();
+});
+
 test('a host can set and clear a cabin on the rain model without rebuilding the streaks', () => {
   for (const model of [effects(), streaks.createModel()]) {
     const drops = model.group.getObjectByName('rain-streaks');

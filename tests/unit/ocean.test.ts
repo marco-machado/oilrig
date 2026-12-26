@@ -1,7 +1,7 @@
 import { seaHeight } from '@oilrig/ocean/definition';
 import { expect, test } from 'vitest';
 import { gaussianNoise } from '../../packages/models/environment/ocean/src/gaussianNoise.ts';
-import { LOCAL_DEFAULTS, spectrumParams, SWELL, swellScale, waveVariance } from '../../packages/models/environment/ocean/src/seaState.ts';
+import { coversBelow, LOCAL_DEFAULTS, spectrumParams, SWELL, swellScale, waveVariance } from '../../packages/models/environment/ocean/src/seaState.ts';
 
 test.each([
   [2.5, 0.448, 1.074, 1.163],
@@ -25,6 +25,14 @@ test('the sea rises above the wind floor and interpolates between half-metre win
     expect(seaHeight(speed - 0.25)).toBeCloseTo((seaHeight(speed) + seaHeight(speed - 0.5)) / 2, 10);
   }
   expect(seaHeight(51)).toBe(seaHeight(50));
+});
+
+test.each([
+  [20, 7, -0.003338],
+  [20, 17, -0.003673],
+  [2.3, 7, -2],
+])('sky coverage from %s m in a %s m/s wind', (height, wind, expected) => {
+  expect(coversBelow(height, wind, 7289)).toBeCloseTo(expected, 6);
 });
 
 test('each resolution uses the same noise for every shared wave number', () => {

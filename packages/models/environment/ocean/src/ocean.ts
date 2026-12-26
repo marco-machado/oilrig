@@ -52,6 +52,7 @@ import {
   viewportDepthTexture,
   viewportSharedTexture,
 } from 'three/tsl';
+import { coversBelow } from './seaState.ts';
 import { OceanSimulation } from './simulation.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -363,16 +364,7 @@ export class Ocean {
    * -2, which no direction is below, when a crest might reach the camera.
    */
   coversBelow(height: number) {
-    // The surface height's standard deviation, measured with this spectrum (five points for 25 s
-    // per weather, the game's `tender.state.heights`): 1.26 m at 5 m/s, 1.46 at 7, 1.93 at 11, 2.45 at 17
-    // and no more above that. Measure again if the spectrum's scale or swell changes.
-    const sigma = Math.min(2.5, 0.77 + 0.1 * this.uniforms.windSpeed.value);
-    // Five deviations: a crest that high passes a given point about once in months.
-    if (height <= 5 * sigma) return -2;
-    // The rim is long, so somewhere on it a trough runs deeper than that; it also moves
-    // sideways with the waves, and the grid's center snaps to the camera.
-    const drop = height + 6.5 * sigma;
-    return -drop / Math.hypot(drop, this.radius * 0.95);
+    return coversBelow(height, this.uniforms.windSpeed.value, this.radius);
   }
 
   dispose() {

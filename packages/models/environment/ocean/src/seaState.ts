@@ -110,3 +110,13 @@ export function seaHeight(windSpeed: number) {
   const j = Math.ceil(index);
   return heights[i] + (heights[j] - heights[i]) * (index - i);
 }
+
+/** Highest view direction (unit y) hidden by the sea, or -2 if a crest could reach the camera. */
+export function coversBelow(height: number, windSpeed: number, radius: number) {
+  // Significant height is four standard deviations. Allow 10% for the fixed waves to differ from the average.
+  const sigma = 1.1 * seaHeight(windSpeed) / 4;
+  if (height <= 5 * sigma) return -2;
+  // Allow for a deeper trough somewhere along the rim, sideways wave motion and the grid snapping to the camera.
+  const drop = height + 6.5 * sigma;
+  return -drop / Math.hypot(drop, radius * 0.95);
+}

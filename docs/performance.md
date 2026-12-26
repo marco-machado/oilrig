@@ -3,6 +3,8 @@
 **Status:** done. Measured before and after on one machine; the numbers, the method and the limits are below.
 **Area:** `apps/client` (three r187, `WebGPURenderer`): the ocean's simulation and its buffers, clustered lighting, the sky, the tender and the light-probe bake. `scripts/bench.ts` is the harness; [performance-results.md](performance-results.md) has every table.
 
+> **Ocean update, December 2026.** Since the transform rewrite, the simulation takes 8 compute dispatches per frame. A full frame on High has 9 dispatches, with 19 compute pipelines in all. Freezing the simulation saved 1.5% of a frame, within measurement noise. Drawing the sea's surface took about 35% of a frame. The figures below describe the November build.
+
 ## Summary
 
 At 1440p on the High preset a frame takes 17–26% less time in the six standard viewpoints (87–149 fps before, 116–183 fps after, with the frame cap off), 21% less along a 60-second flight through the world, 13–18% less at night and in rain, 7% less on Ultra's north view and 3% less on Ultra in a storm. Under the 60 Hz cap High already held 60 fps on this machine with no frame over budget, and still does: there the gain is headroom. Ultra's north view goes from 38.1 to 41.7 fps.

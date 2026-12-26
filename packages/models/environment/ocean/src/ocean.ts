@@ -351,7 +351,7 @@ export class Ocean {
     return mat;
   }
 
-  /** Advances the waves to `time` (s) in a wind of `uniforms.windSpeed` (m/s) from `windDirection` (compass degrees). */
+  /** Advances the waves to `time` (s) in a wind of `uniforms.windSpeed` (m/s) blowing toward `windDirection` (compass degrees). */
   update(time: number, dt: number, windDirection: number) {
     this.sim.setWind(this.uniforms.windSpeed.value, windDirection);
     this.sim.update(time, dt);

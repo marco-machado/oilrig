@@ -21,8 +21,8 @@ import {
   vec4,
 } from 'three/tsl';
 import { FFT } from './fft.ts';
+import { LOCAL_DEFAULTS, type SeaParams } from './seaState.ts';
 import {
-  type SeaParams,
   type SharedSpectrum,
   applySpectrum,
   buildConjugate,
@@ -106,30 +106,6 @@ export interface Cascade {
   displacement: StorageTexture;
   derivatives: StorageTexture;
 }
-
-export const SWELL: SeaParams = {
-  windSpeed: 12,
-  windDirection: 320,
-  fetch: 400_000,
-  scale: 0.3,
-  spreadBlend: 0.97,
-  swell: 0.88,
-  peakEnhancement: 4.5,
-  shortWavesFade: 2.5,
-  tailFalloff: 1.7,
-  tailFloor: 0.15,
-};
-
-export const LOCAL_DEFAULTS: Omit<SeaParams, 'windSpeed' | 'windDirection'> = {
-  fetch: 60_000,
-  scale: 0.55,
-  spreadBlend: 0.78,
-  swell: 0.4,
-  peakEnhancement: 3.3,
-  shortWavesFade: 0.07,
-  tailFalloff: 0.95,
-  tailFloor: 0.45,
-};
 
 export class OceanSimulation {
   readonly N: number;
@@ -265,8 +241,7 @@ export class OceanSimulation {
   update(t: number, dt: number) {
     if (this.dirty) {
       this.dirty = false;
-      const swellScale = Math.pow(Math.min(Math.max(this.local.windSpeed / 10.5, 0.35), 1.7), 0.7);
-      applySpectrum(this.shared, this.local, SWELL, swellScale);
+      applySpectrum(this.shared, this.local);
       this.renderer.compute(this.spectrumKernels);
     }
     this.time.value = t;

@@ -17,14 +17,6 @@ import type { Celestial, WeatherState } from '@oilrig/shared';
 import { OceanSky } from '@oilrig/sky';
 import { U } from '../state.ts';
 
-const SAMPLE_DIRS = [
-  new Vector3(0, 1, 0),
-  new Vector3(1, 0.5, 0).normalize(),
-  new Vector3(-1, 0.5, 0).normalize(),
-  new Vector3(0, 0.5, 1).normalize(),
-  new Vector3(0, 0.5, -1).normalize(),
-];
-
 /** The light of the "sea" below the horizon in the environment capture, as a share of the fog's. */
 const GROUND = 0.32;
 
@@ -32,13 +24,14 @@ const GROUND = 0.32;
 const LAMP_ADAPTATION = 0.2;
 
 export interface AtmosphereOptions {
+  cloudLayers: number;
   shadowMapSize: number;
   shadowDistance: number;
 }
 
 /** Drives sky, sun/moon light, image-based lighting, exposure, fog and wetness. */
 export class Atmosphere {
-  readonly sky = new OceanSky(U);
+  readonly sky: OceanSky;
   readonly sun = new SunLight(0xffffff, 1);
   private readonly pmrem: PMREMGenerator;
   private envTarget: CubeRenderTarget | null = null;
@@ -64,6 +57,7 @@ export class Atmosphere {
 
   constructor(renderer: WebGPURenderer, scene: Scene, opts: AtmosphereOptions) {
     this.scene = scene;
+    this.sky = new OceanSky(U, { cloudLayers: opts.cloudLayers });
     this.pmrem = new PMREMGenerator(renderer);
     this.sky.scale.setScalar(50);
     scene.add(this.sky);
@@ -136,7 +130,7 @@ export class Atmosphere {
     const sunElev = c.sunElevation;
     const sunUp = MathUtils.smoothstep(sunElev, -1.5, 2.5);
     const rgb = this.sunRgb;
-    const sunStrength = sky.sunlight(rgb);
+    sky.sunlight(rgb);
     const maxc = Math.max(rgb[0], rgb[1], rgb[2], 1e-6);
     const sunIrr = 150 * maxc * (1 - 0.92 * cloudBlock) * beam * sunUp;
     const moonUp = MathUtils.smoothstep(c.moonElevation, -2, 4) * (1 - sunUp);
@@ -183,14 +177,7 @@ export class Atmosphere {
     U.fogDensity.value = 0.00003 + 0.0002 * w.rain + 0.011 * Math.pow(w.fog, 2.2);
 
     // Exposure follows an estimate of scene light (sky + direct), with eye adaptation.
-    let skyLum = 0;
-    for (const d of SAMPLE_DIRS) {
-      const r = sky.radiance(d, this.radiance);
-      skyLum += (0.2126 * r[0] + 0.7152 * r[1] + 0.0722 * r[2]) / SAMPLE_DIRS.length;
-    }
-    const cloudLum = sky.cloudLuminance(skyLum, sunUp * sunStrength * maxc);
-    const cover = Math.min(1, Math.pow(w.cloudCover, 0.8));
-    skyLum = (skyLum * (1 - cover) + cloudLum * cover) * dim + nightFloor * 0.5;
+    const skyLum = sky.meanLuminance() + nightFloor * 0.5;
     const sinElev = Math.max(0.3, Math.sin((Math.max(sunElev, 0) * Math.PI) / 180));
     const direct = ((this.sun.intensity * 0.8) / Math.PI) * 0.25 * (useSun ? sinElev : 1);
     // Partial adaptation: darker scenes are brightened, but storms and dusk stay moody. Rain and
@@ -198,7 +185,7 @@ export class Atmosphere {
     // would otherwise make up nearly all of it, and a storm would look like a bright grey day.
     // Lamplight counts too: at night a lit room or a floodlit deck sets the exposure, not the
     // dark sky.
-    const gloom = 1 + w.rain + 0.45 * w.storminess;
+    const gloom = 1 + 1.5 * w.rain + 0.25 * w.storminess;
     const sceneLight = (skyLum * 0.5 + direct) * gloom + lamps * LAMP_ADAPTATION + 0.0005;
     const target2 = Math.min(6, Math.max(0.05, 0.1 * Math.pow(10.6 / sceneLight, 0.78)));
     const k = Math.min(1, dt * 1.5);
@@ -240,10 +227,10 @@ export class Atmosphere {
     const pos = this.tmp.copy(this.sky.position);
     this.sky.position.set(0, 0, 0);
     this.envScene.add(this.sky);
-    this.envTarget = this.pmrem.fromScene(this.envScene, 0, 0.1, 1000, {
+    this.envTarget = this.sky.withoutFlashes(() => this.pmrem.fromScene(this.envScene, 0, 0.1, 1000, {
       size: 256,
       renderTarget: this.envTarget,
-    });
+    }));
     this.scene.add(this.sky);
     this.sky.position.copy(pos);
     this.scene.environment = this.envTarget.texture;

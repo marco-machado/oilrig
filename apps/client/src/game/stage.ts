@@ -103,7 +103,7 @@ export async function buildStage(app: HTMLElement) {
   const { platform, props, lights, furniture } = rig;
   const doors = new Doors(layout, materials, sw);
   scene.add(...rig.groups, doors.group);
-  const atmosphere = new Atmosphere(renderer, scene, { shadowMapSize: q.shadowMapSize, shadowDistance: q.shadowDistance });
+  const atmosphere = new Atmosphere(renderer, scene, { cloudLayers: q.cloudLayers, shadowMapSize: q.shadowMapSize, shadowDistance: q.shadowDistance });
   const ocean = buildOcean(renderer, layout, q);
   if (!off.has('ocean')) scene.add(ocean.mesh);
   camera.far = Math.max(2000, Math.ceil(ocean.radius * 1.15));
@@ -132,7 +132,7 @@ export async function buildStage(app: HTMLElement) {
   };
   // Hidden while probes bake: anything transmissive or refractive (it would need its own
   // framebuffer copies at probe resolution) plus dynamic clutter.
-  const interior = new InteriorLight(renderer, scene, [
+  const interior = new InteriorLight(renderer, scene, atmosphere.sky, [
     ocean.mesh,
     rain.group,
     avatars.group,

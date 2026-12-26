@@ -13,6 +13,8 @@ export interface Quality {
   bloom: boolean;
   traa: boolean;
   ssr: boolean;
+  /** Layers of noise in the clouds. */
+  cloudLayers: number;
   rainDrops: number;
   grassDensity: number;
 }
@@ -29,6 +31,7 @@ export const QUALITY: Record<QualityName, Quality> = {
     bloom: false,
     traa: true,
     ssr: false,
+    cloudLayers: 4,
     rainDrops: 6000,
     grassDensity: 120,
   },
@@ -43,6 +46,7 @@ export const QUALITY: Record<QualityName, Quality> = {
     bloom: true,
     traa: true,
     ssr: false,
+    cloudLayers: 4,
     rainDrops: 12000,
     grassDensity: 220,
   },
@@ -57,6 +61,7 @@ export const QUALITY: Record<QualityName, Quality> = {
     bloom: true,
     traa: true,
     ssr: false,
+    cloudLayers: 5,
     rainDrops: 20000,
     grassDensity: 340,
   },
@@ -71,6 +76,7 @@ export const QUALITY: Record<QualityName, Quality> = {
     bloom: true,
     traa: true,
     ssr: true,
+    cloudLayers: 5,
     rainDrops: 32000,
     grassDensity: 480,
   },

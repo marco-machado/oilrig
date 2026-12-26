@@ -4,7 +4,7 @@ import { definition } from './definition.ts';
 import { OceanSky } from './sky.ts';
 
 export { definition };
-export { closedSky, OceanSky, skyGain, skyRadiance, type SkyInputs, type SkyParams, type SkyWeather } from './sky.ts';
+export { closedSky, OceanSky, skyGain, skyRadiance, twilightLevel, type SkyDetail, type SkyInputs, type SkyParams, type SkyWeather } from './sky.ts';
 export const parameters = definition.parameters;
 
 export function createModel(options: Values = {}) {

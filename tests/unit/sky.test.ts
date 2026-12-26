@@ -19,7 +19,7 @@ describe('the light supplied to the world', () => {
       colour: [0.8998239, 0.7838877, 0.5833644], strength: 0.3521491 },
     { degrees: 7, gain: 8, up: [0.1484532, 0.5192739, 1.518643], side: [0.4206738, 1.346393, 3.215027],
       colour: [0.6255487, 0.3388674, 0.09115086], strength: 0.1026416 },
-    { degrees: -3, gain: 1, up: [0.003764516, 0.003777569, 0.003684399], side: [0.003494461, 0.003228880, 0.002756577],
+    { degrees: -3, gain: 1, up: [0.006223462, 0.007992905, 0.01211507], side: [0.006716019, 0.007772221, 0.01122005],
       colour: [0.1090020, 0.006020364, 0.00001217258], strength: 0 },
   ])('matches the open sky and direct sun at $degrees°', ({ degrees, gain, up, side, colour, strength }) => {
     const sky = new OceanSky();
@@ -60,16 +60,53 @@ describe('the light supplied to the world', () => {
     sky.dispose();
   });
 
-  it('estimates cloud luminance from the same storm that darkens the sky', () => {
+  it('shares its overcast and closed deck with the light of the world', () => {
     const sky = new OceanSky();
-    const sun = sunAt(35);
-    sky.setWeather(0, sun, clear);
-    close(sky.cloudLuminance(1, 0.3), 2.848);
-    const deck = sky.setWeather(0, sun, { ...clear, cloudCover: 0.75, cloudDensity: 1, storm: 1 });
-    close(sky.cloudLuminance(1, 0.3), 1.7088);
+    const deck = sky.setWeather(0, sunAt(35), { ...clear, cloudCover: 0.75, cloudDensity: 1, storm: 1 });
     close(sky.overcast.value, 0.75 ** 2);
     close(sky.closed.value, 0.5);
     expect(sky.closed.value).toBe(deck.closed);
+    sky.dispose();
+  });
+
+  it('takes the mean of the open sky for the exposure, and less of it under a storm', () => {
+    const sky = new OceanSky();
+    const sun = sunAt(35);
+    const mean = (weather: typeof clear) => { sky.setWeather(0, sun, weather); return sky.meanLuminance(); };
+    const open = mean(clear);
+    let sum = 0;
+    for (const [x, y, z] of [[0, 1, 0], [1, 0.5, 0], [-1, 0.5, 0], [0, 0.5, 1], [0, 0.5, -1]]) {
+      const [r, g, b] = sky.radiance(new Vector3(x, y, z).normalize(), []);
+      sum += (0.2126 * r + 0.7152 * g + 0.0722 * b) / 5;
+    }
+    close(open, sum);
+    const deck = { ...clear, cloudCover: 1, cloudDensity: 1 };
+    expect(mean(deck)).toBeLessThan(open);
+    expect(mean({ ...deck, storm: 1 })).toBeLessThan(mean(deck) * 0.5);
+    sky.dispose();
+  });
+
+  it('fades after sunset without brightening again, warm where the sun went down', () => {
+    const sky = new OceanSky();
+    const at = (degrees: number, dir: Vector3) => {
+      sky.setWeather(0, sunAt(degrees), clear);
+      return sky.radiance(dir.normalize(), []);
+    };
+    for (const dir of [new Vector3(0, 1, 0), new Vector3(1, 0.05, 0), new Vector3(-1, 0.05, 0), new Vector3(0, 0.5, 1)]) {
+      let last = Infinity;
+      for (let degrees = 5; degrees >= -18; degrees -= 0.25) {
+        const [r, g, b] = at(degrees, dir);
+        const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        expect(light, `${dir.toArray()} with the sun at ${degrees}°`).toBeLessThanOrEqual(last * 1.0001);
+        last = light;
+      }
+    }
+    const sunward = at(-4, new Vector3(1, 0.05, 0)), away = at(-4, new Vector3(-1, 0.05, 0));
+    expect(sunward[0]).toBeGreaterThan(sunward[2]);
+    expect(away[2]).toBeGreaterThan(away[0]);
+    // The sunset keeps its own colors.
+    at(0, new Vector3(0, 1, 0));
+    expect(sky.twilight.value).toBe(0);
     sky.dispose();
   });
 
@@ -93,7 +130,7 @@ describe('the light supplied to the world', () => {
 /** Light of the whole sky on level ground (scene units) with the sun this many degrees up. */
 function skylight(degrees: number, gain?: number) {
   const sun = sunAt(degrees);
-  const params: SkyParams = { turbidity: 2.2, rayleigh: 1.2, mieCoefficient: 0.005, mieDirectionalG: 0.8, gain: gain ?? skyGain(sun.y, 1) };
+  const params: SkyParams = { turbidity: 2.2, rayleigh: 1.2, mieCoefficient: 0.005, mieDirectionalG: 0.8, gain: gain ?? skyGain(sun.y, 1), twilight: 0 };
   const dir = new Vector3();
   const rings = 30;
   const steps = 60;

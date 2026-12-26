@@ -175,7 +175,7 @@ export class Drone {
     if (!pose.visible) {
       U.washSea.value = 0;
       this.spray.strength.value = 0;
-      this.spray.mesh.visible = false;
+      this.spray.update();
       this.headLight.intensity = 0;
       this.tailLight.intensity = 0;
       this.cabinLight.intensity = 0;
@@ -220,11 +220,9 @@ export class Drone {
     this.tailLight.intensity = (0.08 + 0.79 * night) / Math.min(4, Math.max(0.07, U.exposure.value)) + blink * (0.6 + 5 * night);
 
     // Rotor wash: spray on a deck below, flattening on the sea.
-    const deck = ground !== null && ground > 0.5 ? sprayStrength(rpm, height, U.wetness.value) : 0;
     this.spray.center.value.set(x, ground ?? 0, z);
-    this.spray.strength.value = deck;
-    // At no strength it is 700 blended quads shaded to nothing, most of the time: the drone is parked.
-    this.spray.mesh.visible = deck > 0;
+    this.spray.strength.value = ground !== null && ground > 0.5 ? sprayStrength(rpm, height, U.wetness.value) : 0;
+    this.spray.update();
     const lamps = this.sprayLamplight / Math.PI;
     this.spray.light.value.copy(U.ambient.value).addScalar(lamps);
     U.washCenter.value.set(x, z);

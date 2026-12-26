@@ -1,5 +1,5 @@
 import { bearing, defaults, type Definition, once, type Values } from '@oilrig/model-api';
-import { Group, MathUtils } from 'three/webgpu';
+import { Group, MathUtils, type Node } from 'three/webgpu';
 import { cameraPosition, uniform } from 'three/tsl';
 import {
   type Exclusion, exclusionUniforms, type RainExclusion, type RainInputs, type RainSite, rainSplashes, rainStreaks, rainTravel, rainUniforms,
@@ -16,6 +16,8 @@ export function rainFactory(def: Definition) {
 
 /** Below this much rain nothing falls. */
 const DRIZZLE = 0.02;
+/** Splashes for each drop. */
+const SPLASHES = 0.3;
 
 /**
  * Rain over a host's world: streaks that wrap inside a box around the camera and stop at the
@@ -27,7 +29,7 @@ export function createRain(drops: number, site: RainSite, inputs: RainInputs) {
   const motion = rainTravel(inputs);
   const group = new Group();
   group.name = 'rain';
-  const meshes = [rainStreaks(inputs, drops, at, motion.travel), rainSplashes(inputs, Math.max(1, Math.round(drops * 0.3)), at)];
+  const meshes = [rainStreaks(inputs, drops, at, motion.travel), rainSplashes(inputs, Math.max(1, Math.round(drops * SPLASHES)), at)];
   group.add(...meshes);
   return {
     group,
@@ -45,11 +47,21 @@ export function createRain(drops: number, site: RainSite, inputs: RainInputs) {
 }
 
 /** Spray under a host's rotors. Its uniforms are in world space and take the host's own light. */
-export function createRotorSpray(time: RainInputs['time']) {
+export function createRotorSpray(time: Clock) {
+  const spray = makeSpray(time, cameraPosition);
+  return { ...spray, dispose: once(() => release([spray.mesh])) };
+}
+
+function makeSpray(time: Clock, eye?: Node<'vec3'>) {
   const u = sprayUniforms(time);
-  const mesh = rotorSpray(u, cameraPosition);
+  const mesh = rotorSpray(u, eye);
   const { center, strength, light } = u;
-  return { mesh, center, strength, light, dispose: once(() => release([mesh])) };
+  function update() {
+    // At no strength it is 700 blended quads shaded to nothing, most of the time: the drone is parked.
+    mesh.visible = strength.value > 0;
+  }
+  update();
+  return { mesh, center, strength, light, update };
 }
 
 type Particles = ReturnType<typeof rotorSpray>;
@@ -74,8 +86,6 @@ interface Effect {
 type Clock = RainInputs['time'];
 
 const DROPS = 32000;
-/** Splashes for each drop. */
-const SPLASHES = 0.3;
 
 /** The streaks, the splashes, or both in one rain. */
 function rainfall(time: Clock, drawn: { streaks: boolean; splashes: boolean }, exclusion?: Exclusion): Effect {
@@ -113,15 +123,14 @@ function rainfall(time: Clock, drawn: { streaks: boolean; splashes: boolean }, e
 }
 
 function mist(time: Clock): Effect {
-  const u = sprayUniforms(time);
-  const mesh = rotorSpray(u);
+  const u = makeSpray(time);
   return {
-    meshes: [mesh],
+    meshes: [u.mesh],
     update(p) {
       u.center.value.set(Number(p.sprayX), Number(p.sprayY), Number(p.sprayZ));
       u.strength.value = Number(p.sprayStrength);
       u.light.value.set(String(p.sprayLight));
-      mesh.visible = u.strength.value > 0;
+      u.update();
     },
   };
 }

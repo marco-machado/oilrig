@@ -255,9 +255,11 @@ export function rainStreaks(U: RainInputs, count: number, { eye, room: roomAt, d
     // half of width and gives up brightness instead, so the far rain is a soft veil of fine
     // lines, not specks that come and go between the pixels.
     const half = max(float(STREAK), pixelAt(dist).mul(0.75));
-    // Faint right at the lens, and fading out towards the box's sides so its edge never shows.
-    const reach = max(toCam.x.abs(), toCam.z.abs());
-    vFade.assign(shown.mul(float(STREAK).div(half)).mul(smoothstep(0.25, 1.6, dist)).mul(smoothstep(BOX.x * 0.5, BOX.x * 0.36, reach)));
+    // Faint right at the lens, and fading out towards every face of the box, where a drop wraps to
+    // the other side: it must not be seen to come or go. `p` is what wraps, so it is what counts.
+    const off = p.sub(eye).div(box).abs();
+    const reach = max(max(off.x, off.y), off.z);
+    vFade.assign(shown.mul(float(STREAK).div(half)).mul(smoothstep(0.25, 1.6, dist)).mul(smoothstep(0.5, 0.36, reach)));
     const side = normalize(cross(dir, toCam));
     return p.add(side.mul(c.x.mul(half).mul(shown))).add(dir.mul(c.y.mul(len).mul(shown)));
   })();

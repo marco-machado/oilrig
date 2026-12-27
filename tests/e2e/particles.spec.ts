@@ -34,6 +34,25 @@ test('a drop falls, and leans and moves downwind', async ({ page }) => {
   expect(slope).toBeCloseTo(-1, 1);
 });
 
+test('a drop fades in and out where it wraps around the camera', async ({ page }) => {
+  const seen = await page.evaluate(async () => {
+    // The eye is at (0, 10, 0), and the rain reaches 11 m above and below it and 17 m to each side.
+    const light = async (x: number, y: number) => {
+      const at: [number, number, number] = [x, 10 + y, -6];
+      return (await particlePage.look(particlePage.makeDrop(at).group, { at: [0, 10, 0], to: at })).reduce((all, p) => all + p.light, 0);
+    };
+    const share = async (edge: number, inside: number, side = false) => {
+      const [out, full] = [await light(side ? edge : 0, side ? 0 : edge), await light(side ? inside : 0, side ? 0 : inside)];
+      return { full, share: out / full };
+    };
+    return { above: await share(10.9, 7.5), below: await share(-10.9, -7.5), east: await share(16.9, 12, true), west: await share(-16.9, -12, true) };
+  });
+  for (const [where, { full, share }] of Object.entries(seen)) {
+    expect(full, where).toBeGreaterThan(0.1);
+    expect(share, where).toBeLessThan(0.02);
+  }
+});
+
 test('rain ends on a roof, and falls beside it', async ({ page }) => {
   const { above, below, beside } = await page.evaluate(async () => {
     // With the eye level with the roof, all that is under it is below the horizon.

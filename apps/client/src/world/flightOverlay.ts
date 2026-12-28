@@ -27,6 +27,8 @@ export interface FlightReadout {
   atPad: boolean;
 }
 
+export const distanceText = (metres: number) => (metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${Math.round(metres)} m`);
+
 /** Chase instruments and the compact in-cabin fallback for a clipped or obstructed panel. */
 export class FlightOverlay {
   /** The overlay's element, for the HUD to hold. */
@@ -130,8 +132,7 @@ export class FlightOverlay {
     }
     if (f.autopilot) {
       setText(b.apStage, f.autopilot.stage);
-      const d = f.autopilot.distance;
-      setText(b.apDistance, d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d)} m`);
+      setText(b.apDistance, distanceText(f.autopilot.distance));
     }
     reveal(b.ap, !!f.autopilot);
     const mode = `${gamepad}|${f.pilot}|${f.grounded}|${f.spooling}|${f.seats}|${!!f.autopilot}|${f.atPad}`;

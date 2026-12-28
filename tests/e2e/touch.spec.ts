@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test';
 import { DIMS } from '@oilrig/shared';
 
-// Plays the game as a phone held sideways does: the on-screen stick, look drags and buttons,
+// Plays the game as a phone held sideways does: the on-screen sticks, look drags and keys,
 // on foot and in the drone, with real touches on the real world. A touch screen takes no
 // pointer lock, so unlike the other specs that come aboard this one leaves the machine's
 // mouse pointer alone.
@@ -35,14 +35,36 @@ async function centre(page: Page, selector: string): Promise<[number, number]> {
 /** Which of the on-screen buttons are shown. */
 const buttons = (page: Page) =>
   page.evaluate(() =>
-    ['jump', 'use', 'descend', 'home', 'look', 'view', 'chat', 'menu'].filter((name) => {
+    ['jump', 'use', 'view', 'photo', 'home', 'chat', 'menu'].filter((name) => {
       const b = document.querySelector<HTMLElement>(`.oh-touch__btn--${name}`);
       return !!b && b.getClientRects().length > 0;
     }),
   );
 
-/** Whether the Use button is lit: there is something to use. */
-const useLit = (page: Page) => page.evaluate(() => document.querySelector('.oh-touch__btn--use')!.getAttribute('aria-disabled') === 'false');
+/** Whether the Use key is lit: there is something to use, or a way out of the drone. */
+const useLit = (page: Page) => page.evaluate(() => document.querySelector('.oh-touch__btn--use')!.classList.contains('is-lit'));
+
+/** Comes aboard with the touch controls, alone. */
+async function join(page: Page) {
+  await page.goto('/?touch&offline&q=low&hour=14&weather=fair&name=Pilot');
+  await page.getByRole('button', { name: 'Join platform' }).tap();
+  await expect(page.locator('.oh-touch')).toBeVisible();
+}
+
+/** Stands the player in front of the parked drone, in reach of it. */
+async function goToDrone(page: Page) {
+  await page.evaluate(([x, y, z]) => {
+    const { player, controls } = (window as any).__oilrig;
+    player.teleport([x, y + 0.05, z + 5.5], 0);
+    controls.pitch = 0;
+  }, DIMS.DRONE.pad);
+  await page.waitForFunction(() => (window as any).__oilrig.player.focus === 'drone');
+}
+
+/** A message as another person's reaches the page. */
+const hear = (page: Page, text: string) => page.evaluate((text) => (window as any).__oilrig.ui.addChat({ id: text, t: Date.now(), from: 'ana', name: 'Ana', text }), text);
+/** A line of the game's own. */
+const notice = (page: Page, system: string, notice?: 'act' | 'reply') => page.evaluate((line) => (window as any).__oilrig.ui.addChat(line), { system, notice });
 
 /** Where the camera looks, as a heading in radians (the same sense as the drone's yaw). */
 const heading = (page: Page) =>
@@ -53,38 +75,50 @@ const heading = (page: Page) =>
   });
 
 /**
- * The contrast (WCAG) of a text of the HUD with a white picture behind it, the palest the world
- * can be: from its set color and the middle of its box as drawn without the text. Its shadow is not counted.
+ * The contrast (WCAG) of texts of the controls with a white picture behind them, the palest the
+ * world can be: from their set color and the middle of each one's box as drawn without the text.
  */
-async function contrastOverWhite(page: Page, text: string, box: string): Promise<number> {
-  const style = await page.addStyleTag({ content: `#app canvas { visibility: hidden } html, body { background: #fff !important } .oh-compass__tape, .oh-compass__mark { visibility: hidden } .oh-compass-deg { font-size: 0 !important }` });
-  const { x, y, width, height } = (await page.locator(box).boundingBox())!;
-  const png = await page.screenshot({ clip: { x: x + width * 0.3, y: y + height * 0.3, width: width * 0.4, height: height * 0.4 } });
+async function contrastOverWhite(page: Page, texts: string[]): Promise<Record<string, number>> {
+  const inks = await page.evaluate((all) => all.map((t) => {
+    const e = document.querySelector(t)!;
+    return getComputedStyle(e)[e instanceof SVGElement ? 'fill' : 'color'];
+  }), texts);
+  const style = await page.addStyleTag({ content: `#app canvas, .oh-touch .oh-i, .oh-touch text { visibility: hidden } html, body { background: #fff !important } .oh-touch * { color: transparent !important }` });
+  const found: Record<string, number> = {};
+  for (const [i, text] of texts.entries()) {
+    const { x, y, width, height } = (await page.locator(text).first().boundingBox())!;
+    const png = await page.screenshot({ clip: { x: x + width * 0.3, y: y + height * 0.3, width: width * 0.4, height: height * 0.4 } });
+    found[text] = await page.evaluate(
+      async ([data, color]) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${data}`;
+        await img.decode();
+        const g = new OffscreenCanvas(img.width, img.height).getContext('2d')!;
+        g.drawImage(img, 0, 0);
+        const luminance = (rgb: ArrayLike<number>) => {
+          const [r, gr, b] = [0, 1, 2].map((i) => (rgb[i] <= 10 ? rgb[i] / 255 / 12.92 : ((rgb[i] / 255 + 0.055) / 1.055) ** 2.4));
+          return 0.2126 * r + 0.7152 * gr + 0.0722 * b;
+        };
+        const pixels = g.getImageData(0, 0, img.width, img.height).data;
+        const ink = luminance(color.match(/[\d.]+/g)!.map(Number));
+        // The worst pixel, whether the text is the paler of the two or, on a lit key, the darker.
+        let worst = Infinity;
+        for (let i = 0; i < pixels.length; i += 4) {
+          const ground = luminance(pixels.subarray(i, i + 3));
+          worst = Math.min(worst, (Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05));
+        }
+        return worst;
+      },
+      [png.toString('base64'), inks[i]],
+    );
+  }
   await style.evaluate((s) => (s as HTMLStyleElement).remove());
-  return page.evaluate(
-    async ([data, selector]) => {
-      const img = new Image();
-      img.src = `data:image/png;base64,${data}`;
-      await img.decode();
-      const g = new OffscreenCanvas(img.width, img.height).getContext('2d')!;
-      g.drawImage(img, 0, 0);
-      const luminance = (rgb: ArrayLike<number>) => {
-        const [r, gr, b] = [0, 1, 2].map((i) => (rgb[i] <= 10 ? rgb[i] / 255 / 12.92 : ((rgb[i] / 255 + 0.055) / 1.055) ** 2.4));
-        return 0.2126 * r + 0.7152 * gr + 0.0722 * b;
-      };
-      const pixels = g.getImageData(0, 0, img.width, img.height).data;
-      let palest = 0;
-      for (let i = 0; i < pixels.length; i += 4) palest = Math.max(palest, luminance(pixels.subarray(i, i + 3)));
-      const ink = luminance(getComputedStyle(document.querySelector(selector)!).color.match(/[\d.]+/g)!.map(Number));
-      return (ink + 0.05) / (palest + 0.05);
-    },
-    [png.toString('base64'), text],
-  );
+  return found;
 }
 
 const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
-test('a touch screen plays the game: stick, look and buttons, on foot and in the drone', async ({ page }, testInfo) => {
+test('a touch screen plays the game: sticks, look and keys, on foot and in the drone', async ({ page }, testInfo) => {
   test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('console', (m) => {
@@ -92,167 +126,155 @@ test('a touch screen plays the game: stick, look and buttons, on foot and in the
   });
   page.on('pageerror', (e) => errors.push(String(e)));
   const touch = await fingers(page);
+  const tap = async (key: string) => page.touchscreen.tap(...(await centre(page, `.oh-touch__btn--${key}`)));
 
-  await page.goto('/?touch&offline&q=low&hour=14&weather=fair&name=Pilot');
-  await page.getByRole('button', { name: 'Join platform' }).tap();
+  await join(page);
   const controls = page.locator('.oh-touch');
-  await expect(controls).toBeVisible();
   // Playing, with no pointer lock: the game goes by its own flag.
   expect(await page.evaluate(() => ({ playing: (window as any).__oilrig.controls.locked, pointerLock: document.pointerLockElement !== null }))).toEqual({ playing: true, pointerLock: false });
-  expect(await buttons(page)).toEqual(['jump', 'use', 'view', 'chat', 'menu']);
+  expect(await buttons(page)).toEqual(['jump', 'use', 'view', 'photo', 'chat', 'menu']);
 
   // ---- on foot: the stick walks and runs, a drag looks, Jump jumps, and Use waits for something to use
-  await expect(page.locator('.oh-touch__btn--jump')).toHaveText('Jump');
-  await expect.poll(() => useLit(page)).toBe(false);
-  // The stick shows where it is before a thumb has found it.
-  const ring = page.locator('.oh-touch__ring');
-  await expect(ring).toBeVisible();
-  await expect(ring).not.toHaveClass(/is-held/);
+  expect(await useLit(page)).toBe(false);
+  const stick = page.locator('.oh-touch__stick');
+  const home = await centre(page, '.oh-touch__stick');
   await page.evaluate(() => (window as any).__oilrig.player.teleport([15, 20.05, -6], 0));
   const place = () => page.evaluate(() => [...(window as any).__oilrig.player.position] as number[]);
   const from = await place();
-  await touch([1, 150, 280]);
-  await expect(ring).toHaveClass(/is-held/);
-  const held = await centre(page, '.oh-touch__ring');
-  expect(held[0]).toBeCloseTo(150, 0);
-  expect(held[1]).toBeCloseTo(280, 0);
-  await touch([1, 150, 224]);
+  // A thumb has the stick from wherever it lands on that side, and the drawn stick stays where it is.
+  await touch([1, 200, 250]);
+  await touch([1, 200, 194]);
   // Facing north (yaw 0), forward is -z.
   await expect.poll(async () => from[2] - (await place())[2]).toBeGreaterThan(1.5);
   expect(Math.abs((await place())[0] - from[0])).toBeLessThan(0.3);
-  // Well past the ring it runs.
-  await touch([1, 150, 170]);
-  await expect(ring).toHaveClass(/is-running/);
-  await touch([1, 150, 262]);
-  await expect(ring).not.toHaveClass(/is-running/);
+  expect(await centre(page, '.oh-touch__stick')).toEqual(home);
+  // Well past the ring it runs, and goes on running with the thumb eased back.
+  await expect(stick).not.toHaveClass(/is-running/);
+  await touch([1, 200, 160]);
+  await expect(stick).toHaveClass(/is-running/);
+  await touch([1, 200, 210]);
+  await expect(stick).toHaveClass(/is-running/);
+  await touch([1, 200, 232]);
+  await expect(stick).not.toHaveClass(/is-running/);
   // A second finger looks around while the first stays on the stick.
   const yaw = () => page.evaluate(() => (window as any).__oilrig.controls.yaw as number);
   const yaw0 = await yaw();
-  await touch([1, 150, 262], [2, 520, 150]);
-  await touch([1, 150, 262], [2, 640, 150]);
+  await touch([1, 200, 232], [2, 420, 150]);
+  await touch([1, 200, 232], [2, 540, 150]);
   expect((await yaw()) - yaw0).toBeCloseTo(-120 * 0.0045, 2);
+  await touch([1, 200, 232]);
   await page.screenshot({ path: testInfo.outputPath('on-foot.png') });
-  // With the thumb still on the stick another finger's tap reaches a button (the browser makes
+  // With the thumb still on the stick another finger's tap reaches a key (the browser makes
   // no click of such a tap): the view goes behind.
-  await touch([1, 150, 262]);
-  await touch([1, 150, 262], [3, ...(await centre(page, '.oh-touch__btn--view'))]);
-  await touch([1, 150, 262]);
+  await touch([1, 200, 232], [3, ...(await centre(page, '.oh-touch__btn--view'))]);
+  await touch([1, 200, 232]);
   await page.waitForFunction(() => (window as any).__oilrig.avatars.self?.root.visible);
-  await expect(ring).toHaveClass(/is-held/);
   await touch();
-  // Let go, it returns to its corner.
-  await expect(ring).not.toHaveClass(/is-held/);
-  expect((await centre(page, '.oh-touch__ring'))[0]).toBeLessThan(100);
   // And back to the eyes, with a tap of its own.
-  await page.touchscreen.tap(...(await centre(page, '.oh-touch__btn--view')));
+  await tap('view');
   await page.waitForFunction(() => !(window as any).__oilrig.avatars.self?.root.visible);
   await page.waitForFunction(() => (window as any).__oilrig.player.motor.state.grounded);
-  await page.touchscreen.tap(...(await centre(page, '.oh-touch__btn--jump')));
+  await tap('jump');
   await page.waitForFunction(() => !(window as any).__oilrig.player.motor.state.grounded, undefined, { timeout: 2000 });
+  // A photo is saved, and says so where the game's news goes.
+  const saved = page.waitForEvent('download');
+  await tap('photo');
+  expect((await saved).suggestedFilename()).toMatch(/^oilrig-.*\.png$/);
+  await expect(page.locator('.oh-touch__news')).toHaveText('Photo saved.');
+  await expect(page.locator('.oh-toast')).toBeHidden();
 
-  // ---- the prompt is a button: a tap on it boards the drone
-  await page.evaluate(([x, y, z]) => {
-    const { player, controls } = (window as any).__oilrig;
-    player.teleport([x, y + 0.05, z + 5.5], 0);
-    controls.pitch = 0;
-  }, DIMS.DRONE.pad);
-  await page.waitForFunction(() => (window as any).__oilrig.player.focus === 'drone');
-  const prompt = page.locator('.oh-prompt');
-  await expect(prompt).toContainText('Tap');
-  await expect(prompt).toContainText('Fly the drone');
-  // Once it has popped in, no animation holds its place: Safari keeps the old width's, and the next text sits off the middle.
-  await expect.poll(() => prompt.evaluate((p) => p.getAnimations().length)).toBe(0);
+  // ---- Use says what it would do, and a double tap boards the drone without climbing out again
+  await goToDrone(page);
   await expect.poll(() => useLit(page)).toBe(true);
-  await prompt.tap();
+  await expect(page.locator('.oh-touch__tag')).toHaveText('Fly the drone');
+  await expect(page.locator('.oh-prompt')).toBeHidden();
+  await tap('use');
+  await tap('use');
   await page.waitForFunction(() => (window as any).__oilrig.player.seated);
-  await expect.poll(() => buttons(page)).toEqual(['jump', 'use', 'descend', 'home', 'look', 'view', 'chat', 'menu']);
-  // Flying, the jump button climbs: an arrow, like descend's.
-  await expect(page.locator('.oh-touch__btn--jump')).toHaveAccessibleName('Climb');
-  await expect(page.locator('.oh-touch__btn--jump .oh-i')).toBeVisible();
-  // What it says of lifting off names the button, not a key.
-  await expect(page.locator('.oh-chat__line').last()).toContainText('Hold the up arrow to lift off');
-  await page.screenshot({ path: testInfo.outputPath('cabin.png') });
-
-  // ---- the chase view: the instruments come up, and the buttons stand clear above them
-  const overlay = page.locator('.oh-flight');
-  await page.touchscreen.tap(...(await centre(page, '.oh-touch__btn--view')));
+  await page.waitForTimeout(800);
+  expect(await page.evaluate(() => (window as any).__oilrig.player.seated)).toBe(true);
+  // Parked on its pad there is nowhere to fly home to.
+  expect(await buttons(page)).toEqual(['use', 'view', 'photo', 'chat', 'menu']);
+  await expect(page.locator('.oh-touch__btn--use')).toHaveText('Get out');
+  // What it says of lifting off names what is on the stick, not a key.
+  await expect(page.locator('.oh-chat__line').last()).toContainText('Push UP to lift off');
+  await tap('view');
   await page.waitForFunction(() => {
     const { camera, drone } = (window as any).__oilrig;
     return camera.position.distanceTo(drone.group.position) > 8;
   });
-  await expect(overlay).toBeVisible();
-  await expect(overlay).not.toHaveClass(/oh-flight--summary/);
-  const clear = await page.evaluate(() => {
-    const pad = document.querySelector('.oh-touch__pad')!.getBoundingClientRect();
-    const top = document.querySelector('.oh-touch__top')!.getBoundingClientRect();
-    const flight = document.querySelector('.oh-flight')!.getBoundingClientRect();
-    return { aboveInstruments: flight.top - pad.bottom, belowTopRow: pad.top - top.bottom, onScreen: pad.right <= innerWidth && flight.bottom <= innerHeight };
-  });
-  expect(clear.aboveInstruments).toBeGreaterThan(8);
-  expect(clear.belowTopRow).toBeGreaterThan(8);
-  expect(clear.onScreen).toBe(true);
+  // The readout is the touch screen's own.
+  await expect(page.locator('.oh-touch__strip')).toHaveText('Above pad0mSpeed0km/hClimb0.0m/s');
+  await expect(page.locator('.oh-flight')).toBeHidden();
 
-  // ---- holding the arrow up lifts off
+  // ---- pushing the right stick up lifts off, and to the side it turns the drone at the same time
   const flying = () => page.evaluate(() => {
     const { flight, drone } = (window as any).__oilrig;
     return { grounded: flight().grounded as boolean, altitude: drone.pose.altitude as number, yaw: flight().yaw as number };
   });
-  const lookingAround = () => page.evaluate(() => (window as any).__oilrig.controls.looking as boolean);
-  await touch([1, ...(await centre(page, '.oh-touch__btn--jump'))]);
+  const [x, y] = await centre(page, '.oh-touch__fly');
+  await touch([1, x, y]);
+  await touch([1, x, y - 56]);
   await page.waitForFunction(() => {
     const { flight, drone } = (window as any).__oilrig;
     return !flight().grounded && drone.pose.altitude > 8;
   }, undefined, { timeout: 30_000 });
+  const climbing = await flying();
+  await touch([1, x + 50, y - 56]);
+  await expect.poll(async () => turn(climbing.yaw, (await flying()).yaw)).toBeLessThan(-0.5);
+  expect((await flying()).altitude).toBeGreaterThan(climbing.altitude + 0.5);
   await touch();
   // Nobody climbs out in the air.
-  expect(await useLit(page)).toBe(false);
+  expect(await buttons(page)).toEqual(['view', 'photo', 'home', 'chat', 'menu']);
   await page.screenshot({ path: testInfo.outputPath('chase.png') });
-
-  // ---- a drag on the world steers: the drone turns to where the pilot looks
-  const before = await flying();
-  await touch([1, 520, 150]);
-  await touch([1, 620, 150]);
-  await touch();
-  await expect.poll(async () => Math.abs(turn(before.yaw, (await flying()).yaw))).toBeGreaterThan(0.3);
-  // Let it finish the turn.
+  // The turn ends soon after the thumb has lifted.
   await expect.poll(async () => {
     const a = (await flying()).yaw;
     await page.waitForTimeout(300);
     return Math.abs(turn(a, (await flying()).yaw));
   }).toBeLessThan(0.001);
 
-  // ---- a drag from the eye looks around without turning it, and the view swings back
+  // ---- a drag anywhere else looks around without turning the drone, and the view swings back
   const steady = await flying();
   const ahead = await heading(page);
-  const eye = await centre(page, '.oh-touch__btn--look');
-  await touch([1, ...eye]);
-  expect(await lookingAround()).toBe(true);
-  await touch([1, eye[0] - 150, eye[1]]);
+  await touch([1, 520, 150]);
+  await touch([1, 370, 150]);
   await expect.poll(async () => Math.abs(turn(ahead, await heading(page)))).toBeGreaterThan(0.4);
   await page.waitForTimeout(500);
   expect(Math.abs(turn(steady.yaw, (await flying()).yaw))).toBeLessThan(0.03);
   await touch();
-  expect(await lookingAround()).toBe(false);
   await expect.poll(async () => Math.abs(turn(ahead, await heading(page)))).toBeLessThan(0.05);
   expect(Math.abs(turn(steady.yaw, (await flying()).yaw))).toBeLessThan(0.03);
 
-  // ---- holding the arrow down descends
+  // ---- pulling the stick down descends
   const high = (await flying()).altitude;
-  await touch([1, ...(await centre(page, '.oh-touch__btn--descend'))]);
+  await touch([1, x, y]);
+  await touch([1, x, y + 56]);
   await expect.poll(async () => high - (await flying()).altitude).toBeGreaterThan(0.5);
   await touch();
 
-  // ---- the house flies home: the autopilot lands it on the helipad, and Use climbs out
-  await page.touchscreen.tap(...(await centre(page, '.oh-touch__btn--home')));
-  await expect(page.locator('.oh-autopilot')).toBeVisible();
+  // ---- Fly home: a double tap switches the autopilot on and not off again, a stick takes over,
+  // and left alone it lands on the helipad, where Get out climbs out
+  const band = page.locator('.oh-dial__caption');
+  const homeLit = page.locator('.oh-touch__btn--home.is-lit');
+  await tap('home');
+  await tap('home');
+  await page.waitForTimeout(800);
+  await expect(homeLit).toBeVisible();
+  await expect(band).not.toHaveText('');
+  await touch([1, x, y]);
+  await touch([1, x, y - 40]);
+  await expect(homeLit).toHaveCount(0);
+  await touch();
+  await expect(band).toHaveText('');
+  await tap('home');
+  await expect(homeLit).toBeVisible();
   await page.waitForFunction(() => (window as any).__oilrig.flight().grounded, undefined, { timeout: 90_000 });
-  await expect(page.locator('.oh-autopilot')).toBeHidden();
-  await expect.poll(() => useLit(page)).toBe(true);
-  await page.touchscreen.tap(...(await centre(page, '.oh-touch__btn--use')));
+  await expect(page.locator('.oh-chat__line').last()).toContainText('Landed. Tap Get out to leave.');
+  await expect.poll(() => buttons(page)).toEqual(['use', 'view', 'photo', 'chat', 'menu']);
+  await tap('use');
   await page.waitForFunction(() => !(window as any).__oilrig.player.seated);
-  await expect.poll(() => buttons(page)).toEqual(['jump', 'use', 'view', 'chat', 'menu']);
-  // Still behind: back to the eyes for the rest.
-  await page.touchscreen.tap(...(await centre(page, '.oh-touch__btn--view')));
+  await expect.poll(() => buttons(page)).toEqual(['jump', 'use', 'view', 'photo', 'chat', 'menu']);
 
   // ---- the menu, and the way back. A thumb that was on the stick when another finger opened
   // it does not close it again by lifting, also where the browser makes a click of that.
@@ -274,59 +296,70 @@ test('a touch screen plays the game: stick, look and buttons, on foot and in the
   await expect(page.locator('.oh-menu')).toBeHidden();
   expect(await playing()).toBe(true);
 
-  // ---- the chat: its button opens it, Enter sends, and the controls come back
-  await page.touchscreen.tap(...(await centre(page, '.oh-touch__btn--chat')));
-  const say = page.getByLabel('Chat message');
-  await expect(say).toBeFocused();
-  await expect(controls).toBeHidden();
-  // Open, it ends short of the compass's heading beside it.
-  expect(await page.evaluate(() => document.querySelector('.oh-compass-deg')!.getBoundingClientRect().left - document.querySelector('.oh-chat')!.getBoundingClientRect().right)).toBeGreaterThan(4);
-  await say.fill('Hello from a phone');
-  await say.press('Enter');
-  await expect(page.locator('.oh-chat__line').last()).toContainText('Hello from a phone');
-  await expect(controls).toBeVisible();
-  // And a tap back into the world closes it without sending.
-  await page.touchscreen.tap(...(await centre(page, '.oh-touch__btn--chat')));
-  await expect(say).toBeFocused();
-  await page.touchscreen.tap(600, 250);
-  await expect(controls).toBeVisible();
-  expect(await page.evaluate(() => (window as any).__oilrig.ui.chatOpen)).toBe(false);
-
   expect(errors).toEqual([]);
 });
 
-test('a chat line that has faded gives up its place to the next', async ({ page }) => {
+test('what people say is a bubble that opens the chat, and the game has a line for its own news', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/?touch&offline&q=low&hour=14&weather=fair&name=Pilot');
-  await page.getByRole('button', { name: 'Join platform' }).tap();
+  await join(page);
+  const bubble = page.locator('.oh-touch__bubble');
+  const news = page.locator('.oh-touch__news');
+  const badge = page.locator('.oh-touch__badge');
+  const say = page.getByLabel('Chat message');
+  await expect(bubble).toBeHidden();
+
+  // Most of what the game says waits in the chat.
+  await notice(page, 'Tide connected.');
+  await expect(news).toBeHidden();
+  // The two share a column, and the first keeps its place.
+  await notice(page, 'Please clear the helipad.', 'act');
+  const top = (await news.boundingBox())!.y;
+  await hear(page, 'Is the drone free after you?');
+  await hear(page, 'I can wait.');
+  await expect(bubble).toHaveText('AnaI can wait.');
+  await expect(badge).toHaveText('2');
+  expect((await news.boundingBox())!.y).toBe(top);
+  expect((await bubble.boundingBox())!.y).toBeGreaterThan(top + (await news.boundingBox())!.height);
+  // What asks for something now is not replaced by a word on a tap.
+  await notice(page, 'You are already on the helipad.', 'reply');
+  await expect(news).toHaveText('Please clear the helipad.');
+
+  // A tap on the bubble answers: the field has the focus, and the newest line is in sight above it.
+  await bubble.tap();
+  await expect(say).toBeFocused();
+  await expect(page.locator('.oh-touch')).toBeHidden();
+  const newest = (await page.locator('.oh-chat__line').last().boundingBox())!;
+  expect(newest.y).toBeGreaterThan(0);
+  expect(newest.y + newest.height).toBeLessThanOrEqual((await say.boundingBox())!.y);
+  // Many lines later it still is.
+  for (let i = 1; i <= 12; i++) await hear(page, `Line ${i} of a busy chat, long enough to wrap on a narrow screen and then some.`);
+  await expect(page.locator('.oh-chat__line').last()).toBeInViewport({ ratio: 1 });
+  await say.fill('Two minutes');
+  await say.press('Enter');
   await expect(page.locator('.oh-touch')).toBeVisible();
-  const say = (text: string) => page.evaluate((system) => (window as any).__oilrig.ui.addChat({ system }), text);
-  const line = (text: string) => page.locator('.oh-chat__line', { hasText: text });
-  // Where a line rests, once it has come in or glided.
-  const top = async (text: string) => {
-    await line(text).evaluate((l) => Promise.all(l.getAnimations().map((a) => a.finished)));
-    return (await line(text).boundingBox())!.y;
-  };
+  await expect(bubble).toHaveText('YouTwo minutes');
+  await expect(badge).toBeHidden();
+  await expect(bubble).toBeHidden({ timeout: 5000 });
 
-  await say('First line');
-  await expect(line('First line')).toHaveClass(/is-settled/, { timeout: 20_000 });
-  await say('Second line');
-  const start = await top('Second line');
-  // The chat hangs from under the compass's heading, and the line is the first thing in it.
-  const chat = (await page.locator('.oh-chat').boundingBox())!;
-  expect(start - chat.y).toBeLessThan(40);
-  await say('Third line');
-  expect(await top('Third line')).toBeGreaterThan(start + 20);
-  // The second line fades before the third, which takes its place.
-  await expect(line('Second line')).toHaveClass(/is-settled/, { timeout: 20_000 });
-
-  // Open, the chat shows every line again, in order.
+  // The chat's own button opens it too, and a tap back into the world closes it without sending.
   await page.touchscreen.tap(...(await centre(page, '.oh-touch__btn--chat')));
-  await expect(page.getByLabel('Chat message')).toBeFocused();
-  const [first, second, third] = [await top('First line'), await top('Second line'), await top('Third line')];
-  expect(second).toBeGreaterThan(first + 20);
-  expect(third).toBeGreaterThan(second + 20);
-  await expect(line('First line')).toHaveCSS('opacity', '1');
+  await expect(say).toBeFocused();
+  await page.touchscreen.tap(195, 600);
+  await expect(page.locator('.oh-touch')).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__oilrig.ui.chatOpen)).toBe(false);
+
+  // Held sideways the keyboard leaves one row: what the last person said, beside the field.
+  await page.setViewportSize({ width: 844, height: 390 });
+  await notice(page, 'Tide left.');
+  await page.touchscreen.tap(...(await centre(page, '.oh-touch__btn--chat')));
+  await expect(say).toBeFocused();
+  const row = page.locator('.oh-chat__line:visible');
+  await expect(row).toHaveCount(1);
+  await expect(row).toHaveText('YouTwo minutes');
+  const [line, field] = [(await row.boundingBox())!, (await say.boundingBox())!];
+  expect(line.x + line.width).toBeLessThanOrEqual(field.x);
+  // In the top 60 px, above any keyboard.
+  expect(field.y + field.height).toBeLessThan(60);
 });
 
 // The sizes a phone really gives the page, with the insets of its notch and home indicator: held
@@ -339,14 +372,12 @@ const PHONES: { width: number; height: number; insets: { top?: number; right?: n
 ];
 
 for (const { width, height, insets } of PHONES) {
-  test(`at ${width} × ${height} the pilot's buttons, the instruments and the chat keep clear of each other`, async ({ page }) => {
+  test(`at ${width} × ${height} the controls, the readout and the messages keep clear of each other`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await (await page.context().newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets });
-    await page.goto('/?touch&offline&q=low&hour=14&weather=fair&name=Pilot');
-    await page.getByRole('button', { name: 'Join platform' }).tap();
+    await join(page);
     // The picture fills the page whatever the insets: the shade covers all of it, the crosshair
     // marks its middle, and held upright it opens to 90°.
-    await expect(page.locator('.oh-touch')).toBeVisible();
     await page.waitForTimeout(300);
     const picture = await page.evaluate(() => {
       const canvas = document.querySelector('#app canvas')!.getBoundingClientRect();
@@ -363,57 +394,49 @@ for (const { width, height, insets } of PHONES) {
     expect(Math.hypot(...picture.crosshair)).toBeLessThan(0.5);
     expect(picture.shade).toEqual(['fixed', '0px', '0px', `${width}px`, `${height}px`]);
     expect(picture.fov).toBe(height > width ? 90 : 72);
-    // The heading and the compass's numbers read over anything the player looks down on.
-    expect(await contrastOverWhite(page, '.oh-compass-deg', '.oh-compass-deg')).toBeGreaterThan(4.5);
-    expect(await contrastOverWhite(page, '.oh-compass__pt', '.oh-compass')).toBeGreaterThan(4.5);
+
+    /** The parts on screen that touch each other or leave the HUD, with a message and a notice up. */
+    const clashes = async () => {
+      await notice(page, 'The drone is holding off: please clear the helipad.', 'act');
+      await hear(page, 'Wind is picking up from the south-west, about 12 knots. Might want to keep it low on the way back.');
+      return page.evaluate(() => {
+        const hud = document.querySelector('.oh-hud')!.getBoundingClientRect();
+        const parts = ['stick', 'fly', 'btn--jump', 'btn--use', 'btn--view', 'btn--photo', 'btn--home', 'top', 'strip', 'bubble', 'news'].flatMap((name) => {
+          const e = document.querySelector(`.oh-touch__${name}`)!;
+          if (!e.getClientRects().length) return [];
+          const r = e.getBoundingClientRect();
+          // A stick is drawn a little smaller than its box.
+          const rim = name === 'stick' || name === 'fly' ? r.width * 0.06 : 0;
+          return [{ name, left: r.left + rim, right: r.right - rim, top: r.top + rim, bottom: r.bottom - rim }];
+        });
+        const found = parts.filter((p) => p.left < hud.left || p.right > hud.right || p.top < hud.top || p.bottom > hud.bottom).map((p) => `${p.name} leaves the HUD`);
+        parts.forEach((a, i) => {
+          for (const b of parts.slice(i + 1)) {
+            // The keys lie around the ring: their square boxes meet it at the corners.
+            if (/fly|btn/.test(a.name) && /fly|btn/.test(b.name)) continue;
+            if (Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top)) found.push(`${a.name} meets ${b.name}`);
+          }
+        });
+        return found;
+      });
+    };
+    await goToDrone(page);
+    expect(await clashes()).toEqual([]);
+    // Every word reads over the palest sky.
+    for (const [text, contrast] of Object.entries(await contrastOverWhite(page, ['.oh-touch__btn--view', '.oh-touch__btn--jump', '.oh-touch__btn--use', '.oh-dial__rose text', '.oh-touch__bubble', '.oh-touch__news']))) expect(contrast, text).toBeGreaterThan(4.5);
+
     await page.evaluate(() => (window as any).__oilrig.interact('drone'));
     await page.waitForFunction(() => (window as any).__oilrig.player.seated);
-    await expect.poll(() => buttons(page)).toEqual(['jump', 'use', 'descend', 'home', 'look', 'view', 'chat', 'menu']);
-    await page.touchscreen.tap(...(await centre(page, '.oh-touch__btn--view')));
-    await expect(page.locator('.oh-flight')).toBeVisible();
-    await expect(page.locator('.oh-flight')).not.toHaveClass(/oh-flight--summary/);
-    // A busy chat: its oldest lines give way before it runs under the instruments.
+    await expect(page.locator('.oh-touch__strip')).toBeVisible();
+    expect(await clashes()).toEqual([]);
+    for (const [text, contrast] of Object.entries(await contrastOverWhite(page, ['.oh-touch__strip', '.oh-touch__strip b', '.oh-dial__word--up', '.oh-touch__btn--use']))) expect(contrast, text).toBeGreaterThan(4.5);
     await page.evaluate(() => {
-      for (let i = 1; i <= 6; i++) (window as any).__oilrig.ui.addChat({ system: `Line ${i} of a busy chat, long enough to wrap on a narrow screen and then some.` });
+      const flight = (window as any).__oilrig.flight();
+      flight.teleport([75, 47, -40], flight.yaw);
     });
-    const fit = await page.evaluate((insets) => {
-      const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-      const hud = rect('.oh-hud');
-      const pad = rect('.oh-touch__pad');
-      const top = rect('.oh-touch__top');
-      const flight = rect('.oh-flight');
-      const chat = rect('.oh-chat');
-      const heading = rect('.oh-compass-deg');
-      const stick = rect('.oh-touch__ring');
-      const apart = (a: DOMRect, b: DOMRect) => Math.max(b.left - a.right, a.left - b.right, b.top - a.bottom, a.top - b.bottom);
-      const aboard = document.querySelector('.oh-presence')!;
-      const inside = (r: DOMRect) => r.left >= hud.left && r.right <= hud.right && r.top >= hud.top && r.bottom <= hud.bottom;
-      return {
-        // The HUD keeps inside the insets, and the buttons and the instruments inside the HUD.
-        hud: [hud.left, hud.top, innerWidth - hud.right, innerHeight - hud.bottom],
-        insets: [insets.left ?? 0, insets.top ?? 0, insets.right ?? 0, insets.bottom ?? 0],
-        inside: inside(pad) && inside(top) && inside(flight) && inside(stick),
-        // The resting stick keeps clear of what is beside it.
-        stickClear: Math.min(apart(stick, pad), apart(stick, flight)),
-        aboveInstruments: flight.top - pad.bottom,
-        belowTopRow: pad.top - top.bottom,
-        // Clear of the stick's part of the screen (player/touch.ts STICK_ZONE), where a thumb must find no button.
-        rightOfStick: pad.left - innerWidth * 0.42,
-        // The chat starts under the compass's heading (which has a row of its own on a narrow screen) or ends short of it.
-        chatClearOfHeading: Math.max(chat.top - heading.bottom, heading.left - chat.right),
-        chatAboveInstruments: flight.top - chat.bottom,
-        // Who is aboard has no room beside the compass on a phone.
-        aboardShown: aboard.getClientRects().length > 0,
-      };
-    }, insets);
-    expect(fit.hud).toEqual(fit.insets);
-    expect(fit.inside).toBe(true);
-    expect(fit.stickClear).toBeGreaterThan(4);
-    expect(fit.aboveInstruments).toBeGreaterThan(8);
-    expect(fit.belowTopRow).toBeGreaterThan(8);
-    if (width > height) expect(fit.rightOfStick).toBeGreaterThan(0);
-    expect(fit.chatClearOfHeading).toBeGreaterThan(4);
-    expect(fit.chatAboveInstruments).toBeGreaterThan(4);
-    expect(fit.aboardShown).toBe(false);
+    await expect.poll(() => buttons(page)).toEqual(['view', 'photo', 'home', 'chat', 'menu']);
+    expect(await clashes()).toEqual([]);
+    // Who is aboard has no room on a phone, and the touch controls stand in for the compass strip.
+    for (const other of ['.oh-presence', '.oh-compass', '.oh-compass-deg', '.oh-flight']) await expect(page.locator(other)).toBeHidden();
   });
 }

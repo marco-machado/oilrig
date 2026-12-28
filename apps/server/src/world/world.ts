@@ -559,7 +559,7 @@ export class World extends Emitter<WorldEvents> {
    */
   say(p: Player, raw: string, to?: string, now = Date.now()): ChatResult {
     p.chatTimes = p.chatTimes.filter((t) => now - t < 10_000);
-    if (p.chatTimes.length >= 5) return { ok: false, code: 'rate-limited', message: 'Slow down a little.' };
+    if (p.chatTimes.length >= 5) return { ok: false, code: 'rate-limited', message: 'Too many messages. Wait a moment.' };
     const text = sanitize(raw).slice(0, NET.chatMaxLength);
     if (!text) return { ok: false, code: 'empty', message: 'Nothing to say.' };
     const target = to === undefined ? null : this.online().find((q) => q.info.id === to && q !== p);

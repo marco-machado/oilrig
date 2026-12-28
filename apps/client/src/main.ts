@@ -60,13 +60,17 @@ async function boot() {
     ui.openChat();
     controls.release();
   };
-  // A touch screen: the on-screen stick and buttons, and no pointer lock (see Controls.touch).
+  // A touch screen: the on-screen sticks and keys, and no pointer lock (see Controls.touch).
   if (wantsTouchControls()) {
-    const touch = (g.touch = new TouchControls(controls, renderer.domElement, { onMenu: () => controls.release(), onChat: openChat }));
+    const touch = (g.touch = new TouchControls(controls, renderer.domElement, {
+      onMenu: () => controls.release(),
+      onChat: openChat,
+      onPhoto: () => (g.shotWanted = true),
+    }));
     controls.touch = true;
     document.documentElement.classList.add('is-touch');
     ui.mount(touch.root);
-    ui.setTouch(() => controls.press('interact'));
+    ui.setTouch(touch.news);
   }
 
   controls.onDeviceChange = (gamepad) => {

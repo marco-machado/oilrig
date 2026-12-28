@@ -5,6 +5,10 @@ const PITCH_LIMIT = Math.PI / 2 - 0.01;
 const DRAG_THRESHOLD = 4; // CSS pixels of slack for a click
 // Chromium refuses capture for 1.25 s after a browser-handled Escape.
 const UNLOCK_COOLDOWN_MS = 1300;
+/** A full push of the on-screen flight stick turns the drone this fast (rad/s). */
+const TOUCH_TURN = 1.2;
+/** The heading it asks for runs at most this far (rad) ahead of the drone's, so a turn ends soon after the thumb lifts. */
+const TOUCH_TURN_LEAD = 0.35;
 
 export interface ControlSettings {
   sensitivity: number;
@@ -46,7 +50,9 @@ export class Controls {
   private lockRequest = 0;
   private readonly stick = { forward: 0, right: 0, run: false };
   private touchClimb = 0;
-  private touchLook = false;
+  private touchTurn = 0;
+  /** A finger on the view of a touch screen's pilot: how far it moved since the last frame (radians). Null without one. */
+  private touchOrbit: { yaw: number; pitch: number } | null = null;
 
   constructor(element: HTMLElement) {
     this.element = element;
@@ -160,14 +166,28 @@ export class Controls {
     this.stick.run = run;
   }
 
-  /** The on-screen climb and descend buttons of the drone: -1, 0 or 1. */
+  /** The on-screen flight stick, along: climb (up to 1) or descend (down to -1). */
   setClimb(up: number) {
     this.touchClimb = up;
   }
 
-  /** The on-screen look-around button of the drone, held like the right mouse button. */
-  setLook(held: boolean) {
-    this.touchLook = held;
+  /** The on-screen flight stick, across: turn the drone right (up to 1) or left (down to -1). */
+  setTurn(right: number) {
+    this.touchTurn = right;
+  }
+
+  /** While a finger is on the view, the pilot looks around and the drone keeps to its stick. */
+  setOrbit(held: boolean) {
+    if (held) this.touchOrbit ??= { yaw: 0, pitch: 0 };
+    else this.touchOrbit = null;
+  }
+
+  /** Moves the held view (`setOrbit`) by an angle in radians (before the sensitivity setting). */
+  orbit(dx: number, dy: number) {
+    if (!this.touchOrbit) return;
+    const s = this.settings.sensitivity;
+    this.touchOrbit.yaw -= dx * s;
+    this.touchOrbit.pitch -= dy * s * (this.settings.invertY ? -1 : 1);
   }
 
   /** An on-screen button, as one press of its key. */
@@ -247,10 +267,11 @@ export class Controls {
   private clearInput(resetPad = true) {
     this.keys.clear();
     this.drag = null;
-    this.lookHeld = this.touchLook = false;
+    this.lookHeld = false;
+    this.touchOrbit = null;
     this.jumpQueued = this.interactQueued = this.homeQueued = this.viewQueued = false;
     this.setStick(0, 0, false);
-    this.touchClimb = 0;
+    this.touchClimb = this.touchTurn = 0;
     this.pad.blockPlay();
     if (resetPad) this.pad.reset();
   }
@@ -288,21 +309,32 @@ export class Controls {
   }
 
   get looking() {
-    return this.enabled && this.mode !== 'idle' && (this.lookHeld || this.touchLook || !!((this.playPad?.held ?? 0) & Pad.RB));
+    return this.enabled && this.mode !== 'idle' && (this.lookHeld || !!this.touchOrbit || !!((this.playPad?.held ?? 0) & Pad.RB));
   }
 
-  /** Keep gamepad camera deltas separate from the heading, even on the very first frame of RB. */
-  sampleFlight(dt: number, manual: boolean) {
+  /**
+   * Keep gamepad and touch camera deltas separate from the heading, even on the very first frame
+   * of RB. `heading` is the drone's own (rad), which the on-screen stick's turn stays close to.
+   */
+  sampleFlight(dt: number, manual: boolean, heading = this.yaw) {
     const walk = this.sample(dt, true);
     const k = this.keys;
     const pad = this.playPad;
     let up = 0;
+    let orbit = null;
     if (this.enabled && this.mode !== 'idle') {
       if (k.has('Space')) up += 1;
       if (k.has('ShiftLeft') || k.has('ShiftRight') || k.has('KeyC')) up -= 1;
       up += this.touchClimb;
+      if (manual && this.touchTurn) {
+        const lead = Math.atan2(Math.sin(heading - this.yaw), Math.cos(heading - this.yaw));
+        if (lead * Math.sign(this.touchTurn) < TOUCH_TURN_LEAD) this.yaw -= this.touchTurn * TOUCH_TURN * dt * this.settings.sensitivity;
+      }
+      if (this.touchOrbit) {
+        orbit = this.touchOrbit;
+        this.touchOrbit = { yaw: 0, pitch: 0 };
+      }
     }
-    let orbit = null;
     if (pad) {
       up += Math.max(pad.rt, pad.held & Pad.A ? 1 : 0) - Math.max(pad.lt, pad.held & Pad.B ? 1 : 0);
       const gain = dt * this.settings.sensitivity;
@@ -314,7 +346,7 @@ export class Controls {
     }
     return {
       forward: walk.forward, right: walk.right, up: Math.max(-1, Math.min(1, up)),
-      interact: walk.interact, home: walk.home, look: this.lookHeld || this.touchLook, orbit, yaw: this.yaw,
+      interact: walk.interact, home: walk.home, look: this.lookHeld, orbit, yaw: this.yaw,
     };
   }
 

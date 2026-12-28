@@ -106,7 +106,7 @@ export function createNet(g: Game): NetClient {
           g.player.teleport(m.p);
           break;
         case 'error':
-          g.ui.addChat({ system: m.message });
+          g.ui.addChat({ system: m.message, notice: 'reply' });
           break;
         default:
           break;
@@ -128,7 +128,7 @@ export function createNet(g: Game): NetClient {
         // Stop the background retries: the join card offers the next step instead.
         net.disconnect();
         g.ui.joinFailed(reason, unreachable);
-      } else g.ui.addChat({ system: reason });
+      } else g.ui.addChat({ system: reason, notice: 'act' });
     },
   });
   return net;

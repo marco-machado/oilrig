@@ -558,7 +558,7 @@ export class DroneSeat {
     const flight = this.flight;
     if (!flight) return;
     if (input.home) this.toggleAutopilot();
-    else if (this.autopilot && Math.max(Math.hypot(input.forward, input.right), Math.abs(input.up)) > 0.12) this.stopAutopilot('You have the controls.');
+    else if (this.autopilot && Math.max(Math.hypot(input.forward, input.right), Math.abs(input.up), Math.abs(input.turn)) > 0.12) this.stopAutopilot('You have the controls.');
     const stick = this.autopilot ? input : { ...input, yaw: this.steer(input.look, dt) };
     // It waits above the pad while anyone (not aboard) stands on the landing circle.
     const padBusy = this.autopilot ? padOccupied(g.stage.avatars.standing((id) => g.crew.includes(id))) : false;

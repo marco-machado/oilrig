@@ -259,14 +259,18 @@ test('a touch screen plays the game: sticks, look and keys, on foot and in the d
   const homeLit = page.locator('.oh-touch__btn--home.is-lit');
   await tap('home');
   await tap('home');
-  await page.waitForTimeout(800);
-  await expect(homeLit).toBeVisible();
-  await expect(band).not.toHaveText('');
-  await touch([1, x, y]);
-  await touch([1, x, y - 40]);
-  await expect(homeLit).toHaveCount(0);
-  await touch();
-  await expect(band).toHaveText('');
+  // Turning alone takes over, and so does climbing.
+  for (const [dx, dy] of [[50, 0], [0, -40]]) {
+    await page.waitForTimeout(800);
+    await expect(homeLit).toBeVisible();
+    await expect(band).not.toHaveText('');
+    await touch([1, x, y]);
+    await touch([1, x + dx, y + dy]);
+    await expect(homeLit).toHaveCount(0);
+    await touch();
+    await expect(band).toHaveText('');
+    if (dx) await tap('home');
+  }
   await tap('home');
   await expect(homeLit).toBeVisible();
   await page.waitForFunction(() => (window as any).__oilrig.flight().grounded, undefined, { timeout: 90_000 });

@@ -321,14 +321,16 @@ export class Controls {
     const k = this.keys;
     const pad = this.playPad;
     let up = 0;
+    let turn = 0;
     let orbit = null;
     if (this.enabled && this.mode !== 'idle') {
       if (k.has('Space')) up += 1;
       if (k.has('ShiftLeft') || k.has('ShiftRight') || k.has('KeyC')) up -= 1;
       up += this.touchClimb;
-      if (manual && this.touchTurn) {
+      turn = this.touchTurn;
+      if (manual && turn) {
         const lead = Math.atan2(Math.sin(heading - this.yaw), Math.cos(heading - this.yaw));
-        if (lead * Math.sign(this.touchTurn) < TOUCH_TURN_LEAD) this.yaw -= this.touchTurn * TOUCH_TURN * dt * this.settings.sensitivity;
+        if (lead * Math.sign(turn) < TOUCH_TURN_LEAD) this.yaw -= turn * TOUCH_TURN * dt * this.settings.sensitivity;
       }
       if (this.touchOrbit) {
         orbit = this.touchOrbit;
@@ -346,6 +348,8 @@ export class Controls {
     }
     return {
       forward: walk.forward, right: walk.right, up: Math.max(-1, Math.min(1, up)),
+      /** The on-screen stick's push to the side: `yaw` has it already, and on autopilot it takes over. */
+      turn,
       interact: walk.interact, home: walk.home, look: this.lookHeld, orbit, yaw: this.yaw,
     };
   }

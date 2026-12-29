@@ -7,7 +7,7 @@ import { lampLightAt } from '../render/localLight.ts';
 import type { createPipeline } from '../render/pipeline.ts';
 import { saveScreenshot } from '../screenshot.ts';
 import { U } from '../state.ts';
-import { cabinPose, flightMode, flightReadout, soundRotors, swayPose } from '../world/drone.ts';
+import { cabinPose, flightMode, flightReadout, soundRotors, swayPose, touchState } from '../world/drone.ts';
 import type { Game } from './game.ts';
 import { promptFor } from './interact.ts';
 import { RING } from './stage.ts';
@@ -58,6 +58,9 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
     const rawDt = timer.getDelta();
     const dt = Math.min(rawDt, 0.1);
     ui.handleGamepad(controls.pollGamepad());
+    /** Played by the on-screen controls, not by a gamepad on the same device. */
+    const byTouch = !!g.touch && !controls.usingGamepad;
+    let prompt: string | null = null;
     g.simTime += dt;
     const simTime = g.simTime;
     U.time.value = simTime;
@@ -134,7 +137,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
       camera.lookAt(6, 14, 0);
     } else if (player.seated && seat.mine !== null) {
       if (controls.takeView()) chase.toggle();
-      const input = controls.sampleFlight(dt, seat.mine === 0 && !seat.autopilot);
+      const input = controls.sampleFlight(dt, seat.mine === 0 && !seat.autopilot, seat.flight?.yaw);
       seat.pilot(dt, input);
       const pose = seat.current(realNow, renderT);
       if (input.interact) seat.climbOut(pose);
@@ -167,8 +170,6 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
         g.fovKick += ((shown.grounded ? 0 : 7 * Math.min(1, speed / DIMS.DRONE.maxSpeed)) - g.fovKick) * Math.min(1, dt * 3);
       }
       ui.setPrompt(null);
-      // Use climbs out, which takes a drone on the ground.
-      g.touch?.setUse(pose.grounded);
     } else {
       g.fovKick += (0 - g.fovKick) * Math.min(1, dt * 3);
       // What can be operated from here: elevator buttons, the drone if it is landed.
@@ -188,9 +189,9 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
           ui.setFade(false);
         }
       }
-      const prompt = promptFor(g, player.focus, liftNow);
-      ui.setPrompt(prompt);
-      g.touch?.setUse(prompt?.startsWith('E · ') ?? false);
+      prompt = promptFor(g, player.focus, liftNow);
+      // The on-screen controls say it beside their Use key.
+      ui.setPrompt(byTouch ? null : prompt);
     }
     // Also run on the exact frame of disembarkation or respawn.
     if (chase.on && g.joined && !dbg.camera && !player.seated) {
@@ -226,11 +227,11 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
     // display (on a narrow screen, or looking up from it) gets a readout instead.
     const seatIndex = player.seated ? seat.mine : null;
     const aboard = seatIndex !== null;
-    g.touch?.setSeat(seatIndex === null ? 'foot' : seatIndex === 0 ? 'pilot' : 'passenger');
-    const summary = aboard && !chase.on && Math.abs(seat.viewPitch()) < 0.45
+    // A touch screen has a readout of its own, in reach of the eye and clear of the thumbs.
+    const summary = aboard && !byTouch && !chase.on && Math.abs(seat.viewPitch()) < 0.45
       && Math.cos(seat.viewYaw(dpose) - dpose.yaw) > 0.8
       && !drone.manta?.displayFits(camera);
-    seat.overlay.set(aboard && (chase.on || summary) ? flightReadout(g, dpose, under, mode) : null, summary, controls.usingGamepad);
+    seat.overlay.set(aboard && !byTouch && (chase.on || summary) ? flightReadout(g, dpose, under, mode) : null, summary, controls.usingGamepad);
     prof.end('drone');
 
     prof.begin('net');
@@ -248,7 +249,9 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
 
     prof.begin('audio');
     camera.getWorldDirection(listenerFwd);
-    ui.setHeading((Math.atan2(listenerFwd.x, -listenerFwd.z) * 180) / Math.PI); // -z is north
+    const heading = (Math.atan2(listenerFwd.x, -listenerFwd.z) * 180) / Math.PI; // -z is north
+    ui.setHeading(heading);
+    g.touch?.update(touchState(aboard ? flightReadout(g, dpose, under, mode) : null, prompt, heading));
     listenerUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
     sound.setListener(camera.position, listenerFwd, listenerUp);
     const inCabin = player.seated && !chase.on;
@@ -340,7 +343,7 @@ export function createFrame(g: Game, pipeline: ReturnType<typeof createPipeline>
       g.shotWanted = false;
       saveScreenshot(renderer.domElement).then(
         (name) => ui.screenshotTaken(name),
-        (err: Error) => ui.addChat({ system: `Screenshot failed: ${err.message}` }),
+        (err: Error) => ui.addChat({ system: `Screenshot failed: ${err.message}`, notice: 'reply' }),
       );
     }
     // Only the avatars carry CSS labels: traversing them alone is much cheaper than the scene.

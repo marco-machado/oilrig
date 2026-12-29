@@ -22,7 +22,9 @@ import { type Game, LOCAL_ID } from '../game/game.ts';
 import type { Controls } from '../player/controls.ts';
 import type { AimedLight } from '../render/stableClusteredLighting.ts';
 import { U } from '../state.ts';
-import { FlightOverlay, type FlightReadout } from './flightOverlay.ts';
+import type { TouchState } from '../ui/touchDials.ts';
+import type { Notice } from '../ui/touchNews.ts';
+import { distanceText, FlightOverlay, type FlightReadout } from './flightOverlay.ts';
 import { LAMPS, createManta } from '@oilrig/manta';
 import { createRotorSpray } from '@oilrig/particle-effects';
 import { createRescueVTOL } from '@oilrig/rescue-vtol';
@@ -344,7 +346,7 @@ export class DroneSeat {
     if (announce && next.phase !== g.droneState.phase) {
       if (next.phase === 'landed' && g.droneState.phase === 'descend') g.ui.addChat({ system: 'The drone has landed on the helipad.' });
       else if (next.phase === 'piloted') g.ui.addChat({ system: `${g.nameOf(nextCrew[0]) === 'you' ? 'You are' : `${g.nameOf(nextCrew[0])} is`} flying the drone.` });
-      else if (DRONE_NEWS[next.phase]) g.ui.addChat({ system: DRONE_NEWS[next.phase]! });
+      else if (DRONE_NEWS[next.phase]) g.ui.addChat({ system: DRONE_NEWS[next.phase]!, ...(next.phase === 'hold' && { notice: 'act' as const }) });
     }
     if (next.phase !== 'piloted') g.dronePoses.clear();
     g.droneState = next;
@@ -391,7 +393,7 @@ export class DroneSeat {
         controls.yaw = 0;
       }
       controls.pitch = D.boardingPitch;
-      const climb = controls.usingGamepad ? 'Hold RT or A' : g.touch ? 'Hold the up arrow' : 'Space';
+      const climb = controls.usingGamepad ? 'Hold RT or A' : g.touch ? 'Push UP' : 'Space';
       const passenger = controls.usingGamepad ? ' Hold RB and move the right stick to look around.' : '';
       g.ui.addChat({ system: next === 0 ? `You take the pilot’s seat. ${climb} to lift off.` : `You take the ${SEAT_NAMES[next]} seat.${passenger}` });
     } else {
@@ -441,7 +443,7 @@ export class DroneSeat {
     if (!pose.grounded) return;
     const spot = this.exitSpot(pose);
     if (!spot) {
-      g.ui.addChat({ system: 'No room to climb out here.' });
+      g.ui.addChat({ system: 'No room to climb out here.', notice: 'reply' });
       return;
     }
     const wasPilot = this.mine === 0;
@@ -487,7 +489,7 @@ export class DroneSeat {
     }
     const p = this.flight.pose;
     if (this.flight.grounded && Math.hypot(p.position[0] - D.pad[0], p.position[2] - D.pad[2]) < 2.5) {
-      g.ui.addChat({ system: 'You are already on the helipad.' });
+      g.ui.addChat({ system: 'You are already on the helipad.', notice: 'reply' });
       return;
     }
     this.autopilot = new DroneAutopilot(p.position, (a, b) => droneClearPath(sw, a, b));
@@ -498,11 +500,11 @@ export class DroneSeat {
     g.ui.addChat({ system: 'Autopilot on: flying home to the helipad.' });
   }
 
-  private stopAutopilot(message: string | null) {
+  private stopAutopilot(message: string | null, notice?: Notice) {
     if (!this.autopilot || !this.flight) return;
     this.autopilot = null;
     this.g.stage.controls.yaw += this.flight.yaw;
-    if (message) this.g.ui.addChat({ system: message });
+    if (message) this.g.ui.addChat({ system: message, notice });
   }
 
   /**
@@ -556,7 +558,7 @@ export class DroneSeat {
     const flight = this.flight;
     if (!flight) return;
     if (input.home) this.toggleAutopilot();
-    else if (this.autopilot && Math.max(Math.hypot(input.forward, input.right), Math.abs(input.up)) > 0.12) this.stopAutopilot('You have the controls.');
+    else if (this.autopilot && Math.max(Math.hypot(input.forward, input.right), Math.abs(input.up), Math.abs(input.turn)) > 0.12) this.stopAutopilot('You have the controls.');
     const stick = this.autopilot ? input : { ...input, yaw: this.steer(input.look, dt) };
     // It waits above the pad while anyone (not aboard) stands on the landing circle.
     const padBusy = this.autopilot ? padOccupied(g.stage.avatars.standing((id) => g.crew.includes(id))) : false;
@@ -568,8 +570,10 @@ export class DroneSeat {
       this.pilotAcc -= PILOT_DT;
       steps++;
     }
-    if (this.autopilot?.stage === 'landed') this.stopAutopilot(`Landed on the helipad. ${g.stage.controls.usingGamepad ? 'X' : g.touch ? 'Use' : 'E'} to climb out.`);
-    else if (this.autopilot?.stage === 'stuck') this.stopAutopilot('The autopilot cannot find a way home from here: you have the controls.');
+    if (this.autopilot?.stage === 'landed') {
+      const pad = g.stage.controls.usingGamepad;
+      this.stopAutopilot(g.touch && !pad ? 'Landed. Tap Get out to leave.' : `Landed on the helipad. ${pad ? 'X' : 'E'} to climb out.`);
+    } else if (this.autopilot?.stage === 'stuck') this.stopAutopilot('The autopilot cannot find a way home from here: you have the controls.', 'act');
     if (!g.online) g.localDrone.track(flight.pose.position, flight.yaw);
   }
 }
@@ -591,7 +595,6 @@ const AUTOPILOT_STAGE: Partial<Record<AutopilotStage, string>> = {
   descend: 'Landing on the helipad',
 };
 
-
 /** The readout for this player's seat, from the drone as this frame shows it (`under`: the ground below it). */
 export function flightReadout(g: Game, pose: ShownDrone, under: number | null, mode: FlightMode): FlightReadout {
   const seat = g.seat;
@@ -612,5 +615,23 @@ export function flightReadout(g: Game, pose: ShownDrone, under: number | null, m
     seats: `Pilot: ${g.nameOf(g.crew[0]) ?? 'nobody'} · ${g.crew.filter(Boolean).length} aboard`,
     autopilot: seat.autopilot ? { stage: AUTOPILOT_STAGE[seat.autopilot.stage] ?? 'Autopilot', distance: seat.autopilot.distanceHome(pose.position) } : null,
     atPad: pose.grounded && Math.hypot(pose.position[0] - D.pad[0], pose.position[2] - D.pad[2]) < 2.5,
+  };
+}
+
+/** What the on-screen controls of a touch screen show: `aboard` is the readout of the player's seat, null on foot. */
+export function touchState(aboard: FlightReadout | null, prompt: string | null, heading: number): TouchState {
+  const use = prompt?.startsWith('E · ') ? prompt.slice('E · '.length) : null;
+  const seat = !aboard ? 'foot' : aboard.pilot ? 'pilot' : 'passenger';
+  const home = aboard?.autopilot;
+  return {
+    seat,
+    grounded: !aboard || aboard.grounded,
+    atPad: !aboard || aboard.atPad,
+    use,
+    hint: use ? null : prompt,
+    heading,
+    // The heights that matter to a pilot are over the pad they land on, not over the sea.
+    flight: aboard?.pilot ? { height: aboard.altitude - D.pad[1], speed: aboard.speed, climb: aboard.climb } : null,
+    autopilot: home ? (home.stage === AUTOPILOT_STAGE.cruise ? `${home.stage} · ${distanceText(home.distance)}` : home.stage) : null,
   };
 }

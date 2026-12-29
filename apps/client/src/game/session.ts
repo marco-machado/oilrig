@@ -146,7 +146,7 @@ export class Session {
         sound.start();
         g.net.disconnect();
         this.enterWorld();
-        g.ui.addChat({ system: 'The server is offline: you are exploring on your own.' });
+        g.ui.addChat({ system: 'The server is offline: you are exploring on your own.', notice: 'act' });
       },
       onMapChange: (frame) => {
         controls.enabled = g.joined && !frame;
@@ -166,7 +166,7 @@ export class Session {
           return;
         }
         const c = parseChat(text, [...g.playerList.values()], g.selfId);
-        if (c.type === 'invalid') g.ui.addChat({ system: c.message });
+        if (c.type === 'invalid') g.ui.addChat({ system: c.message, notice: 'reply' });
         else g.net.send({ type: 'chat', text: c.text, ...(c.type === 'whisper' ? { to: c.to.id } : {}) });
       },
       onSettings: (s, qualityChanged) => {

@@ -39,8 +39,16 @@ For a standard gamepad, prompts use Xbox button names. Press a button or move a 
 
 ## Phone & Tablet (Touch)
 
-- On-screen thumbstick comes to the left thumb (drag past the ring to run).
-- Drag anywhere else on screen to look around.
-- On-screen buttons provide jump, use (dimmed with nothing in reach), view toggle, chat, menu, and flight controls.
+| Where | Controls |
+|---|---|
+| Left thumb | The compass is the stick. It works from wherever the thumb lands on that side. Push well past the ring to run; easing back keeps running until the thumb is near the middle. |
+| Right thumb, on foot | `Jump` in the middle. Around it: `Use` (lit, and named, when something is in reach), `View` and `Photo`. |
+| Right thumb, flying | A second stick: up and down climb and descend, left and right turn, both at once. Around it: `View`, `Photo` and `Fly home`. `Get out` appears on the ground. |
+| Anywhere else | Drag to look around. In the drone the view swings back when you let go, and the drone does not turn. |
+| Top right | Chat (with a count of unread messages) and menu. |
+
+- `Fly home` stays lit while the autopilot flies. Moving a stick takes over.
+- What people say appears in a bubble: tap it to answer. News of the game that needs you has a line of its own; the rest waits in the chat.
+- A double tap does what one tap does on `Use` and `Fly home`: it does not board the drone and climb out again, or switch the autopilot on and off.
 - Held upright, the vertical field of view opens by 18° (`90°` at the default setting).
 - Append `?touch` to the URL to preview touch controls on desktop (see [URL parameters](development.md#url-parameters)).

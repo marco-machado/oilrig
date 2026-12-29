@@ -27,7 +27,8 @@ import {
 } from '../ui/components/index.ts';
 import { COORDS } from '../ui/coords.ts';
 import { showFatal } from '../ui/fatal.ts';
-import { TouchControls, type TouchSeat } from '../player/touch.ts';
+import { TouchControls } from '../player/touch.ts';
+import type { TouchState } from '../ui/touchDials.ts';
 import { type Settings, UI } from '../ui/ui.ts';
 import { FlightOverlay, type FlightReadout } from '../world/flightOverlay.ts';
 
@@ -295,23 +296,13 @@ function instruments(f: Partial<FlightReadout>, summary = false) {
   return overlay.root;
 }
 
-/** The on-screen controls of a touch screen, as the game adds them to the HUD for a seat (`thumb`: where a thumb holds the stick). */
-function touchControls(ui: UI, seat: TouchSeat, thumb?: [number, number]) {
-  const touch = new TouchControls({ look() {}, setStick() {}, setClimb() {}, setLook() {}, press() {} }, el('div', {}), { onMenu() {}, onChat() {} });
-  touch.setSeat(seat);
-  touch.setActive(true);
-  // On foot the board shows a prompt; in the air there is nothing to use.
-  touch.setUse(seat === 'foot');
-  if (thumb) {
-    // The ring as a thumb pushing forward and a little to the right leaves it.
-    const ring = touch.root.querySelector<HTMLElement>('.oh-touch__ring')!;
-    ring.classList.add('is-held');
-    ring.style.left = `${thumb[0]}px`;
-    ring.style.top = `${thumb[1]}px`;
-    ring.querySelector<HTMLElement>('.oh-touch__knob')!.style.transform = 'translate(16px, -34px)';
-  }
-  ui.setTouch(() => {});
+/** The on-screen controls of a touch screen, as the game adds them to the HUD for what the player is doing. */
+function touchControls(ui: UI, state: Partial<TouchState>) {
+  const touch = new TouchControls({ look() {}, orbit() {}, setOrbit() {}, setStick() {}, setClimb() {}, setTurn() {}, press() {} }, el('div', {}), { onMenu() {}, onChat() {}, onPhoto() {} });
+  ui.setTouch(touch.news);
   ui.mount(touch.root);
+  touch.setActive(true);
+  touch.update({ seat: 'foot', grounded: true, atPad: true, use: null, hint: null, heading: 90, flight: null, autopilot: null, ...state });
 }
 
 function openSection(ui: UI, label: string) {
@@ -620,24 +611,22 @@ page.append(
     ui.mount(instruments({ mode: 'PARKED', altitude: 20, ground: 0, heading: 90, grounded: true, atPad: true }));
   });
   const phone = { w: 844, h: 390, htmlClass: 'is-touch' };
-  board(e, 'On foot, touch screen', 'A phone held sideways: the stick comes to the left thumb, a drag anywhere else looks around, and the prompt can be tapped.', { ...phone, bg: backdrop.bridge }, (_, body) => {
+  board(e, 'On foot, touch screen', 'A phone held sideways: a compass around the left stick, the keys around the right thumb, and what Use would do. A drag anywhere else looks around.', { ...phone, bg: backdrop.bridge }, (_, body) => {
     const ui = aboard();
-    touchControls(ui, 'foot', [150, 280]);
-    ui.setPrompt('E · Call the elevator');
+    touchControls(ui, { use: 'Call the elevator' });
     for (const c of chat.slice(0, 3)) ui.addChat(c);
     body.append(ui.root);
   });
-  board(e, 'Flying the drone, touch screen', 'The pilot’s buttons: climb and descend, fly home, and the eye to drag the view from without turning the drone.', { ...phone, bg: backdrop.drone }, (_, body) => {
+  board(e, 'Flying the drone, touch screen', 'The right thumb climbs and turns at once. The height counts from the helipad.', { ...phone, bg: backdrop.drone }, (_, body) => {
     const ui = aboard();
+    touchControls(ui, { seat: 'pilot', grounded: false, atPad: false, heading: 128, flight: { height: 44, speed: 52 / 3.6, climb: 0.4 } });
     body.append(ui.root);
-    ui.mount(instruments({ mode: 'CRUISE', altitude: 64, ground: 44, speed: 52 / 3.6, climb: 0.4, heading: 128, roll: deg(-9), pitch: deg(5 / 1.6), rotor: 0.86, seats: seats(2) }));
-    touchControls(ui, 'pilot');
   });
-  board(e, 'Flying the drone, touch screen upright', 'The same buttons above the instruments on a phone held upright.', { w: 390, h: 844, htmlClass: 'is-touch', bg: backdrop.drone }, (_, body) => {
+  board(e, 'Drone on autopilot, touch screen upright', 'Fly home is lit, with the distance to go. The game’s own news has a line of its own.', { w: 390, h: 844, htmlClass: 'is-touch', bg: backdrop.drone }, (_, body) => {
     const ui = aboard();
+    touchControls(ui, { seat: 'pilot', grounded: false, atPad: false, heading: 302, flight: { height: 28, speed: 61 / 3.6, climb: -1.2 }, autopilot: 'Flying home · 1.3 km' });
+    ui.addChat({ system: 'The drone is holding off: please clear the helipad.', notice: 'act' });
     body.append(ui.root);
-    ui.mount(instruments({ mode: 'HOVER', altitude: 31, ground: 11, speed: 4 / 3.6, climb: 0, heading: 90, rotor: 0.8 }));
-    touchControls(ui, 'pilot');
   });
 }
 

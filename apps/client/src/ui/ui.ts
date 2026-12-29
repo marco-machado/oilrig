@@ -3,6 +3,7 @@ import { Pad, type GamepadInput } from '../player/gamepad.ts';
 import { navigate, navigateMap } from './gamepad.ts';
 import { buildCrew } from './crew.ts';
 import { buildGuide } from './guide.ts';
+import { holdInPlace, type SystemLine, type TouchNews } from './touchNews.ts';
 import { action, buildTablet, clockMinute, formatTime, lighting, tabs, wallpaper, type Section } from './tablet.ts';
 import { type Vec3, type Account, CLOCK_RATES, type ChatEntry, type PlayerInfo, WEATHER_KINDS, type WeatherKind, type WeatherMode, type WeatherState } from '@oilrig/shared';
 import { whenLoaded } from '../loading.ts';
@@ -23,8 +24,6 @@ import {
   icon,
   input,
   kbd,
-  onTap,
-  ownTouches,
   pill,
   reveal,
   row,
@@ -183,8 +182,8 @@ export class UI {
   private readonly toast = el('div', { class: 'oh-toast oh-glass', role: 'status' });
   private toastTimer = 0;
   private promptText: string | null = null;
-  /** On a touch screen: what a tap on the prompt does (it then reads "Tap" for the key). */
-  private touchUse: (() => void) | null = null;
+  /** On a touch screen: where messages show while the chat is closed. */
+  private news: TouchNews | null = null;
   private readonly chat = el('div', { class: 'oh-chat oh-joined-only' });
   private chatBurst = 0;
   private settleTimer = 0;
@@ -410,8 +409,9 @@ export class UI {
       e.stopPropagation();
       if (e.key === 'Enter') {
         const t = this.chatInput.value.trim();
-        if (t) this.handlers.onChat(t);
+        // Closed first: what comes back at once (a refusal, or the line itself offline) is news to a closed chat.
         this.closeChat();
+        if (t) this.handlers.onChat(t);
       } else if (e.key === 'Escape' && !e.isComposing) {
         e.preventDefault();
         this.closeChat('escape');
@@ -619,6 +619,7 @@ export class UI {
     this.chat.classList.remove('is-open');
     this.chatBox.remove();
     this.chatLog.replaceChildren();
+    this.news?.clear();
     this.crew.reset();
     this.accountSheet.resetDrafts();
     this.chatInput.value = '';
@@ -668,11 +669,9 @@ export class UI {
       this.hudCaption,
     );
     this.perfHud.hidden = true;
-    onTap(this.prompt, () => this.touchUse?.());
-    ownTouches(this.prompt);
     // Tapping back into the world closes chat on a touch screen.
     this.chatInput.addEventListener('blur', () => {
-      if (this.touchUse && this.chatOpen) this.closeChat();
+      if (this.news && this.chatOpen) this.closeChat();
     });
     this.toast.hidden = true;
     this.tabletButton.addEventListener('click', this.handlers.onMenu);
@@ -698,12 +697,20 @@ export class UI {
   }
 
   /**
-   * A touch screen: a tap on the prompt does `use` (the prompt reads "Tap" for the key), a tap
-   * back into the world closes the chat, and the Controls sheet starts with the touch controls.
+   * A touch screen: messages show in the touch controls while the chat is closed, a tap back
+   * into the world closes the chat, and the Controls sheet starts with the touch controls.
    */
-  setTouch(use: () => void) {
-    this.touchUse = use;
+  setTouch(news: TouchNews) {
+    this.news = news;
     this.devices.select(2);
+    holdInPlace(this.chat, () => this.chatOpen);
+    // Turning the phone changes how many lines fit.
+    new ResizeObserver(() => this.toNewest()).observe(this.chatLog);
+  }
+
+  /** On a touch screen the open chat scrolls: this shows its newest line. */
+  private toNewest() {
+    if (this.news && this.chatOpen) this.chatLog.scrollTop = this.chatLog.scrollHeight;
   }
 
   /** Turns the compass to where the camera looks (degrees clockwise from north). */
@@ -725,7 +732,7 @@ export class UI {
     }
     // "E · Open the door": the key becomes a keycap.
     const m = /^(\S+) · (.+)$/.exec(text);
-    this.prompt.replaceChildren(...(m ? [kbd(this.padActive ? 'X' : this.touchUse ? 'Tap' : m[1]), m[2]] : [text]));
+    this.prompt.replaceChildren(...(m ? [kbd(this.padActive ? 'X' : m[1]), m[2]] : [text]));
     this.prompt.classList.toggle('is-plain', !m);
     this.prompt.hidden = false;
   }
@@ -816,8 +823,13 @@ export class UI {
     reveal(this.aboard, show, 200);
   }
 
-  addChat(entry: ChatEntry | { system: string }) {
+  addChat(entry: ChatEntry | SystemLine) {
     this.crew.add(entry, this.self);
+    // Not the history on coming aboard: only what is said from now on.
+    if (this.news && this.isJoined && !this.chatOpen) {
+      if (!('system' in entry)) this.news.say(entry, entry.from === this.self?.id || entry.from === 'local', this.colors.get(entry.from));
+      else if (entry.notice) this.news.tell(entry.system, entry.notice);
+    }
     const line = el('div', { class: 'oh-chat__line' });
     if ('system' in entry) {
       line.classList.add('oh-chat__line--sys');
@@ -842,6 +854,7 @@ export class UI {
       this.chatLog.append(line);
       while (this.chatLog.childElementCount > 40) this.chatLog.firstElementChild?.remove();
     });
+    this.toNewest();
     setTimeout(() => {
       line.classList.add('is-faded');
       this.settleChat();
@@ -862,7 +875,8 @@ export class UI {
   /**
    * Runs a change to the chat's layout and lets the lines already shown glide to their new
    * places (a FLIP animation) instead of jumping: up to make room for a new line, down when
-   * the input box closes. A settled line has no place to glide from or to.
+   * the input box closes. A line that is
+   * settled, or in a chat that is hidden, has no place to glide from or to.
    */
   private glideChat(change: () => void) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -870,7 +884,7 @@ export class UI {
       return;
     }
     const lines = [...this.chatLog.children] as HTMLElement[];
-    const placed = (l: HTMLElement) => l.isConnected && !l.classList.contains('is-settled');
+    const placed = (l: HTMLElement) => l.getClientRects().length > 0 && !l.classList.contains('is-settled');
     const tops = lines.map((l) => (placed(l) ? l.getBoundingClientRect().top : null));
     change();
     lines.forEach((l, i) => {
@@ -884,6 +898,7 @@ export class UI {
 
   openChat() {
     this.chatOpen = true;
+    this.news?.read();
     // Faded lines come back from the newest up, one after another.
     const lines = [...this.chatLog.children] as HTMLElement[];
     lines.forEach((l, i) => l.style.setProperty('--i', String(lines.length - 1 - i)));
@@ -892,6 +907,7 @@ export class UI {
       this.chat.classList.add('is-open');
       this.chat.append(this.chatBox);
     });
+    this.toNewest();
     this.chatInput.value = '';
     this.chatInput.focus();
   }
@@ -916,6 +932,10 @@ export class UI {
     this.shutter.classList.remove('is-on');
     void this.shutter.offsetWidth; // restart the flash
     this.shutter.classList.add('is-on');
+    if (this.news && !this.padActive) {
+      this.news.tell('Photo saved.', 'reply');
+      return;
+    }
     this.toast.replaceChildren(icon('camera'), el('span', {}, 'Screenshot saved'), el('span', { class: 'oh-toast__file' }, name));
     reveal(this.toast, true);
     clearTimeout(this.toastTimer);
@@ -931,7 +951,7 @@ export class UI {
     const prompt = this.promptText;
     this.promptText = null;
     this.setPrompt(prompt);
-    this.devices.select(active ? 1 : this.touchUse ? 2 : 0);
+    this.devices.select(active ? 1 : this.news ? 2 : 0);
     if (active) {
       this.padLegend();
       if (!this.joined && this.credentials.hidden) this.joinBtn.focus({ preventScroll: true });

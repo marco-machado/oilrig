@@ -3,166 +3,527 @@
 .oh-touch {
   position: absolute;
   inset: 0;
+  container: touch / size;
   pointer-events: none;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
 }
 
-/* At rest in the corner, faint, to say what moves the player; the thumb takes it from there (touch.ts). */
-.oh-touch__ring {
+/*
+ * The dials are drawn in units (--u, about a pixel) that follow the screen's shorter side, and
+ * every part of one is placed from the middle of its stick (--mid from the nearest corner).
+ * Three sizes of screen: upright, sideways, and short ones (`tight`), where a browser keeps its bars.
+ */
+.oh-touch > * {
+  --u: clamp(0.8px, 100cqh / 360, 1.08px);
+  --edge: 14px;
+  --mid: calc(var(--edge) + 70 * var(--u));
+  --plate: rgba(23, 17, 18, 0.72);
+  --line: rgba(255, 242, 222, 0.34);
+}
+
+@container touch (orientation: portrait) {
+  .oh-touch > * {
+    --u: clamp(0.8px, 100cqw / 390, 1.08px);
+  }
+}
+
+@container touch ((orientation: portrait) and (max-height: 699px)) or ((orientation: landscape) and (max-height: 299px)) {
+  .oh-touch > * {
+    --edge: 8px;
+  }
+}
+
+/* The sticks: the compass on the left, climb and turn on the right. */
+.oh-touch__stick,
+.oh-touch__fly {
   position: absolute;
-  left: calc(20px + var(--r));
-  top: calc(100% - 20px - var(--r));
-  width: calc(var(--r) * 2);
-  height: calc(var(--r) * 2);
-  margin: calc(var(--r) * -1) 0 0 calc(var(--r) * -1);
-  border-radius: 50%;
-  border: 1.5px solid rgba(255, 241, 219, 0.34);
-  background: rgba(24, 18, 18, 0.22);
+  bottom: calc(var(--mid) - 80 * var(--u));
+  width: calc(160 * var(--u));
+  height: calc(160 * var(--u));
+}
+
+.oh-touch__stick {
+  left: calc(var(--mid) - 80 * var(--u));
+}
+
+.oh-touch__fly {
+  right: calc(var(--mid) - 80 * var(--u));
+}
+
+.oh-touch svg {
+  display: block;
+  overflow: visible;
+}
+
+:is(.oh-touch__stick, .oh-touch__fly, .oh-touch__dial) > svg {
+  width: 100%;
+  height: 100%;
+}
+
+.oh-dial__ring {
+  fill: none;
+  stroke: var(--plate);
+  stroke-width: 24;
+}
+
+.oh-dial__well {
+  fill: rgba(23, 17, 18, 0.34);
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+
+.oh-dial__rim {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+
+.is-running .oh-dial__rim {
+  stroke: var(--oh-rig);
+}
+
+.oh-dial__ways {
+  fill: none;
+  stroke: var(--oh-ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.oh-dial__knob {
+  fill: #f3e6d6;
+  stroke: rgba(23, 17, 15, 0.5);
+  stroke-width: 1.5;
+}
+
+.oh-dial__rose {
+  stroke: var(--oh-ink);
+  stroke-opacity: 0.75;
+  stroke-width: 1.3;
+}
+
+.oh-dial__rose text {
+  fill: var(--oh-ink);
+  stroke: none;
+  font: 600 13px var(--font-mono);
+  text-anchor: middle;
+}
+
+.oh-dial__rose .is-north {
+  fill: var(--oh-rig);
+}
+
+.oh-dial__mark {
+  fill: var(--oh-rig);
+}
+
+/* Where a push ahead starts a run. */
+.oh-dial__run {
+  fill: none;
+  stroke: var(--oh-rig);
+  stroke-width: 3;
+  stroke-linecap: round;
   opacity: 0.55;
 }
 
-.oh-touch__ring.is-held {
+.is-running .oh-dial__run {
   opacity: 1;
 }
 
-.oh-touch.is-passenger .oh-touch__ring {
+.is-flying .oh-dial__run {
+  opacity: 0;
+}
+
+.oh-dial__word {
+  fill: var(--oh-ink);
+  font: 600 12.5px var(--font-ui);
+  letter-spacing: 1.4px;
+  text-anchor: middle;
+}
+
+/* Parked, up is the way to go. */
+.is-parked .oh-dial__word--up {
+  fill: var(--oh-rig-hi);
+}
+
+.is-parked .oh-dial__up {
+  stroke: var(--oh-rig);
+}
+
+/* The keys around the right thumb. */
+.oh-touch__dial {
+  position: absolute;
+  right: calc(var(--mid) - 74 * var(--u));
+  bottom: calc(var(--mid) - 74 * var(--u));
+  width: calc(226 * var(--u));
+  height: calc(226 * var(--u));
+}
+
+.oh-dial__key {
+  fill: var(--plate);
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+
+.oh-dial__key.is-off {
   display: none;
 }
 
-.oh-touch__ring.is-running {
-  border-color: var(--oh-rig);
+.oh-dial__key.is-lit {
+  fill: var(--oh-rig);
 }
 
-.oh-touch__knob {
+.oh-dial__key.is-down {
+  stroke: var(--oh-ink);
+  stroke-width: 3;
+}
+
+/* What Use would do, or what the autopilot is doing: a band around the keys, or a tag beside Use. */
+.oh-dial__band {
+  fill: none;
+  stroke: var(--oh-rig);
+  stroke-width: 22;
+  stroke-linecap: round;
+}
+
+.oh-dial__caption {
+  fill: var(--oh-rig-ink);
+  font: 600 14px var(--font-ui);
+  text-anchor: middle;
+}
+
+.oh-dial__band.is-hint {
+  stroke: rgba(23, 17, 18, 0.82);
+}
+
+.oh-dial__caption.is-hint {
+  fill: var(--oh-ink);
+}
+
+.oh-touch__tag {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 46px;
-  height: 46px;
-  margin: -23px 0 0 -23px;
-  border-radius: 50%;
-  background: rgba(255, 241, 219, 0.5);
+  right: calc(var(--mid) + 132 * var(--u) - 8px);
+  bottom: calc(var(--mid) - 15px);
+  max-width: calc(50cqw - var(--mid) - 132 * var(--u) + 60px);
+  height: 30px;
+  padding: 0 16px 0 13px;
+  border-radius: 15px 0 0 15px;
+  background: var(--oh-rig);
+  color: var(--oh-rig-ink);
+  font: 600 14px/30px var(--font-ui);
+  white-space: nowrap;
 }
 
-.oh-touch__top,
-.oh-touch__row {
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
+.oh-touch__tag.is-hint {
+  background: rgba(23, 17, 18, 0.82);
+  color: var(--oh-ink);
+}
+
+/* No backdrop blur on any of these: it is a full extra pass on a phone's GPU. */
+.oh-touch__btn {
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--oh-ink);
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The dial's buttons take no finger themselves: `TouchDials.at` knows the curved keys better than the browser does. */
+.oh-touch__key,
+.oh-touch__btn--jump {
+  position: absolute;
+  pointer-events: none;
+}
+
+.oh-touch__key {
+  right: calc(var(--mid) - var(--x) * var(--u) - 26px);
+  bottom: calc(var(--mid) - var(--y) * var(--u) - 23px);
+  gap: 3px;
+  align-content: center;
+  width: 52px;
+  height: 46px;
+  font: 600 11.5px/1 var(--font-ui);
+}
+
+.oh-touch__key .oh-i {
+  width: 21px;
+  height: 21px;
+}
+
+.oh-touch__label {
+  text-align: center;
+  white-space: nowrap;
+}
+
+.oh-touch__key.is-lit {
+  color: var(--oh-rig-ink);
+}
+
+/* The last key narrows to the left at the height of its word. */
+.oh-touch__btn--home .oh-touch__label {
+  translate: -3px;
+}
+
+/* Nothing to use here. The key keeps its place, so the others do not move under the thumb. */
+.oh-touch__key[aria-disabled='true'] {
+  opacity: 0.6;
+}
+
+.oh-touch__btn--jump {
+  right: calc(var(--mid) - 70 * var(--u));
+  bottom: calc(var(--mid) - 70 * var(--u));
+  width: calc(140 * var(--u));
+  height: calc(140 * var(--u));
+  border: 1.5px solid var(--line);
+  border-radius: 50%;
+  background: var(--plate);
+  font: 600 17px/1 var(--font-ui);
+}
+
+.oh-touch__btn--jump.is-down {
+  background: rgba(255, 241, 219, 0.28);
+}
+
+/* On a small dial the longest word takes two lines. */
+@container touch ((orientation: portrait) and (max-width: 374px)) or ((orientation: landscape) and (max-height: 344px)) {
+  .oh-touch__key {
+    font-size: 10.5px;
+  }
+
+  .oh-touch__btn--home {
+    gap: 1px;
+  }
+
+  .oh-touch__btn--home .oh-i {
+    width: 18px;
+    height: 18px;
+  }
+
+  .oh-touch__btn--home .oh-touch__label span {
+    display: block;
+  }
 }
 
 .oh-touch__top {
   position: absolute;
   top: 12px;
   right: 12px;
-}
-
-/* The buttons under the right thumb: the pilot's own row above the ones every seat has. */
-.oh-touch__pad {
-  position: absolute;
-  right: 20px;
-  bottom: 24px;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 12px;
+  gap: 8px;
 }
 
-/*
- * Aboard the drone its instruments keep the bottom of the screen and the buttons sit above
- * them: at one height for the whole flight (--lift, the height of the instruments from behind
- * the drone), so they do not move under the thumb as the readout comes and goes with the view.
- */
-.oh-touch {
-  --lift: 150px;
-}
-
-.oh-touch.is-aboard .oh-touch__pad {
-  bottom: max(var(--lift), calc(var(--flight-height, 0px) + 32px));
-}
-
-.oh-touch.is-aboard .oh-touch__ring {
-  top: calc(100% - max(var(--lift), var(--flight-height, 0px) + 32px) - var(--r));
-}
-
-@media (max-width: 760px), (max-height: 540px) {
-  .oh-touch {
-    --lift: 126px;
-  }
-}
-
-@media (max-width: 600px) {
-  .oh-touch {
-    --lift: 164px;
-  }
-}
-
-/* A phone held sideways: the resting stick is smaller, under the chat and beside the instruments. */
-@media (max-height: 540px) {
-  .oh-touch .oh-touch__ring:not(.is-held) {
-    left: calc(8px + var(--r) * 0.7);
-    top: calc(100% - 20px - var(--r) * 0.7);
-    transform: scale(0.7);
-  }
-}
-
-/*
- * A phone held sideways in a browser that keeps its bars leaves some 300 px of height: no room
- * for the pilot's row above the others and under the view, chat and menu buttons. There the two
- * rows stand side by side, fly home farthest from the thumb, a little closer to the instruments.
- */
-@media (max-height: 360px) {
-  .oh-touch {
-    --lift: 120px;
-  }
-
-  .oh-touch__pad {
-    flex-direction: row;
-  }
-}
-
-/* No backdrop blur here: it is a full extra pass on a phone's GPU. */
-.oh-touch__btn {
-  display: grid;
-  place-items: center;
-  width: 58px;
-  height: 58px;
-  padding: 0;
-  border: 1.5px solid rgba(255, 241, 219, 0.3);
+.oh-touch__top .oh-touch__btn {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border: 1.5px solid rgba(255, 242, 222, 0.3);
   border-radius: 50%;
-  background: rgba(24, 18, 18, 0.42);
+  background: var(--plate);
+  pointer-events: auto;
+}
+
+.oh-touch__top .oh-touch__btn:active {
+  background: rgba(255, 241, 219, 0.3);
+}
+
+.oh-touch__top .oh-i {
+  width: 24px;
+  height: 24px;
+}
+
+.oh-touch__badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--oh-rig);
+  color: var(--oh-rig-ink);
+  font: 600 12px/19px var(--font-ui);
+  text-align: center;
+}
+
+/* The pilot's readout. */
+.oh-touch__strip {
+  position: absolute;
+  top: 15px;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  width: 348px;
+  height: 38px;
+  margin: 0 auto;
+  border: 1px solid rgba(255, 242, 222, 0.3);
+  border-radius: 19px;
+  background: var(--plate);
+  font: 500 15px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.oh-touch__strip b {
+  margin-right: 5px;
+  color: var(--oh-sea);
+  font: 500 12.5px/1 var(--font-ui);
+}
+
+.oh-touch__strip small {
+  margin-left: 2px;
+  color: var(--oh-ink-2);
+  font: 500 11px/1 var(--font-mono);
+}
+
+/* What people say and what the game has to tell, while the chat is closed (ui/touchNews.ts). */
+.oh-touch__bubble,
+.oh-touch__news {
+  position: absolute;
+  border: 1px solid rgba(255, 242, 222, 0.3);
+  background: rgba(23, 17, 18, 0.82);
   color: var(--oh-ink);
-  font: 600 13px/1 var(--font-ui);
+}
+
+.oh-touch__bubble {
+  top: 62px;
+  right: 12px;
+  max-width: min(340px, 50cqw - 20px);
+  min-height: 44px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font: 500 14px/1.35 var(--font-ui);
+  text-align: left;
+  overflow-wrap: anywhere;
   pointer-events: auto;
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
 }
 
-.oh-touch__btn.is-down,
-.oh-touch__btn:active {
-  background: rgba(255, 241, 219, 0.3);
+.oh-touch__bubble span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
-/* Nothing to use here. The button keeps its place, so the others do not move under the thumb. */
-.oh-touch__btn--use.is-idle {
-  opacity: 0.35;
+.oh-touch__bubble b {
+  margin-right: 6px;
+  color: var(--oh-sea);
+  font-weight: 600;
 }
 
-.oh-touch__btn .oh-i {
-  width: 24px;
-  height: 24px;
+.oh-touch__bubble small {
+  color: var(--oh-ink-2);
+  font-size: 11px;
 }
 
-.oh-touch__btn--jump {
-  width: 72px;
-  height: 72px;
+.oh-touch__news {
+  top: 60px;
+  left: 12px;
+  width: max-content;
+  max-width: min(300px, 50cqw - 20px);
+  padding: 7px 13px;
+  border-radius: 15px;
+  font: 500 13.5px/1.25 var(--font-ui);
+  text-align: center;
 }
 
-.oh-touch__top .oh-touch__btn {
-  width: 44px;
-  height: 44px;
+/* It asks for something now. */
+.oh-touch__news.is-act {
+  border-color: var(--oh-rig);
+  color: var(--oh-rig-hi);
+}
+
+@container touch (orientation: landscape) and (max-width: 699px) {
+  .oh-touch__strip {
+    width: 304px;
+  }
+
+  .oh-touch__strip .is-wide {
+    display: none;
+  }
+}
+
+/* Too short for two lines above the dial: one line, clear of the keys. */
+@container touch (orientation: landscape) and (max-height: 299px) {
+  .oh-touch__bubble {
+    top: 58px;
+    right: 130px;
+    max-width: min(296px, 50cqw - 20px);
+  }
+}
+
+@container touch ((orientation: portrait) and (max-height: 699px)) or ((orientation: landscape) and (max-height: 299px)) {
+  .oh-touch__bubble span {
+    -webkit-line-clamp: 1;
+  }
+}
+
+/* Upright, the readout has a row of its own, and the bubble and the news share a column under it. */
+@container touch (orientation: portrait) {
+  .oh-touch__strip {
+    top: 62px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+
+  .oh-touch__bubble,
+  .oh-touch__news {
+    --row: 64px;
+    top: calc(var(--row) + var(--pin, 0px));
+  }
+
+  .oh-touch[data-seat='pilot'] :is(.oh-touch__bubble, .oh-touch__news) {
+    --row: 108px;
+  }
+
+  .oh-touch__bubble {
+    max-width: min(300px, 100cqw - 24px);
+  }
+
+  .oh-touch__news {
+    left: 12px;
+    right: 12px;
+    max-width: calc(100cqw - 24px);
+    margin: 0 auto;
+  }
+}
+
+@container touch (orientation: portrait) and (max-width: 349px) {
+  .oh-touch__strip .is-wide {
+    display: none;
+  }
+}
+
+/* The pinned place takes the row above them, or the free middle of the bottom edge on a screen held sideways. */
+.is-touch .ag-waypoint {
+  top: auto;
+  bottom: 14px;
+}
+
+@media (orientation: portrait) {
+  .is-touch .ag-waypoint {
+    top: 64px;
+    bottom: auto;
+  }
+
+  .is-touch .oh-hud:has(.oh-touch[data-seat='pilot']) .ag-waypoint {
+    top: 108px;
+  }
+
+  .is-touch .ag-waypoint:not([hidden]) ~ .oh-touch {
+    --pin: 48px;
+  }
 }
 
 /* The game itself: no scrolling, zooming, selecting or callouts under the fingers. */
@@ -201,8 +562,7 @@
 
 /*
  * The crosshair marks the middle of the picture and the shade covers all of it, insets included.
- * The shade is darkest behind the HUD's first row and still there under the compass's heading,
- * whose text needs it against a noon sky, also on a phone held sideways.
+ * The shade is darkest behind the clock and the weather, which have no backing of their own.
  */
 .is-touch .oh-crosshair {
   position: fixed;
@@ -211,31 +571,15 @@
 .is-touch .oh-hud.is-joined:not(.is-menu)::before {
   --top: env(safe-area-inset-top, 0px);
   --bottom: env(safe-area-inset-bottom, 0px);
-  --from: 0px;
-  --reach: max(16%, 150px);
   position: fixed;
-  background: linear-gradient(#100a1066 calc(var(--top) + var(--from)), transparent calc(var(--top) + var(--reach)), transparent calc(78% - var(--bottom)), #100a104d calc(100% - var(--bottom)));
+  background: linear-gradient(#100a1066 var(--top), transparent calc(var(--top) + max(16%, 150px)), transparent calc(78% - var(--bottom)), #100a104d calc(100% - var(--bottom)));
 }
 
-/* On a narrow screen the compass has a row of its own, and its numbers and the heading are lower. */
-@media (max-width: 760px) {
-  .is-touch .oh-hud.is-joined:not(.is-menu)::before {
-    --from: 55px;
-    --reach: 240px;
-  }
-}
-
-/*
- * The compass and its heading carry a dark backing of their own, like a chat line's: looking down
- * puts the pale horizon or a sunlit deck behind them, which the shade alone leaves too light.
- */
-.is-touch .oh-hud .oh-compass {
-  background: linear-gradient(90deg, transparent, rgba(24, 18, 18, 0.6) 26%, rgba(24, 18, 18, 0.6) 74%, transparent);
-}
-
-.is-touch .oh-hud .oh-compass-deg {
-  background: rgba(24, 18, 18, 0.6);
-  line-height: 22px;
+/* The compass is around the left stick, what Use does is written beside it, and the pilot has a readout: see `.oh-touch`. */
+.is-touch .oh-compass,
+.is-touch .oh-compass-deg,
+.is-touch .oh-prompt {
+  display: none;
 }
 
 /* Keyboard hints mean nothing here. */
@@ -245,58 +589,102 @@
 }
 
 /*
- * The chat moves up, clear of the stick and of the on-screen keyboard (aboard the drone too).
- * It ends short of the compass's heading, which hangs under the middle of the screen beside it,
- * and above the drone's instruments: on a short screen its oldest lines give way to the newest.
+ * Closed, the chat is the bubble and the news line of `.oh-touch`. Open, it is a panel at the
+ * top, above the on-screen keyboard, scrolled to the newest line. It covers the clock.
  */
-.is-touch .oh-chat,
-.is-touch .oh-chat:has(~ .oh-flight:not([hidden])) {
-  --chat-top: 60px;
-  top: var(--chat-top);
-  bottom: auto;
-  width: min(440px, calc(50% - 56px));
-  max-height: calc(100% - var(--chat-top) - var(--flight-height, 0px) - 22px);
-  flex-direction: column-reverse;
-}
-
-/* On a narrow screen the compass is on a row of its own, and the chat starts under it (aboard the drone too). */
-@media (max-width: 760px) {
-  .is-touch .oh-chat,
-  .is-touch .oh-chat:has(~ .oh-flight:not([hidden])) {
-    --chat-top: 136px;
-    width: min(440px, calc(100vw - 32px));
-  }
-}
-
-/* The prompt is a button: a tap uses what it names. */
-.is-touch .oh-prompt {
-  pointer-events: auto;
-  height: 40px;
-}
-
-/* The buttons say what the keys would: of the hints, only who is aboard stays. */
-.is-touch .oh-flight__hint > span:not(.oh-flight__seat) {
+.is-touch .oh-chat:not(.is-open) {
   display: none;
 }
 
-.is-touch .oh-flight__hint {
-  min-height: 0;
-  padding: 3px 10px;
+.is-touch .oh-hud:has(.oh-chat.is-open) .oh-status {
+  visibility: hidden;
 }
 
-/* Room for the view, chat and menu buttons in the corner. */
+.is-touch .oh-hud .oh-chat {
+  top: 8px;
+  bottom: auto;
+  z-index: 5;
+  justify-content: flex-end;
+  width: min(440px, calc(100% - 32px));
+  height: min(204px, calc(100vh - 16px));
+}
+
+.is-touch .oh-chat__log {
+  flex: 0 1 auto;
+  justify-content: flex-start;
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  pointer-events: auto;
+}
+
+.is-touch .oh-chat__line {
+  flex: none;
+  animation: none;
+}
+
+/* Sideways the keyboard leaves one row: what the last person said, and the field to answer in. */
+@media (max-height: 500px) {
+  .is-touch .oh-hud .oh-chat {
+    top: 3px;
+    left: 12px;
+    right: 12px;
+    flex-direction: row;
+    align-items: center;
+    width: auto;
+    height: 40px;
+  }
+
+  .is-touch .oh-chat__log {
+    max-width: 48%;
+    padding: 0;
+    overflow: hidden;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .is-touch .oh-chat .oh-chat__line {
+    display: none;
+  }
+
+  .is-touch .oh-chat .oh-chat__line:nth-last-child(1 of :not(.oh-chat__line--sys)) {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .is-touch .oh-chatbox {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .is-touch .oh-chatbox .oh-input {
+    height: 40px;
+  }
+}
+
+/* Room for the chat and menu buttons in the corner. */
 .is-touch .oh-presence {
-  right: 180px;
+  right: 124px;
 }
 
 /*
- * A phone has no room for the wind and the sea beside the compass, nor for who is aboard
+ * A phone has no room for the wind and the sea beside the readout, nor for who is aboard
  * between it and the buttons: inside the notch's insets the screen is narrower than its width
  * says (the menu says who is aboard too).
  */
 @media (max-width: 960px) {
   .is-touch .oh-status__seg:nth-child(n + 3),
   .is-touch .oh-presence {
+    display: none;
+  }
+}
+
+/* On the narrowest, only the clock is left beside the buttons. */
+@media (max-width: 349px) {
+  .is-touch .oh-status__seg:nth-child(n + 2) {
     display: none;
   }
 }

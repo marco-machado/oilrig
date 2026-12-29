@@ -1,25 +1,32 @@
 import { isPhone } from '../render/quality.ts';
 import { el, onTap, ownTouches } from '../ui/components/dom.ts';
 import { type IconName, icon } from '../ui/components/icons.ts';
+import { type DialKey, TouchDials, type TouchState } from '../ui/touchDials.ts';
+import { TouchNews } from '../ui/touchNews.ts';
 import type { Controls } from './controls.ts';
-import { STICK_RADIUS, stickVector } from './stick.ts';
+import { flightStick, STICK_RADIUS, staysRunning, stickVector } from './stick.ts';
 import '../ui/touch.css';
 
 /** Radians of turn per CSS pixel of a look drag (before the sensitivity setting). */
 const LOOK_SPEED = 0.0045;
-/** The stick starts where a thumb lands in this part of the screen; a drag anywhere else looks around. */
+/** A thumb that lands in this part of the screen has the left stick, wherever its dial is; a drag anywhere else looks around. */
 const STICK_ZONE = { width: 0.42, top: 0.3 };
+/** The knob goes this much farther out while running, onto the mark on the ring's edge. */
+const RUN_REACH = 1.38;
+/**
+ * A second tap on a key this soon (ms) after it did something else, or after it switched the
+ * autopilot, was meant for the first: boarding by a double tap does not climb out again.
+ */
+const DOUBLE_TAP_MS = 700;
 
 /** What the on-screen controls feed: the game's Controls. */
-export type TouchInput = Pick<Controls, 'look' | 'setStick' | 'setClimb' | 'setLook' | 'press'>;
+export type TouchInput = Pick<Controls, 'look' | 'orbit' | 'setOrbit' | 'setStick' | 'setClimb' | 'setTurn' | 'press'>;
 
 export interface TouchHandlers {
   onMenu(): void;
   onChat(): void;
+  onPhoto(): void;
 }
-
-/** Where the player is, which decides the buttons shown: on foot, flying the drone, or riding in it. */
-export type TouchSeat = 'foot' | 'pilot' | 'passenger';
 
 /** Degrees added to the field-of-view setting on a screen held upright. */
 const UPRIGHT_FOV = 18;
@@ -38,82 +45,57 @@ export function wantsTouchControls(): boolean {
   return new URLSearchParams(location.search).has('touch') || isPhone();
 }
 
+interface Thumb {
+  id: number;
+  x: number;
+  y: number;
+}
+
 /**
- * The on-screen controls of a touch screen: a stick that rests in the lower left corner and
- * comes to the left thumb wherever it lands, a drag anywhere else to look around, and buttons
- * for what the keyboard does. All of it goes into Controls, so the game reads touch like any
- * other input.
+ * The on-screen controls of a touch screen: the left thumb's stick, the right thumb's dial of
+ * keys, with the drone's stick in it while flying, and a drag anywhere else to look around.
+ * All of it goes into Controls, so the game reads touch like any other input.
  */
 export class TouchControls {
   /** The controls' element, for the HUD to hold. */
   readonly root = el('div', { class: 'oh-touch' });
+  /** What people and the game say while the chat is closed. */
+  readonly news: TouchNews;
   private readonly controls: TouchInput;
   private readonly surface: HTMLElement;
-  private readonly ring = el('div', { class: 'oh-touch__ring' });
-  private readonly knob = el('div', { class: 'oh-touch__knob' });
-  private readonly jump: HTMLButtonElement;
-  private readonly use: HTMLButtonElement;
-  private readonly descend: HTMLButtonElement;
-  /** The pilot's own buttons: fly home, and look around. */
-  private readonly pilotRow = el('div', { class: 'oh-touch__row' });
-  private seat: TouchSeat | null = null;
-  private stickPointer: number | null = null;
-  private stickOrigin = { x: 0, y: 0 };
+  private readonly handlers: TouchHandlers;
+  private readonly dials = new TouchDials((key) => this.act(key));
+  private state: TouchState = { seat: 'foot', grounded: true, atPad: true, use: null, hint: null, heading: 0, flight: null, autopilot: null };
+  /** Where each thumb went down on its stick. */
+  private left: Thumb | null = null;
+  private right: Thumb | null = null;
+  private running = false;
   private readonly looks = new Map<number, { x: number; y: number }>();
+  private readonly held = new Map<number, DialKey>();
+  private last: { key: DialKey; exit: boolean; at: number } | null = null;
   /** The fingers on the world that landed while playing, also once the menu or the chat has opened over them. */
   private readonly playing = new Set<number>();
   private liftedPlaying = false;
-  private climbing = 0;
-  private descending = 0;
 
-  /** `surface` is the game's canvas: touches on it move and look. */
+  /** `surface` is the game's canvas: touches on it move, look and press the dial's keys. */
   constructor(controls: TouchInput, surface: HTMLElement, handlers: TouchHandlers) {
     this.controls = controls;
     this.surface = surface;
+    this.handlers = handlers;
+    this.news = new TouchNews(() => handlers.onChat());
 
-    this.ring.append(this.knob);
-    this.ring.style.setProperty('--r', `${STICK_RADIUS}px`);
-
-    this.jump = this.button(null, 'Jump', 'oh-touch__btn--jump');
-    this.hold(this.jump, (down) => {
-      if (down) controls.press('jump');
-      this.climbing = down ? 1 : 0;
-      this.syncClimb();
-    });
-    this.descend = this.button('down', 'Descend', 'oh-touch__btn--descend');
-    this.hold(this.descend, (down) => {
-      this.descending = down ? 1 : 0;
-      this.syncClimb();
-    });
-    this.use = this.button(null, 'Use', 'oh-touch__btn--use');
-    this.use.append('Use');
-    this.setUse(false);
-    this.hold(this.use, (down) => down && controls.press('interact'));
-    const home = this.button('home', 'Fly home', 'oh-touch__btn--home');
-    this.hold(home, (down) => down && controls.press('home'));
-    // Held like the right mouse button, and the same finger then drags the view: the drone
-    // keeps its heading meanwhile, and the view swings back when the finger lifts.
-    const look = this.button('eye', 'Look around without turning the drone (drag from here)', 'oh-touch__btn--look');
-    this.hold(
-      look,
-      (down) => controls.setLook(down),
-      (dx, dy) => controls.look(dx * LOOK_SPEED, dy * LOOK_SPEED),
-    );
-    const view = this.button('view', 'View from behind, and back', 'oh-touch__btn--view');
-    onTap(view, () => controls.press('view'));
-    const chat = this.button('chat', 'Chat', 'oh-touch__btn--chat');
-    onTap(chat, () => handlers.onChat());
-    const menu = this.button('menu', 'Menu', 'oh-touch__btn--menu');
-    onTap(menu, () => handlers.onMenu());
-
-    this.pilotRow.append(home, look);
-    this.root.append(
-      this.ring,
-      el('div', { class: 'oh-touch__top' }, view, chat, menu),
-      el('div', { class: 'oh-touch__pad' }, this.pilotRow, el('div', { class: 'oh-touch__row' }, this.descend, this.use, this.jump)),
-    );
+    const chat = this.button('chat', 'Chat', handlers.onChat);
+    chat.append(this.news.badge);
+    const menu = this.button('menu', 'Menu', handlers.onMenu);
+    this.root.append(...this.dials.parts, el('div', { class: 'oh-touch__top' }, chat, menu), this.news.bubble, this.news.line);
     this.root.hidden = true;
-    this.setSeat('foot');
+    new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (!width) return;
+      this.dials.resize(width, height);
+      this.dials.draw(this.state);
+      this.news.layout();
+    }).observe(this.root);
 
     // A thumb on the stick or on a button must not leave the other fingers' taps dead.
     ownTouches(surface);
@@ -130,36 +112,20 @@ export class TouchControls {
     if (!on) this.release();
   }
 
-  /**
-   * The buttons for where the player is. Flying the drone the jump button climbs, and shows an
-   * arrow like descend's; descend, fly home and look around appear. A passenger has nothing to
-   * jump, climb or steer with.
-   */
-  setSeat(seat: TouchSeat) {
-    if (seat === this.seat) return;
-    this.seat = seat;
-    const pilot = seat === 'pilot';
-    this.jump.hidden = seat === 'passenger';
-    this.jump.replaceChildren(pilot ? icon('up') : 'Jump');
-    this.jump.setAttribute('aria-label', pilot ? 'Climb' : 'Jump');
-    this.descend.hidden = !pilot;
-    this.pilotRow.hidden = !pilot;
-    this.root.classList.toggle('is-aboard', seat !== 'foot');
-    this.root.classList.toggle('is-passenger', seat === 'passenger');
-    // A button that went away while a finger was on it is let go.
-    if (seat === 'passenger') this.climbing = 0;
-    if (!pilot) {
-      this.descending = 0;
-      this.controls.setLook(false);
+  /** Where the player is and what there is to do and to read there. Runs every frame. */
+  update(state: TouchState) {
+    const moved = state.seat !== this.state.seat;
+    this.state = state;
+    if (moved) {
+      this.root.dataset.seat = state.seat;
+      // A stick that went away while a thumb was on it is let go.
+      if (state.seat !== 'pilot') this.restRight();
+      if (state.seat === 'passenger') this.restLeft();
+      this.syncOrbit();
     }
-    this.syncClimb();
-  }
-
-  /** Lights the Use button while there is something to use, and dims it in its place otherwise. */
-  setUse(ready: boolean) {
-    if (this.use.classList.contains('is-idle') === !ready) return;
-    this.use.classList.toggle('is-idle', !ready);
-    this.use.setAttribute('aria-disabled', String(!ready));
+    if (this.root.hidden) return;
+    this.dials.draw(state);
+    if (moved) this.news.layout();
   }
 
   /**
@@ -171,47 +137,22 @@ export class TouchControls {
     return this.liftedPlaying;
   }
 
-  private button(name: IconName | null, label: string, cls: string): HTMLButtonElement {
-    return el('button', { type: 'button', class: `oh-touch__btn ${cls}`, 'aria-label': label }, name ? icon(name) : null);
+  private button(name: IconName & ('chat' | 'menu'), label: string, on: () => void): HTMLButtonElement {
+    const b = el('button', { type: 'button', class: `oh-touch__btn oh-touch__btn--${name}`, 'aria-label': label }, icon(name));
+    onTap(b, on);
+    return b;
   }
 
-  /**
-   * Calls `on(true)` when a finger lands on the button and `on(false)` when it leaves, and
-   * `drag` with each move of that finger in between (CSS pixels).
-   */
-  private hold(b: HTMLButtonElement, on: (down: boolean) => void, drag?: (dx: number, dy: number) => void) {
-    let pointer: number | null = null;
-    let last = { x: 0, y: 0 };
-    b.addEventListener('pointerdown', (e) => {
-      if (pointer !== null) return;
-      pointer = e.pointerId;
-      last = { x: e.clientX, y: e.clientY };
-      b.setPointerCapture(e.pointerId);
-      b.classList.add('is-down');
-      on(true);
-      e.preventDefault();
-    });
-    if (drag) {
-      b.addEventListener('pointermove', (e) => {
-        if (e.pointerId !== pointer) return;
-        drag(e.clientX - last.x, e.clientY - last.y);
-        last = { x: e.clientX, y: e.clientY };
-      });
-    }
-    const end = (e: PointerEvent) => {
-      if (e.pointerId !== pointer) return;
-      pointer = null;
-      b.classList.remove('is-down');
-      on(false);
-    };
-    b.addEventListener('pointerup', end);
-    b.addEventListener('pointercancel', end);
-    b.addEventListener('lostpointercapture', end);
-    b.addEventListener('contextmenu', (e) => e.preventDefault());
-  }
-
-  private syncClimb() {
-    this.controls.setClimb(this.climbing - this.descending);
+  private act(key: DialKey) {
+    const { controls, state } = this;
+    const exit = key === 'use' && state.seat !== 'foot';
+    const at = performance.now();
+    const last = this.last;
+    if (last && last.key === key && (last.exit !== exit || key === 'home') && at - last.at < DOUBLE_TAP_MS) return;
+    this.last = { key, exit, at };
+    if (key === 'photo') this.handlers.onPhoto();
+    else if (key !== 'use') controls.press(key);
+    else if (exit || state.use) controls.press('interact');
   }
 
   private down(e: PointerEvent) {
@@ -222,65 +163,103 @@ export class TouchControls {
     } catch {
       // The pointer is already gone: its moves simply stop.
     }
-    const inZone = e.clientX < window.innerWidth * STICK_ZONE.width && e.clientY > window.innerHeight * STICK_ZONE.top;
-    if (inZone && this.stickPointer === null) {
-      this.stickPointer = e.pointerId;
-      this.stickOrigin = { x: e.clientX, y: e.clientY };
-      // The HUD that holds the controls keeps clear of the notch, so it may not start at the screen's corner.
-      const box = this.root.getBoundingClientRect();
-      this.ring.style.left = `${e.clientX - box.left}px`;
-      this.ring.style.top = `${e.clientY - box.top}px`;
-      this.ring.classList.add('is-held');
-      this.setStick(0, 0);
+    const at = { x: e.clientX, y: e.clientY };
+    const { seat } = this.state;
+    const key = this.dials.at(at.x, at.y);
+    if (key) {
+      this.held.set(e.pointerId, key);
+      this.dials.press(key, true);
+      this.act(key);
+    }
+    if (!key && !this.right && this.dials.onFlightStick(at.x, at.y)) {
+      this.right = { id: e.pointerId, ...at };
+    } else if (!key && !this.left && seat !== 'passenger' && at.x < window.innerWidth * STICK_ZONE.width && at.y > window.innerHeight * STICK_ZONE.top) {
+      this.left = { id: e.pointerId, ...at };
     } else {
-      this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      // A finger that slides off a key goes on looking around.
+      this.looks.set(e.pointerId, at);
+      this.syncOrbit();
     }
     e.preventDefault();
   }
 
   private move(e: PointerEvent) {
-    if (e.pointerId === this.stickPointer) {
-      this.setStick(e.clientX - this.stickOrigin.x, e.clientY - this.stickOrigin.y);
+    if (e.pointerId === this.left?.id) {
+      this.moveLeft(e.clientX - this.left.x, e.clientY - this.left.y);
+      return;
+    }
+    if (e.pointerId === this.right?.id) {
+      const [dx, dy] = [e.clientX - this.right.x, e.clientY - this.right.y];
+      const { climb, turn } = flightStick(dx, dy);
+      this.controls.setClimb(climb);
+      this.controls.setTurn(turn);
+      const knob = stickVector(dx, dy);
+      this.dials.knob('fly', knob.knobX, knob.knobY);
       return;
     }
     const last = this.looks.get(e.pointerId);
     if (!last) return;
-    this.controls.look((e.clientX - last.x) * LOOK_SPEED, (e.clientY - last.y) * LOOK_SPEED);
+    const [dx, dy] = [(e.clientX - last.x) * LOOK_SPEED, (e.clientY - last.y) * LOOK_SPEED];
+    // The pilot's view is free of the drone's heading, which only the flight stick turns.
+    if (this.state.seat === 'pilot') this.controls.orbit(dx, dy);
+    else this.controls.look(dx, dy);
     last.x = e.clientX;
     last.y = e.clientY;
   }
 
   private up(e: PointerEvent) {
-    if (e.type === 'pointerup') this.liftedPlaying = this.playing.has(e.pointerId);
-    this.playing.delete(e.pointerId);
-    this.looks.delete(e.pointerId);
-    if (e.pointerId !== this.stickPointer) return;
-    this.restStick();
+    const id = e.pointerId;
+    if (e.type === 'pointerup') this.liftedPlaying = this.playing.has(id);
+    this.playing.delete(id);
+    this.letGoOfKey(id);
+    if (this.looks.delete(id)) this.syncOrbit();
+    if (id === this.left?.id) this.restLeft();
+    if (id === this.right?.id) this.restRight();
   }
 
-  /** Lets go of the stick: it returns to its corner (touch.css), centered. */
-  private restStick() {
-    this.stickPointer = null;
-    this.ring.classList.remove('is-held', 'is-running');
-    this.ring.style.left = '';
-    this.ring.style.top = '';
-    this.knob.style.transform = '';
+  private moveLeft(dx: number, dy: number) {
+    this.setRunning(this.state.seat === 'foot' && staysRunning(dx, dy, this.running));
+    const s = stickVector(dx, dy, this.running);
+    this.controls.setStick(s.forward, s.right, this.running);
+    this.dials.knob('stick', s.knobX, this.running && Math.hypot(dx, dy) > STICK_RADIUS ? s.knobY * RUN_REACH : s.knobY);
+  }
+
+  private setRunning(on: boolean) {
+    if (on === this.running) return;
+    this.running = on;
+    this.dials.setRunning(on);
+  }
+
+  private restLeft() {
+    this.left = null;
+    this.setRunning(false);
+    this.dials.knob('stick', 0, 0);
     this.controls.setStick(0, 0, false);
   }
 
-  private setStick(dx: number, dy: number) {
-    const s = stickVector(dx, dy);
-    this.controls.setStick(s.forward, s.right, s.run);
-    this.knob.style.transform = `translate(${s.knobX}px, ${s.knobY}px)`;
-    this.ring.classList.toggle('is-running', s.run);
+  private restRight() {
+    this.right = null;
+    this.dials.knob('fly', 0, 0);
+    this.controls.setClimb(0);
+    this.controls.setTurn(0);
+  }
+
+  private letGoOfKey(id: number) {
+    const key = this.held.get(id);
+    if (!key) return;
+    this.held.delete(id);
+    this.dials.press(key, false);
+  }
+
+  private syncOrbit() {
+    this.controls.setOrbit(this.state.seat === 'pilot' && this.looks.size > 0);
   }
 
   private release() {
-    this.restStick();
+    this.restLeft();
+    this.restRight();
     this.looks.clear();
-    this.climbing = 0;
-    this.descending = 0;
-    this.controls.setLook(false);
-    this.syncClimb();
+    this.syncOrbit();
+    for (const id of [...this.held.keys()]) this.letGoOfKey(id);
   }
 }

@@ -1,5 +1,6 @@
 import { bearing, type CloudState } from '@oilrig/model-api';
 import {
+  type PointLight,
   CircleGeometry,
   Color,
   type CubeRenderTarget,
@@ -15,6 +16,7 @@ import { Fn, cameraPosition, exp, float, fog, length, positionWorld, uniform } f
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import type { Celestial, WeatherState } from '@oilrig/shared';
 import { OceanSky } from '@oilrig/sky';
+import type { SkyVisibility } from '../render/skyVisibility.ts';
 import { U } from '../state.ts';
 
 /** The light of the "sea" below the horizon in the environment capture, as a share of the fog's. */
@@ -27,6 +29,7 @@ export interface AtmosphereOptions {
   cloudLayers: number;
   shadowMapSize: number;
   shadowDistance: number;
+  visibility: SkyVisibility;
 }
 
 /** Drives sky, sun/moon light, image-based lighting, exposure, fog and wetness. */
@@ -41,6 +44,9 @@ export class Atmosphere {
   private lastEnvCloud = -1;
   private lastEnvTime = -1e9;
   private exposure = 0.2;
+  private readonly visibility: SkyVisibility;
+  /** How much of the sky the camera sees, eased. */
+  private skySeen = 1;
   private wet = 0;
   private flash = 0;
   private nextFlash = 5;
@@ -50,6 +56,8 @@ export class Atmosphere {
   /** Scratch for the sky model's results. */
   private readonly sunRgb = [0, 0, 0];
   private readonly radiance = [0, 0, 0];
+  /** The Bridge's light on the terrace, which follows the night lights. */
+  windowLights: PointLight[] = [];
   /** Called with a delay (s) when lightning strikes, so audio can play thunder. */
   onLightning: ((distanceSeconds: number) => void) | null = null;
 
@@ -57,6 +65,7 @@ export class Atmosphere {
 
   constructor(renderer: WebGPURenderer, scene: Scene, opts: AtmosphereOptions) {
     this.scene = scene;
+    this.visibility = opts.visibility;
     this.sky = new OceanSky(U, { cloudLayers: opts.cloudLayers });
     this.pmrem = new PMREMGenerator(renderer);
     this.sky.scale.setScalar(50);
@@ -186,7 +195,10 @@ export class Atmosphere {
     // Lamplight counts too: at night a lit room or a floodlit deck sets the exposure, not the
     // dark sky.
     const gloom = 1 + 1.5 * w.rain + 0.25 * w.storminess;
-    const sceneLight = (skyLum * 0.5 + direct) * gloom + lamps * LAMP_ADAPTATION + 0.0005;
+    // Under a roof the eye adapts to the daylight that reaches it there.
+    this.skySeen += (this.visibility.at(cameraPos) - this.skySeen) * Math.min(1, dt * 1.5);
+    const shelter = Math.pow(0.12 + 0.88 * Math.min(1, this.skySeen / 0.65), 0.9);
+    const sceneLight = (skyLum * 0.5 + direct) * gloom * shelter + lamps * LAMP_ADAPTATION + 0.0005;
     const target2 = Math.min(6, Math.max(0.05, 0.1 * Math.pow(10.6 / sceneLight, 0.78)));
     const k = Math.min(1, dt * 1.5);
     this.exposure = Math.exp(Math.log(this.exposure) + (Math.log(target2) - Math.log(this.exposure)) * k);
@@ -197,6 +209,7 @@ export class Atmosphere {
     U.ambient.value.setRGB(skyLum + sunPart * this.sun.color.r, skyLum + sunPart * this.sun.color.g, skyLum + sunPart * this.sun.color.b);
 
     U.nightLights.value = 1 - MathUtils.smoothstep(sunElev, -3, 6) * (1 - 0.5 * w.storminess * w.cloudCover);
+    for (const light of this.windowLights) light.intensity = 1.5 * U.nightLights.value;
 
     // Lightning.
     this.flash = Math.max(0, this.flash - dt * 6);
@@ -234,6 +247,7 @@ export class Atmosphere {
     this.scene.add(this.sky);
     this.sky.position.copy(pos);
     this.scene.environment = this.envTarget.texture;
+    this.scene.environmentNode ??= this.visibility.environment(this.envTarget.texture);
     this.scene.environmentIntensity = 1.25;
   }
 

@@ -1,9 +1,12 @@
 import { type Light, LightsNode, type Vector3 } from 'three/webgpu';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import ClusteredLightsNode from 'three/addons/tsl/lighting/ClusteredLightsNode.js';
-import { Fn, If, Loop, cameraViewMatrix, directPointLight, dot, int, ivec2, positionView, smoothstep, textureLoad, vec4 } from 'three/tsl';
+import { Fn, If, Loop, cameraViewMatrix, directPointLight, dot, int, ivec2, positionView, property, smoothstep, textureLoad, vec4 } from 'three/tsl';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+
+/** The indirect part of the light on the fragment being shaded. */
+export const indirectLight: any = property('vec3', 'indirectLight');
 
 /**
  * A point light can be aimed: set `light.userData.aim` to a world-space unit vector and
@@ -56,6 +59,21 @@ const BOUNDS_ROW = 3; // world bounding sphere centre, radius
  */
 class StableClusteredLightsNode extends ClusteredLightsNode {
   private readonly active: Light[] = [];
+
+  /** Keeps the fragment's indirect light apart, for the ambient occlusion (render/pipeline.ts). */
+  setup(builder: any) {
+    const model = builder.context.lightingModel;
+    if (model && !model.keepsIndirect) {
+      model.keepsIndirect = true;
+      const finish = model.finish.bind(model);
+      model.finish = (b: any) => {
+        const { indirectDiffuse, indirectSpecular } = b.context.reflectedLight;
+        indirectLight.assign(indirectDiffuse.add(indirectSpecular));
+        finish(b);
+      };
+    }
+    return (ClusteredLightsNode.prototype as any).setup.call(this, builder);
+  }
 
   _updateLightsTexture(camera: any) {
     // Compact only the list used for the texture, leaving the shader cache key alone.

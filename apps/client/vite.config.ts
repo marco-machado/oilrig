@@ -24,7 +24,7 @@ function precompress(): Plugin {
     },
     async closeBundle() {
       if (!dir) return;
-      const names = (await readdir(dir, { recursive: true })).filter((n) => /\.(js|css|html|json|svg|wasm)$/.test(n));
+      const names = (await readdir(dir, { recursive: true })).filter((n) => /\.(js|css|html|json|svg|wasm|bin)$/.test(n));
       await Promise.all(
         names.map(async (n) => {
           const data = await readFile(join(dir, n));

@@ -5,6 +5,8 @@
 
 > **Ocean update, December 2026.** Since the transform rewrite, the simulation takes 8 compute dispatches per frame. A full frame on High has 9 dispatches, with 19 compute pipelines in all. Freezing the simulation saved 1.5% of a frame, within measurement noise. Drawing the sea's surface took about 35% of a frame. The figures below describe the November build.
 
+> **Baseline resolution, January 2027.** Frame timing is now tested at a 2560×1440 viewport with a device pixel ratio of 2 (`--dpr 2`): a 5120×2880 canvas on High and Ultra, and 3840×2160 on Low and Medium. That is what a Retina display draws, four times the pixels of the pixel ratio of 1 that everything below was measured at, so the figures below do not compare with a baseline run. [Baseline resolution](#baseline-resolution-25601440-at-a-pixel-ratio-of-2) has the reason and the first figures.
+
 ## Summary
 
 At 1440p on the High preset a frame takes 17–26% less time in the six standard viewpoints (87–149 fps before, 116–183 fps after, with the frame cap off), 21% less along a 60-second flight through the world, 13–18% less at night and in rain, 7% less on Ultra's north view and 3% less on Ultra in a storm. Under the 60 Hz cap High already held 60 fps on this machine with no frame over budget, and still does: there the gain is headroom. Ultra's north view goes from 38.1 to 41.7 fps.
@@ -501,11 +503,41 @@ A re-bake completes in half the time and half the calls, and each call takes abo
 - **Ultra's screen-space reflections and full-resolution ambient occlusion** (three's add-ons at their defaults) and **the pool's transmissive water** (one frame copy with mips when the pool is in view, about 3%): changing them changes the picture. (The pool has since been removed, and the `pool` reference view is now `east-terrace`.)
 - **Start-up.** Generating the world takes 88 ms of the 1.27 s to a usable scene; compiling shaders takes 0.70 s warm and 5.3 s cold and is already spread over the loading screen (`docs/startup-shader-compile.md`). Neither was changed.
 
+## Baseline resolution: 2560×1440 at a pixel ratio of 2
+
+Since January 2027 this is the size frame timing is tested at. The November pass measured at a pixel ratio of 1, where a frame of the current build takes 4.7–9.4 ms on High. A Retina display has a ratio of 2, and High renders at the display's ratio up to 2 (`game/stage.ts`, `render/quality.ts`): in a browser window of 2560×1215 points the game drew a 5120×2430 canvas and ran at 40–50 fps, where the benchmark at 1× said 180–215 fps. So the 1× figures say little about play on such a display.
+
+| Preset | Canvas at 2560×1440, pixel ratio 2 |
+|---|---|
+| Low, Medium | 3840×2160 |
+| High, Ultra | 5120×2880 |
+
+The first baseline: commit `27ce150`, one build, uncapped, median of three runs, on the machine and browser of the method above, on mains power, 2 January 2027. The 1× column is the same build in the same session.
+
+| Scene | Frame avg at 1× (ms) | Frame avg at 2× (ms) | fps at 2× | p95 at 2× (ms) | p99 at 2× (ms) |
+|---|---:|---:|---:|---:|---:|
+| North view (`high-refn`) | 4.66 | 16.28 | 61.4 | 18.0 | 35.6 |
+| Deck (`high-deck`) | 5.49 | 20.47 | 48.8 | 33.4 | 38.3 |
+| Interior (`high-interior`) | 6.81 | 25.88 | 38.6 | 28.1 | 61.5 |
+| Aerial (`high-aerial`) | 4.95 | 16.62 | 60.2 | 33.7 | 50.4 |
+| Waterline (`high-waterline`) | 7.91 | 29.50 | 33.9 | 32.5 | 66.7 |
+| Helipad (`high-pad`) | 5.45 | 19.42 | 51.5 | 36.9 | 38.7 |
+| Lounge at night (`high-lounge-night`) | 7.96 | 30.53 | 32.8 | 33.7 | 66.7 |
+| Interior at night (`high-interior-night`) | 9.38 | 35.09 | 28.5 | 52.8 | 88.0 |
+| Helipad, drone hovering in rain (`high-pad-drone-rain`) | 5.97 | 21.09 | 47.4 | 34.7 | 40.1 |
+| 60 s flight (`high-path`) | 6.30 | 22.19 | 45.1 | 35.5 | 52.6 |
+| Ultra, north view (`ultra-refn`) | 25.34 | 52.29 | 19.1 | 69.2 | 71.2 |
+| Ultra, deck in a storm (`ultra-deck-storm`) | 30.58 | 59.74 | 16.7 | 66.5 | 113.3 |
+
+On High, four times the pixels take 3.4–3.8 times as long, so at this size only the north and aerial views average within the 16.7 ms budget. Ultra's canvas grows from 3840×2160 to 5120×2880 (1.78 times the pixels) and its frames take twice as long; why it is more than in proportion was not looked into. The run was of one build with automatic resolution off (`fixedres`), as every timing run is, so it says nothing about what automatic resolution holds in play. A browser tab with the game may have been open on the same machine during the 2× run.
+
+`--dpr` defaults to 1, so pass `--dpr 2` for a baseline run. The reference pictures (`shots`) are always taken at 1×. `pnpm perf` still runs at a pixel ratio of 1. Results at 1× and 2× are separate series: compare only within one.
+
 ## Running it again
 
 ```bash
 pnpm build && cp -R apps/client/dist/client bench-results/builds/new
-pnpm bench timing --uncapped --runs 5 --build old=bench-results/builds/old --build new=bench-results/builds/new
+pnpm bench timing --uncapped --dpr 2 --runs 5 --build old=bench-results/builds/old --build new=bench-results/builds/new
 pnpm bench thread --busy 8 --runs 2 --build old=bench-results/builds/old --build new=bench-results/builds/new
 pnpm bench report
 ```

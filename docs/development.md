@@ -53,7 +53,7 @@
 | Command | Description |
 |---|---|
 | `pnpm perf` | Benchmark frame rate and profiler breakdown across six viewpoints (`PERF_QUALITY=ultra`) |
-| `pnpm bench` | Compare builds for timing, startup, resource counts, and screenshots (see [performance.md](performance.md)) |
+| `pnpm bench` | Compare builds for timing, startup, resource counts, and screenshots (see [performance.md](performance.md)). Frame timing is tested at 2560×1440 with a pixel ratio of 2: pass `--dpr 2` |
 | `pnpm screenshots` | Capture verification screenshots to `docs/screenshots/` |
 | `pnpm ui-page` | Rebuild and verify the component showcase (`oilrig-ui.html`) |
 | `pnpm sfx` | Regenerate or re-encode audio assets (`--encode`, `--recut`, or `ELEVENLABS_API_KEY=...`) |

@@ -1,9 +1,10 @@
-import { NeutralToneMapping, PerspectiveCamera, type PointLight, Scene, Vector3, WebGPURenderer } from 'three/webgpu';
+import { NeutralToneMapping, PerspectiveCamera, PointLight, Scene, Vector3, WebGPURenderer } from 'three/webgpu';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
-import { buildStaticWorld, getLayout } from '@oilrig/shared';
+import { DIMS, buildStaticWorld, getLayout } from '@oilrig/shared';
 import { debugParams } from '../debug.ts';
 import { Atmosphere } from '../env/atmosphere.ts';
+import { loadSkyVisibility } from '../render/skyVisibility.ts';
 import { SoundEngine } from '../env/audio.ts';
 import { buildOcean } from '../env/ocean.ts';
 import { buildRain } from '../env/rain.ts';
@@ -52,6 +53,7 @@ export async function buildStage(app: HTMLElement) {
   await setLoading('Building the platform…', 0.25);
   const layout = getLayout();
   const sw = buildStaticWorld(RAPIER, layout);
+  const visibility = await loadSkyVisibility();
 
   await setLoading('Starting WebGPU…', 0.35);
   const renderer = new WebGPURenderer({ antialias: false, powerPreference: 'high-performance', trackTimestamp: prof.gpuEnabled });
@@ -103,7 +105,21 @@ export async function buildStage(app: HTMLElement) {
   const { platform, props, lights, furniture } = rig;
   const doors = new Doors(layout, materials, sw);
   scene.add(...rig.groups, doors.group);
-  const atmosphere = new Atmosphere(renderer, scene, { cloudLayers: q.cloudLayers, shadowMapSize: q.shadowMapSize, shadowDistance: q.shadowDistance });
+  const atmosphere = new Atmosphere(renderer, scene, { cloudLayers: q.cloudLayers, shadowMapSize: q.shadowMapSize, shadowDistance: q.shadowDistance, visibility });
+  // The lit room seen from the terrace as a light: an aimed lamp every
+  // 2 m, just outside the glass. Further apart they show as separate pools on the deck.
+  const B = DIMS.BRIDGE;
+  const bays: Array<[x: number, z: number, nx: number, nz: number]> = [];
+  for (let x = B.x0 + 1; x < B.x1; x += 2) bays.push([x, B.z0 - 0.15, 0, -1], [x, B.z1 + 0.15, 0, 1]);
+  for (let z = B.z0 + 1; z < B.z1; z += 2) bays.push([B.x0 - 0.15, z, -1, 0], [B.x1 + 0.15, z, 1, 0]);
+  atmosphere.windowLights = bays.map(([x, z, nx, nz]) => {
+    const light = new PointLight(0xffcf9a, 0, 9, 2);
+    light.position.set(x, B.floor + 1.9, z);
+    light.userData.aim = new Vector3(nx, -0.55, nz).normalize();
+    light.userData.cone = 0.15;
+    scene.add(light);
+    return light;
+  });
   const ocean = buildOcean(renderer, layout, q);
   if (!off.has('ocean')) scene.add(ocean.mesh);
   camera.far = Math.max(2000, Math.ceil(ocean.radius * 1.15));

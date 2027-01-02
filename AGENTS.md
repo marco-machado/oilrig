@@ -24,7 +24,7 @@ pnpm test:refused                 # Playwright: a browser without WebGPU is show
 pnpm test:touch                   # Playwright: the game played by touch at a phone's size, on foot and in the drone (takes no pointer lock)
 pnpm perf                         # frame times from six viewpoints (PERF_QUALITY=ultra for another preset)
 pnpm screenshots                  # writes PNG captures to docs/screenshots (gitignored; the README uses .webp copies)
-pnpm bench timing --build new=apps/client/dist/client   # frame pacing of a built client; docs/performance.md has the suites
+pnpm bench timing --dpr 2 --build new=apps/client/dist/client   # frame pacing of a built client at the baseline size; docs/performance.md has the suites
 docker build -t oilrig .          # the container image (docs/deployment.md has the Coolify settings)
 SMOKE_URL=https://… pnpm smoke    # checks a running deployment end to end
 pnpm ui-page                      # rebuilds oilrig-ui.html (every interface element on one page) and checks it in headless Chrome
@@ -46,6 +46,7 @@ Static checks run through `pnpm typecheck`, `scripts/check.ts` and `scripts/chec
 - Playwright uses the installed Chrome with WebGPU flags and starts its own dev servers on 5174 (sign-ups open) and 5175 (closed), with in-memory databases. `PW_BASE_URL` (and `PW_CLOSED_URL`) point it at other servers instead.
 - `scripts/*.ts` run directly under Node (`pnpm bot`, `pnpm smoke`, `pnpm sfx`, `pnpm trace:report`, `pnpm bench`).
 - `pnpm build` also writes a Brotli copy beside each text file (about 5 s); the server sends it (`precompressed`).
+- Frame timing is tested at a 2560×1440 viewport with a device pixel ratio of 2 (a 5120×2880 canvas on High): pass `--dpr 2` to `pnpm bench timing`, whose default is still 1. Figures at 1× and 2× do not compare (`docs/performance.md`).
 - To compare two builds, freeze each with `cp -R apps/client/dist/client bench-results/builds/<name>` (gitignored), then `pnpm bench startup|count --build old=… --build new=…`, and `pnpm bench shots` + `pnpm bench diff <dirA> <dirB>` for the 29 reference pictures. The views that show the tender (`tender`, `lift`, `ref-morning`) differ by a few pixels from run to run (`docs/performance.md`).
 
 ### Browser tests on macOS

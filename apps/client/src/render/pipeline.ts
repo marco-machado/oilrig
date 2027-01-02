@@ -1,25 +1,9 @@
 import {
-  BlendMode, type Camera, CustomBlending, type Material, type Node, NormalBlending, OneFactor, OneMinusSrcAlphaFactor, RenderPipeline, type Scene,
+  BlendMode, type Camera, CustomBlending, type Material, type Node, NoToneMapping, NormalBlending, OneFactor, OneMinusSrcAlphaFactor, RenderPipeline, type Scene,
   UnsignedByteType, type WebGPURenderer,
 } from 'three/webgpu';
 import {
-  Fn,
-  add,
-  unpackRGBToNormal,
-  packNormalToRGB,
-  float,
-  max,
-  metalness,
-  mrt,
-  normalView,
-  output,
-  pass,
-  roughness,
-  rtt,
-  sample,
-  smoothstep,
-  vec4,
-  velocity,
+  abs, add, dot, float, Fn, max, metalness, mix, mrt, normalize, normalView, output, pass, pow, renderOutput, roughness, rtt, sample, saturate, select, sign, smoothstep, vec2, vec3, vec4, velocity,
 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -28,6 +12,7 @@ import { lensflare } from 'three/addons/tsl/display/LensflareNode.js';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { U } from '../state.ts';
 import type { Quality } from './quality.ts';
+import { indirectLight } from './stableClusteredLighting.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -65,9 +50,25 @@ export function createPipeline(
   const pipeline = new RenderPipeline(renderer);
   const scenePass = pass(scene, camera);
   const needsNormals = q.ao || q.ssr;
+  const LUMA = vec3(0.2126, 0.7152, 0.0722);
+  // The view normal folded into two channels (octahedral), and in the third the share of the
+  // fragment's light that is indirect.
+  const normalAndIndirect: any = Fn(() => {
+    const n: any = normalView;
+    const p: any = n.xy.div(abs(n.x).add(abs(n.y)).add(abs(n.z)));
+    const folded: any = select(n.z.greaterThanEqual(0), p, vec2(1).sub(abs(p.yx)).mul(vec2(select(p.x.greaterThanEqual(0), 1, -1), select(p.y.greaterThanEqual(0), 1, -1))));
+    const share = saturate(dot(indirectLight, LUMA).div(dot((output as any).rgb, LUMA).max(1e-5)));
+    return vec3(folded.mul(0.5).add(0.5), share);
+  })();
+  const unfold = (e: any) => {
+    const f: any = e.xy.mul(2).sub(1);
+    const z = float(1).sub(abs(f.x)).sub(abs(f.y));
+    const t = saturate(z.negate());
+    return normalize(vec3(f.x.sub(t.mul(sign(f.x))), f.y.sub(t.mul(sign(f.y))), z));
+  };
   const targets = mrt({
     output: q.traa ? withoutRain : output,
-    ...(needsNormals ? { normal: vec4(packNormalToRGB(normalView).mul(inDepth), inDepth) } : {}),
+    ...(needsNormals ? { normal: vec4(normalAndIndirect.mul(inDepth), inDepth) } : {}),
     ...(q.traa ? { velocity: maskedVelocity } : {}),
     ...(q.ssr ? { metalrough: vec4((metalness as any).mul(inDepth), (roughness as any).mul(inDepth), 0, inDepth) } : {}),
   });
@@ -89,7 +90,7 @@ export function createPipeline(
   const normalTex = needsNormals ? scenePass.getTextureNode('normal') : null;
   // Configure attachments before the scene-pass precompile. Packed normals are in [0, 1].
   if (normalTex) scenePass.getTexture('normal').type = UnsignedByteType;
-  const normal = sample((uv: any) => unpackRGBToNormal(normalTex!.sample(uv)));
+  const normal = sample((uv: any) => unfold(normalTex!.sample(uv)));
   let lit: any = color;
   if (q.ao) {
     const aoPass = ao(depth, normal, camera);
@@ -98,7 +99,9 @@ export function createPipeline(
     aoPass.radius.value = 0.6;
     aoPass.thickness.value = 1.0;
     const aoValue = aoPass.getTextureNode().r;
-    lit = vec4(lit.rgb.mul(aoValue.mul(0.85).add(0.15)), color.a);
+    // Occlusion belongs to the indirect light. Direct light keeps 40% of it, which grounds planters.
+    const share = (normalTex!.b as any).max(0.4);
+    lit = vec4(lit.rgb.mul(mix(float(1), pow(aoValue, 1.4), share)), color.a);
   }
   if (q.ssr) {
     // Screen-space reflections (Ultra): the platform in the sea, wet teak, polished floors.
@@ -132,6 +135,16 @@ export function createPipeline(
     out = add(out, b).add(flare.mul(0.08));
   }
   if (q.traa) out = vec4(out.rgb.add(rain.light.mul(scenePass.getTextureNode('velocity').b).mul(U.exposure)), 1);
+  // A light grade on the display values: a little contrast, cooler shadows and warmer lights. Not without tone mapping: then the
+  // picture is the light itself, for a test to add up.
+  if (renderer.toneMapping !== NoToneMapping) {
+    pipeline.outputColorTransform = false;
+    const shown: any = renderOutput(out).toVar();
+    const luma: any = dot(shown.rgb, LUMA);
+    const curve: any = mix(shown.rgb, shown.rgb.mul(shown.rgb).mul(float(3).sub(shown.rgb.mul(2))), 0.18);
+    const split = mix(vec3(-0.004, 0, 0.01), vec3(0.01, 0.003, -0.012), luma);
+    out = vec4(saturate(mix(vec3(luma), curve, 0.92).add(split)), 1);
+  }
   pipeline.outputNode = out;
   // The scene pass too, so its pipelines can be compiled before the first frame.
   return Object.assign(pipeline, { scenePass });

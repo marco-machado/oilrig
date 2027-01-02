@@ -24,7 +24,8 @@
 // (a Chrome trace: wall and CPU time inside the animation callbacks, garbage collections).
 // Options: --runs N, --uncapped (no 60 Hz cap), --only id,id, --out dir (default bench-results,
 // not under test-results, which Playwright empties on every run), --seconds N, --settle N, --label x,
-// --busy N (thread only: keep N other cores busy, so an idle CPU is not slowed down under the cap).
+// --busy N (thread only: keep N other cores busy, so an idle CPU is not slowed down under the cap),
+// --dpr N (device pixel ratio, default 1; 2 is a Retina display, and its results are a series of their own).
 import { execFileSync, spawn } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { type Server, createServer } from 'node:http';
@@ -37,6 +38,8 @@ import { type Browser, type Page, chromium } from '@playwright/test';
 // ---------------------------------------------------------------- scenarios
 
 const VIEWPORT = { width: 2560, height: 1440 };
+/** Device pixel ratio of the measured pages (--dpr). 2 is a Retina display: four times the pixels on High. */
+let DPR = 1;
 /** Fixed date (seeded weather, sun path), no automatic resolution. */
 const BASE = 'offline&fixedres&date=2026-12-21';
 
@@ -621,7 +624,8 @@ function launch(uncapped: boolean) {
 }
 
 async function openPage(browser: Browser, url: string, opts: RecorderOptions = {}, viewport = VIEWPORT) {
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  // The reference pictures are always at 1x, so that sets of them compare.
+  const context = await browser.newContext({ viewport, deviceScaleFactor: viewport === SHOT_VIEWPORT ? 1 : DPR });
   const page = await context.newPage();
   const errors: string[] = [];
   page.on('console', (m) => {
@@ -730,6 +734,7 @@ function parseArgs(): Args {
     else if (v === '--settle') a.settle = Number(argv[++i]) * 1000;
     else if (v === '--label') a.label = argv[++i];
     else if (v === '--busy') a.busy = Number(argv[++i]);
+    else if (v === '--dpr') DPR = Number(argv[++i]);
     else a.rest.push(v);
   }
   return a;
@@ -743,7 +748,7 @@ function environment(uncapped: boolean, browser: Browser) {
     os: process.platform === 'darwin' ? `macOS ${execFileSync('sw_vers', ['-productVersion'], { encoding: 'utf8' }).trim()}` : process.platform,
     browser: `Chrome ${browser.version()} headless`,
     flags: [...ARGS, ...(uncapped ? UNCAPPED : [])].join(' '),
-    viewport: `${VIEWPORT.width}x${VIEWPORT.height} @1x`,
+    viewport: `${VIEWPORT.width}x${VIEWPORT.height} @${DPR}x`,
     frameCap: uncapped ? 'none' : '60 Hz (headless)',
   };
 }
@@ -1881,7 +1886,7 @@ async function report(a: Args) {
 const args = parseArgs();
 const suites: Record<string, (a: Args) => Promise<void>> = { timing, startup, count, attrib, passes, regen, reload, shots, diff, ablate, alloc, cpu, thread, report, summary: async (a) => summarize(a.rest[0]) };
 if (!suites[args.suite] || (!args.builds.length && !['diff', 'summary', 'report'].includes(args.suite))) {
-  console.error(`usage: node scripts/bench.ts <${Object.keys(suites).join('|')}> --build label=dir [--build label=dir] [--runs N] [--uncapped] [--only ids] [--seconds N] [--out dir] [--label x] [--busy N]`);
+  console.error(`usage: node scripts/bench.ts <${Object.keys(suites).join('|')}> --build label=dir [--build label=dir] [--runs N] [--uncapped] [--only ids] [--seconds N] [--out dir] [--label x] [--busy N] [--dpr N]`);
   process.exit(1);
 }
 await suites[args.suite](args);

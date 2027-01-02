@@ -51,7 +51,7 @@ function quatFromYaw(angle: number) {
   return { x: 0, y: Math.sin(angle / 2), z: 0, w: Math.cos(angle / 2) };
 }
 
-function descsFor(R: Rapier, el: Element): RAPIER.ColliderDesc[] {
+export function descsFor(R: Rapier, el: Element): RAPIER.ColliderDesc[] {
   switch (el.type) {
     case 'tube': {
       const d: Vec3 = [el.b[0] - el.a[0], el.b[1] - el.a[1], el.b[2] - el.a[2]];
